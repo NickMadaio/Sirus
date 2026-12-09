@@ -1,6 +1,6 @@
 // macOS NSPanel for the chat bar (key-capable but non-activating, Spotlight style), floating at
 // the bottom of the screen the mouse is on and growing upward.
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 
 use tauri::{
     AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Monitor, Position, Size, WebviewUrl,
@@ -9,7 +9,7 @@ use tauri_nspanel::{
     tauri_panel, CollectionBehavior, ManagerExt, PanelBuilder, PanelLevel, StyleMask,
 };
 
-use crate::chatbar_frame::{self as geometry, Anchor, Rect};
+use crate::chatbar_frame::{self as geometry, Anchor, ApplyOrder, MonitorSpec, PhysicalRect, Rect};
 
 tauri_panel! {
     panel!(ChatBarPanel {
@@ -28,13 +28,30 @@ const HIDDEN_EVENT: &str = "sirus://chatbar-hidden";
 /// Used until the first show picks a real screen.
 const FALLBACK_SCREEN_WIDTH: f64 = 1280.0;
 
-/// The anchor chosen at the last show and the last height the page asked for.
+/// The anchor chosen at the last show, the height the page last asked for, and the height the
+/// window currently has (to order the resize so the bottom edge stays still).
 struct Placement {
     anchor: Option<Anchor>,
     height: f64,
+    applied: f64,
 }
 
-static PLACEMENT: Mutex<Placement> = Mutex::new(Placement { anchor: None, height: geometry::MIN_HEIGHT });
+static PLACEMENT: Mutex<Placement> =
+    Mutex::new(Placement { anchor: None, height: geometry::MIN_HEIGHT, applied: geometry::MIN_HEIGHT });
+
+/// The placement state. A poisoned lock is reported and recovered: the data is plain values.
+fn placement() -> MutexGuard<'static, Placement> {
+    PLACEMENT.lock().unwrap_or_else(|poisoned| {
+        eprintln!("sirus chatbar: placement lock was poisoned, recovering");
+        poisoned.into_inner()
+    })
+}
+
+fn report<T, E: std::fmt::Display>(what: &str, result: Result<T, E>) {
+    if let Err(e) = result {
+        eprintln!("sirus chatbar: {what} failed: {e}");
+    }
+}
 
 fn overlay_behavior() -> CollectionBehavior {
     CollectionBehavior::new()
@@ -74,46 +91,88 @@ pub fn create_panels(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-fn logical_rect(monitor: &Monitor, area: &tauri::PhysicalRect<i32, u32>) -> Rect {
-    let s = monitor.scale_factor();
-    Rect {
-        x: area.position.x as f64 / s,
-        y: area.position.y as f64 / s,
-        width: area.size.width as f64 / s,
-        height: area.size.height as f64 / s,
+fn monitor_spec(m: &Monitor) -> MonitorSpec {
+    let rect = |p: &tauri::PhysicalPosition<i32>, s: &tauri::PhysicalSize<u32>| PhysicalRect {
+        x: p.x,
+        y: p.y,
+        width: s.width,
+        height: s.height,
+    };
+    let work = m.work_area();
+    MonitorSpec {
+        bounds: rect(m.position(), m.size()),
+        work_area: rect(&work.position, &work.size),
+        scale: m.scale_factor(),
     }
 }
 
 /// The screen under the mouse, else the primary one.
 fn target_monitor(app: &AppHandle) -> Option<Monitor> {
-    let under_cursor = app
-        .cursor_position()
-        .ok()
-        .and_then(|at| app.monitor_from_point(at.x, at.y).ok().flatten());
-    under_cursor.or_else(|| app.primary_monitor().ok().flatten())
+    let primary = app.primary_monitor().ok().flatten();
+    let monitors = app.available_monitors().unwrap_or_default();
+    let under_cursor = match (app.cursor_position(), &primary) {
+        (Ok(at), Some(p)) => {
+            let specs: Vec<MonitorSpec> = monitors.iter().map(monitor_spec).collect();
+            geometry::pick_monitor((at.x, at.y), p.scale_factor(), &specs)
+                .and_then(|i| monitors.get(i).cloned())
+        }
+        _ => None,
+    };
+    under_cursor.or(primary)
 }
 
 /// The visible area (without menu bar and Dock) of the screen the bar should appear on.
 fn visible_area(app: &AppHandle) -> Option<Rect> {
-    target_monitor(app).map(|m| logical_rect(&m, m.work_area()))
+    target_monitor(app).map(|m| geometry::visible_logical(&monitor_spec(&m)))
 }
 
+/// Move and resize so the bottom edge never jumps: position first when growing, size first
+/// otherwise. (Neither tauri nor tauri-nspanel offers a single set-frame call.)
 fn apply_frame(app: &AppHandle, anchor: Anchor, height: f64) {
-    let Some(window) = app.get_webview_window(CHATBAR) else { return };
+    let Some(window) = app.get_webview_window(CHATBAR) else {
+        eprintln!("sirus chatbar: apply_frame skipped, the chatbar window does not exist");
+        return;
+    };
     let frame = geometry::frame(anchor, height);
-    let _ = window.set_size(Size::Logical(LogicalSize::new(frame.width, frame.height)));
-    let _ = window.set_position(Position::Logical(LogicalPosition::new(frame.x, frame.y)));
+    let order = geometry::apply_order(placement().applied, frame.height);
+    let size = || {
+        report(
+            "set_size",
+            window.set_size(Size::Logical(LogicalSize::new(frame.width, frame.height))),
+        )
+    };
+    let position = || {
+        report(
+            "set_position",
+            window.set_position(Position::Logical(LogicalPosition::new(frame.x, frame.y))),
+        )
+    };
+    match order {
+        ApplyOrder::PositionFirst => {
+            position();
+            size();
+        }
+        ApplyOrder::SizeFirst => {
+            size();
+            position();
+        }
+    }
+    placement().applied = frame.height;
 }
 
+/// A fresh show starts at the base height: the page re-measures and asks for more if needed.
 fn place_for_show(app: &AppHandle) {
-    let Some(area) = visible_area(app) else { return };
-    let anchor = geometry::anchor(area);
-    let height = {
-        let Ok(mut placement) = PLACEMENT.lock() else { return };
-        placement.anchor = Some(anchor);
-        placement.height
+    let Some(area) = visible_area(app) else {
+        eprintln!("sirus chatbar: no monitor found, leaving the bar where it was");
+        return;
     };
-    apply_frame(app, anchor, height);
+    let anchor = geometry::anchor(area);
+    {
+        let mut state = placement();
+        state.anchor = Some(anchor);
+        state.height = geometry::MIN_HEIGHT;
+    }
+    apply_frame(app, anchor, geometry::MIN_HEIGHT);
 }
 
 /// AppKit calls must run on the main thread; these are safe to call from any thread.
@@ -145,20 +204,23 @@ pub fn hide_chatbar(app: &AppHandle) {
 
 fn run_on_main(app: &AppHandle, work: impl FnOnce(&AppHandle) + Send + 'static) {
     let handle = app.clone();
-    let _ = app.run_on_main_thread(move || work(&handle));
+    report("run_on_main_thread", app.run_on_main_thread(move || work(&handle)));
 }
 
 fn show_chatbar_now(app: &AppHandle) {
     place_for_show(app);
-    let Ok(panel) = app.get_webview_panel(CHATBAR) else { return };
+    let Ok(panel) = app.get_webview_panel(CHATBAR) else {
+        eprintln!("sirus chatbar: show skipped, the chatbar panel does not exist");
+        return;
+    };
     panel.show_and_make_key();
-    let _ = app.emit_to(CHATBAR, SHOWN_EVENT, ());
+    report("emit shown event", app.emit_to(CHATBAR, SHOWN_EVENT, ()));
 }
 
 fn hide_chatbar_now(app: &AppHandle) {
     if let Ok(panel) = app.get_webview_panel(CHATBAR) {
         panel.hide();
-        let _ = app.emit_to(CHATBAR, HIDDEN_EVENT, ());
+        report("emit hidden event", app.emit_to(CHATBAR, HIDDEN_EVENT, ()));
     }
 }
 
@@ -167,9 +229,9 @@ fn hide_chatbar_now(app: &AppHandle) {
 pub fn set_chatbar_height(app: &AppHandle, height: f64) {
     let clamped = height.clamp(geometry::MIN_HEIGHT, geometry::MAX_HEIGHT);
     let anchor = {
-        let Ok(mut placement) = PLACEMENT.lock() else { return };
-        placement.height = clamped;
-        placement.anchor
+        let mut state = placement();
+        state.height = clamped;
+        state.anchor
     };
     if let Some(anchor) = anchor {
         apply_frame(app, anchor, clamped);

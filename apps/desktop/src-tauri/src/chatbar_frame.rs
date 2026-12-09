@@ -62,6 +62,65 @@ pub fn frame(anchor: Anchor, height: f64) -> Rect {
     }
 }
 
+/// A rectangle in a monitor's own physical pixels (how Tauri reports it).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PhysicalRect {
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// What Tauri tells us about one monitor. On macOS every number is that monitor's logical points
+/// times its OWN scale factor, so each must be divided by that same scale, never another's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MonitorSpec {
+    pub bounds: PhysicalRect,
+    pub work_area: PhysicalRect,
+    pub scale: f64,
+}
+
+fn to_logical(rect: &PhysicalRect, scale: f64) -> Rect {
+    Rect {
+        x: f64::from(rect.x) / scale,
+        y: f64::from(rect.y) / scale,
+        width: f64::from(rect.width) / scale,
+        height: f64::from(rect.height) / scale,
+    }
+}
+
+/// The monitor's visible area (minus menu bar and Dock) in global logical points.
+pub fn visible_logical(monitor: &MonitorSpec) -> Rect {
+    to_logical(&monitor.work_area, monitor.scale)
+}
+
+/// The index of the monitor under the cursor. Tauri reports the cursor in physical pixels at the
+/// PRIMARY monitor's scale, while monitors sit in one global logical space; so the cursor is
+/// divided by the primary scale and tested against each monitor's own logical bounds.
+pub fn pick_monitor(
+    cursor: (f64, f64),
+    primary_scale: f64,
+    monitors: &[MonitorSpec],
+) -> Option<usize> {
+    let (x, y) = (cursor.0 / primary_scale, cursor.1 / primary_scale);
+    monitors.iter().position(|m| {
+        let b = to_logical(&m.bounds, m.scale);
+        x >= b.x && x < b.x + b.width && y >= b.y && y < b.y + b.height
+    })
+}
+
+/// Which of position and size to apply first so the bottom edge never jumps while resizing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ApplyOrder {
+    PositionFirst,
+    SizeFirst,
+}
+
+/// Growing: move the top up first, then extend. Shrinking: cut the size first, then move down.
+pub fn apply_order(current_height: f64, next_height: f64) -> ApplyOrder {
+    if next_height > current_height { ApplyOrder::PositionFirst } else { ApplyOrder::SizeFirst }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -113,5 +172,64 @@ mod tests {
         let f = frame(anchor(second), 150.0);
         assert_eq!(f.x + f.width / 2.0, 1728.0 + 720.0);
         assert_eq!(f.y + f.height - MARGIN_BOTTOM, 620.0 - 40.0);
+    }
+
+    /// A Retina display at the origin, a 1x display to its right and a 2x display to its left
+    /// at negative x. Physical numbers follow macOS: each is its own logical point * its scale.
+    fn displays() -> [MonitorSpec; 3] {
+        [
+            MonitorSpec {
+                bounds: PhysicalRect { x: 0, y: 0, width: 3456, height: 2234 },
+                work_area: PhysicalRect { x: 0, y: 76, width: 3456, height: 2000 },
+                scale: 2.0,
+            },
+            MonitorSpec {
+                bounds: PhysicalRect { x: 1728, y: 0, width: 1920, height: 1080 },
+                work_area: PhysicalRect { x: 1728, y: 25, width: 1920, height: 1000 },
+                scale: 1.0,
+            },
+            MonitorSpec {
+                bounds: PhysicalRect { x: -2880, y: -100, width: 2880, height: 1800 },
+                work_area: PhysicalRect { x: -2880, y: -60, width: 2880, height: 1760 },
+                scale: 2.0,
+            },
+        ]
+    }
+
+    #[test]
+    fn the_visible_area_uses_the_monitors_own_scale_and_origin() {
+        let [retina, external, left] = displays();
+        assert_eq!(visible_logical(&retina), Rect { x: 0.0, y: 38.0, width: 1728.0, height: 1000.0 });
+        assert_eq!(visible_logical(&external), Rect { x: 1728.0, y: 25.0, width: 1920.0, height: 1000.0 });
+        assert_eq!(visible_logical(&left), Rect { x: -1440.0, y: -30.0, width: 1440.0, height: 880.0 });
+    }
+
+    #[test]
+    fn the_bar_on_a_monitor_to_the_left_lands_at_negative_x() {
+        let [_, _, left] = displays();
+        let f = frame(anchor(visible_logical(&left)), 150.0);
+        assert_eq!(f.x + f.width / 2.0, -720.0);
+        assert!(f.x < 0.0);
+        assert_eq!(f.y + f.height - MARGIN_BOTTOM, -30.0 + 880.0 - 40.0);
+    }
+
+    #[test]
+    fn the_cursor_picks_the_monitor_it_is_over_at_each_monitors_own_scale() {
+        let monitors = displays();
+        // The cursor is physical at the primary (2x) scale: logical (500, 400) is (1000, 800).
+        assert_eq!(pick_monitor((1000.0, 800.0), 2.0, &monitors), Some(0));
+        // Logical (2000, 500) is on the 1x external even though 2000 is inside the Retina's
+        // 3456 physical width.
+        assert_eq!(pick_monitor((4000.0, 1000.0), 2.0, &monitors), Some(1));
+        // Logical (-600, 300) is on the left display.
+        assert_eq!(pick_monitor((-1200.0, 600.0), 2.0, &monitors), Some(2));
+        assert_eq!(pick_monitor((9999.0, 9999.0), 2.0, &monitors), None);
+    }
+
+    #[test]
+    fn growing_moves_first_and_shrinking_resizes_first() {
+        assert_eq!(apply_order(110.0, 300.0), ApplyOrder::PositionFirst);
+        assert_eq!(apply_order(300.0, 110.0), ApplyOrder::SizeFirst);
+        assert_eq!(apply_order(200.0, 200.0), ApplyOrder::SizeFirst);
     }
 }
