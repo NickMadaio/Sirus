@@ -113,37 +113,39 @@ export function HomeApp({
           {!brainOpen && chip !== null && <StatusChip chip={chip} />}
           {store.connection.value === 'reconnecting' && <span class="offline">Reconnecting</span>}
         </header>
-        {brainOpen ? (
-          <BrainView
-            client={store.client.brain}
-            onLocate={() => {
-              setBrainOpen(false)
-              setSetupAt('brain')
-              setRerunSetup(true)
-            }}
-          />
-        ) : (
-          <>
-            <Thread
-              turns={turns}
-              onAnswer={(turnId, body) => void store.answer(turnId, body)}
-              onSuggest={(text) => void send({ text, skill: 'auto' })}
+        <div class="view" key={`${brainOpen ? 'brain' : 'chat'}-${selectedId ?? 'new'}`}>
+          {brainOpen ? (
+            <BrainView
+              client={store.client.brain}
+              onLocate={() => {
+                setBrainOpen(false)
+                setSetupAt('brain')
+                setRerunSetup(true)
+              }}
             />
-            {store.error.value !== null && (
-              <p class="toast" role="alert">
-                {store.error.value}
-              </p>
-            )}
-            <Composer
-              running={running}
-              models={store.models.value}
-              defaultModel={settings?.defaultModel}
-              defaultOrchestrator={settings?.orchestrator ?? false}
-              onSend={(body) => void send(body)}
-              onStop={() => last !== null && void store.cancel(last.turnId)}
-            />
-          </>
-        )}
+          ) : (
+            <>
+              <Thread
+                turns={turns}
+                onAnswer={(turnId, body) => void store.answer(turnId, body)}
+                onSuggest={(text) => void send({ text, skill: 'auto' })}
+              />
+              {store.error.value !== null && (
+                <p class="toast" role="alert">
+                  {store.error.value}
+                </p>
+              )}
+              <Composer
+                running={running}
+                models={store.models.value}
+                defaultModel={settings?.defaultModel}
+                defaultOrchestrator={settings?.orchestrator ?? false}
+                onSend={(body) => void send(body)}
+                onStop={() => last !== null && void store.cancel(last.turnId)}
+              />
+            </>
+          )}
+        </div>
       </main>
       {sheet && settings !== null && (
         <SettingsSheet

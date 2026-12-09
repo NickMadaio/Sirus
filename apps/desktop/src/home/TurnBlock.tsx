@@ -4,6 +4,8 @@ import { formatDuration, formatTokens } from '../state/selectors.js'
 import { isRunning, type TurnView } from '../state/turn-view.js'
 import { Markdown } from '../ui/MarkdownView.js'
 import { safeHref } from '../ui/markdown-parse.js'
+import { ErrorNote } from '../ui/ErrorNote.js'
+import { Thinking } from '../ui/Thinking.js'
 import { PlanStrip } from './PlanStrip.js'
 import { Timeline } from './Timeline.js'
 
@@ -91,15 +93,13 @@ export function TurnBlock({ view, onAnswer }: Props) {
           }}
         />
       )}
-      {running && (
-        <p class="working" role="status">
-          <span class="shimmer">Working</span>
-        </p>
-      )}
+      {running && <Thinking label={view.timeline.length === 0 ? 'Thinking' : 'Working'} />}
       {view.error !== null && (
-        <p class="error-note" role="alert">
-          {view.error.message}
-        </p>
+        <ErrorNote
+          message={view.error.message}
+          code={view.error.code}
+          recoverable={view.error.recoverable}
+        />
       )}
       {view.answer !== null && (
         <div class={`answer answer-${view.ending ?? 'answered'}`}>
