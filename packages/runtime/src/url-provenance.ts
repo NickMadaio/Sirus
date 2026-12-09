@@ -5,7 +5,7 @@ import { normalizeUrl } from '@sirus/web'
 export const PAGE_ORIGIN_LINE = 'This address came from page content, not from you or a search'
 
 /** Tools whose `url` argument must have a known origin to run without asking. */
-const GUARDED_TOOLS: ReadonlySet<string> = new Set(['read_page'])
+const GUARDED_TOOLS: ReadonlySet<string> = new Set(['read_page', 'browser_open'])
 
 const URL_PATTERN = /https?:\/\/[^\s<>"'`\\^{|}]+/gi
 const TRAILING = /[.,;:!?)\]]+$/
@@ -27,11 +27,14 @@ export interface UrlProvenance {
   begin(turnId: string, userText: string): void
   noteSearchResults(turnId: string, urls: readonly string[]): void
   known(turnId: string, url: string): boolean
+  /** True only when the user typed this address in this turn's message (a search result does not count). */
+  typed(turnId: string, url: string): boolean
   end(turnId: string): void
 }
 
 export function createUrlProvenance(): UrlProvenance {
   let turns: ReadonlyMap<string, ReadonlySet<string>> = new Map()
+  let typedTurns: ReadonlyMap<string, ReadonlySet<string>> = new Map()
   const normalized = (urls: readonly string[]): readonly string[] =>
     urls.flatMap((url) => normalizeUrl(url) ?? [])
   const add = (turnId: string, urls: readonly string[]): void => {
@@ -41,15 +44,22 @@ export function createUrlProvenance(): UrlProvenance {
   }
   return {
     begin(turnId, userText) {
-      turns = new Map(turns).set(turnId, new Set(normalized(extractUrls(userText))))
+      const mine = new Set(normalized(extractUrls(userText)))
+      turns = new Map(turns).set(turnId, mine)
+      typedTurns = new Map(typedTurns).set(turnId, mine)
     },
     noteSearchResults: add,
     known(turnId, url) {
       const normal = normalizeUrl(url)
       return normal !== undefined && turns.get(turnId)?.has(normal) === true
     },
+    typed(turnId, url) {
+      const normal = normalizeUrl(url)
+      return normal !== undefined && typedTurns.get(turnId)?.has(normal) === true
+    },
     end(turnId) {
       turns = new Map([...turns].filter(([id]) => id !== turnId))
+      typedTurns = new Map([...typedTurns].filter(([id]) => id !== turnId))
     },
   }
 }

@@ -88,6 +88,11 @@ export const SirusCoreConfigSchema = z.strictObject({
    */
   screen: z.strictObject({ enabled: z.boolean().default(false) }).optional(),
   /**
+   * SIRUS's own headless browser (render fallback for `read_page`, and the `browser_*` tools).
+   * Off unless the user turns it on; even then Chromium is only downloaded when they ask for it.
+   */
+  browser: z.strictObject({ enabled: z.boolean().default(false) }).optional(),
+  /**
    * The user's skills (folders with a SKILL.md). `disabled` lists names left out of the prompt and
    * refused by `use_skill`. `globalDir` replaces `<home>/SIRUS/Skills` (tests).
    */

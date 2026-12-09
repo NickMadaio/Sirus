@@ -3,6 +3,7 @@ export { createPageReader, type PageReader, type PageReaderOptions } from './pag
 export {
   readPage,
   MAX_ESCALATIONS_PER_URL,
+  MAX_RENDERS_PER_URL,
   type EscalateFn,
   type PageRead,
   type ReadPageOptions,
@@ -21,6 +22,7 @@ export { createBraveProvider, createTavilyProvider } from './api-providers.js'
 export { createDdgsProvider, detectDdgs } from './ddgs.js'
 export { nodeExec } from './exec.js'
 export {
+  isHttpUrl,
   normalizeUrl,
   dedupeResults,
   isPrivateHost,

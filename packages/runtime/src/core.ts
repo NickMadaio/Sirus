@@ -311,6 +311,7 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
       stopWatching()
       for (const id of claimed) active.bySession(id)?.controller.abort()
       assembly.kit.computer.close()
+      await assembly.browser.close().catch(() => undefined)
       assembly.memory.close()
       await assembly.trace.close().catch(() => undefined)
     },

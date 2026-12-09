@@ -225,7 +225,7 @@ describe('page reader politeness', () => {
     expect(reader.titleOf(`${PAGE}#frag`)).toContain('Caching Headers')
   })
 
-  it('caps escalations at two per URL', async () => {
+  it('renders a URL at most once, and reuses that render for later reads', async () => {
     let escalated = 0
     const escalate = () => {
       escalated += 1
@@ -244,7 +244,66 @@ describe('page reader politeness', () => {
       await reader.read(url)
       void clock.sleep(10)
     }
-    expect(escalated).toBe(2)
+    expect(escalated).toBe(1)
+  })
+})
+
+describe('rendered reads', () => {
+  const url = 'https://docs.test/spa'
+  const make = (escalate: () => Promise<string>) =>
+    createPageReader({
+      fetch: fakeFetch({ [url]: { body: JS_SHELL_HTML } }).fetch,
+      clock: fakeClock(),
+      respectRobots: false,
+      negativeCacheTtlMs: 1,
+      escalate,
+    })
+
+  it('keeps a good render so the same page is read again without rendering again', async () => {
+    let escalated = 0
+    const reader = make(() => {
+      escalated += 1
+      return Promise.resolve(ARTICLE_HTML)
+    })
+    const first = await reader.read(url)
+    const second = await reader.read(url)
+    expect(first).toMatchObject({ verdict: 'ok', layer: 'render' })
+    expect(second).toMatchObject({ verdict: 'ok', layer: 'render' })
+    expect(escalated).toBe(1)
+  })
+
+  it('does not try a second render after one failed, and falls back to the plain read', async () => {
+    let escalated = 0
+    const reader = make(() => {
+      escalated += 1
+      return Promise.reject(new Error('browser not ready'))
+    })
+    expect((await reader.read(url)).verdict).toBe('js_shell')
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect((await reader.read(url)).verdict).toBe('js_shell')
+    expect(escalated).toBe(1)
+  })
+
+  it('forgets the oldest kept renders beyond a limit', async () => {
+    let escalated = 0
+    const routes = Object.fromEntries(
+      Array.from({ length: 34 }, (_, i) => [
+        `https://docs.test/p${String(i)}`,
+        { body: JS_SHELL_HTML },
+      ]),
+    )
+    const reader = createPageReader({
+      fetch: fakeFetch(routes).fetch,
+      clock: fakeClock(),
+      respectRobots: false,
+      negativeCacheTtlMs: 1,
+      escalate: () => {
+        escalated += 1
+        return Promise.resolve(ARTICLE_HTML)
+      },
+    })
+    for (let i = 0; i < 34; i += 1) await reader.read(`https://docs.test/p${String(i)}`)
+    expect(escalated).toBe(34)
   })
 })
 

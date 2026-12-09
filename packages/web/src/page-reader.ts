@@ -3,7 +3,13 @@ import { createHostLimiter, type HostLimiter } from './host-limiter.js'
 import { createRobotsChecker, type RobotsChecker } from './robots.js'
 import { verdictNote } from './classify.js'
 import { fetchPage, type UrlGuard } from './fetch-page.js'
-import { MAX_ESCALATIONS_PER_URL, readPage, type EscalateFn, type PageRead } from './read-page.js'
+import {
+  MAX_ESCALATIONS_PER_URL,
+  MAX_RENDERS_PER_URL,
+  readPage,
+  type EscalateFn,
+  type PageRead,
+} from './read-page.js'
 import { checkHost, isHttpUrl, normalizeUrl, type LookupAll } from './url.js'
 import { isSirusError } from '@sirus/contracts'
 import type { FetchFn, WebClock } from './types.js'
@@ -28,7 +34,11 @@ export interface PageReaderOptions {
    */
   readonly lookup?: LookupAll
   readonly negativeCacheTtlMs?: number
-  /** Reserved for the M5 rendered read. */
+  /**
+   * The rendered read: returns a page's HTML after its scripts ran. Used for JavaScript shells and
+   * empty pages, once per URL (the result is kept, so reading the same page again does not render
+   * it again). It may throw when the browser is not ready; the plain read is then what you get.
+   */
   readonly escalate?: EscalateFn
 }
 
@@ -40,6 +50,9 @@ export interface PageReader {
     options?: { readonly signal?: AbortSignal; readonly maxChars?: number },
   ): Promise<PageRead>
 }
+
+/** Rendered pages kept so a second read of the same URL needs no second render. */
+const MAX_KEPT_RENDERS = 32
 
 const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)
 
@@ -101,8 +114,27 @@ export function createPageReader(options: PageReaderOptions): PageReader {
       return { status: result.status, text: result.body }
     },
   })
-  const escalations = new Map<string, number>()
+  const renderCount = new Map<string, number>()
+  const rendered = new Map<string, string>()
   const titles = new Map<string, string>()
+
+  const render = options.escalate
+  const escalate: EscalateFn | undefined =
+    render === undefined
+      ? undefined
+      : async (target, signal) => {
+          const key = normalizeUrl(target) ?? target
+          const kept = rendered.get(key)
+          if (kept !== undefined) return kept
+          renderCount.set(key, (renderCount.get(key) ?? 0) + 1)
+          const html = await render(target, signal)
+          if (rendered.size >= MAX_KEPT_RENDERS) {
+            const oldest = rendered.keys().next().value
+            if (oldest !== undefined) rendered.delete(oldest)
+          }
+          rendered.set(key, html)
+          return html
+        }
 
   async function precheck(
     url: string,
@@ -132,7 +164,9 @@ export function createPageReader(options: PageReaderOptions): PageReader {
       const refusal = await precheck(url, call.signal)
       if (refusal !== undefined) return refusal
       const key = normalizeUrl(url) ?? url
-      const used = escalations.get(key) ?? 0
+      const rendersLeft = rendered.has(key)
+        ? MAX_RENDERS_PER_URL
+        : Math.max(0, MAX_RENDERS_PER_URL - (renderCount.get(key) ?? 0))
       const result = await limiter
         .run(
           new URL(url).host,
@@ -141,9 +175,9 @@ export function createPageReader(options: PageReaderOptions): PageReader {
               fetch: options.fetch,
               ...(call.signal === undefined ? {} : { signal: call.signal }),
               ...(call.maxChars === undefined ? {} : { maxChars: call.maxChars }),
-              ...(options.escalate === undefined ? {} : { escalate: options.escalate }),
+              ...(escalate === undefined ? {} : { escalate }),
               ...(guard === undefined ? {} : { guard }),
-              escalationsLeft: MAX_ESCALATIONS_PER_URL - used,
+              escalationsLeft: Math.min(MAX_ESCALATIONS_PER_URL, rendersLeft),
             }),
           call.signal,
         )
@@ -151,7 +185,6 @@ export function createPageReader(options: PageReaderOptions): PageReader {
           if (!isSirusError(error) || error.code !== 'policy_denied') throw error
           return refused(url, 'blocked', error.message)
         })
-      if (result.escalations > 0) escalations.set(key, used + result.escalations)
       negatives.set(url, result.verdict)
       if (result.verdict === 'ok' && result.title !== undefined) titles.set(key, result.title)
       return result
