@@ -47,6 +47,8 @@ export interface ToolDefinition<Input = unknown, Output = unknown> {
    * approved entries themselves as `ctx.approvedItems`.
    */
   approvalItems?(input: Input): readonly string[]
+  /** A unified diff of what this call would change, shown on its approval card. Never throws on bad data. */
+  preview?(input: Input): Promise<string | undefined>
   run(input: Input, ctx: ToolContext): Promise<ToolResult<Output>>
 }
 
@@ -58,6 +60,7 @@ export interface DefineToolOptions<Input, Output> {
   readonly sideEffects: SideEffects
   readonly timeoutMs?: number
   approvalItems?(input: Input): readonly string[]
+  preview?(input: Input): Promise<string | undefined>
   run(input: Input, ctx: ToolContext): Promise<ToolResult<Output>>
 }
 

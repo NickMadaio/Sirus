@@ -104,6 +104,7 @@ export function createMemoryTools(deps: MemoryToolDeps): readonly ToolDefinition
     inputSchema: UpdateNoteInput,
     tier: 'confirm',
     sideEffects: 'local',
+    preview: (input) => previewUpdateNote(deps, input),
     run: (input) =>
       guard(async () => {
         const result = await deps.writer.editSection(input.path, input.section, input.content, {

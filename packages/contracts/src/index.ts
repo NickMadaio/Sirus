@@ -154,6 +154,7 @@ export {
   ApprovalScopeSchema,
   ApprovalVerdictSchema,
   ItemVerdictSchema,
+  MAX_DIFF_CHARS,
   RiskSchema,
   resolveApproval,
   type ApprovalItem,

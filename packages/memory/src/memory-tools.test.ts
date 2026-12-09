@@ -56,10 +56,11 @@ describe('memory tools', () => {
   })
 
   it('update_note replaces a section and returns the diff; preview matches', async () => {
-    const { call, deps, brain } = await setup()
+    const { call, deps, brain, tool } = await setup()
     await fsp.writeFile(path.join(brain.root, 'Projects/P.md'), '# P\n\n## Status\n\nold\n')
     const input = { path: 'Projects/P.md', section: 'Status', content: 'shipped' }
     const preview = await previewUpdateNote(deps, input)
+    expect(await tool('update_note').preview?.(input)).toBe(preview)
     const result = await call('update_note', input)
     expect(result.ok).toBe(true)
     expect(result.content).toContain('-old')

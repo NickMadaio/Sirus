@@ -12,10 +12,15 @@ export const ApprovalScopeSchema = z.enum(['once', 'chat', 'always'])
 
 export type ApprovalScope = z.infer<typeof ApprovalScopeSchema>
 
+/** Longest diff a card carries; a longer one is cut by the loop before it is sent. */
+export const MAX_DIFF_CHARS = 8000
+
 export const ApprovalItemSchema = z.strictObject({
   id: IdSchema,
   label: z.string().min(1),
   detail: z.string().optional(),
+  /** A unified diff of the change this item would make, when the tool can preview it. */
+  diff: z.string().max(MAX_DIFF_CHARS).optional(),
   risk: RiskSchema,
 })
 

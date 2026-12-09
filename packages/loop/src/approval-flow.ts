@@ -1,4 +1,5 @@
 import {
+  MAX_DIFF_CHARS,
   askApproval,
   isSirusError,
   tierDecision,
@@ -85,18 +86,36 @@ function itemDetail(call: ResolvedCall, lines: readonly string[] | undefined): s
   return text.slice(0, MAX_DETAIL)
 }
 
-function approvalRequest(
+/** The tool's own diff of what the call would change, cut to fit; absent if it has none or fails. */
+async function previewOf(call: ResolvedCall): Promise<string | undefined> {
+  if (call.tool.preview === undefined) return undefined
+  try {
+    const diff = await call.tool.preview(call.input)
+    if (diff === undefined || diff === '') return undefined
+    return diff.length > MAX_DIFF_CHARS ? `${diff.slice(0, MAX_DIFF_CHARS - 1)}…` : diff
+  } catch {
+    return undefined
+  }
+}
+
+async function approvalRequest(
   ctx: TurnContext,
   entries: readonly CardEntry[],
   raw: ReadonlyMap<string, PolicyDecision>,
-): ApprovalRequest {
+): Promise<ApprovalRequest> {
   const calls = [...new Map(entries.map((e) => [e.call.id, e.call] as const)).values()]
-  const items = entries.map(({ itemId, call, entry }) => ({
-    id: itemId,
-    label: entry ?? call.name,
-    detail: itemDetail(call, raw.get(call.id)?.lines),
-    risk: RISK[call.tool.sideEffects],
-  }))
+  const items = await Promise.all(
+    entries.map(async ({ itemId, call, entry }) => {
+      const diff = entry === undefined ? await previewOf(call) : undefined
+      return {
+        id: itemId,
+        label: entry ?? call.name,
+        detail: itemDetail(call, raw.get(call.id)?.lines),
+        ...(diff === undefined ? {} : { diff }),
+        risk: RISK[call.tool.sideEffects],
+      }
+    }),
+  )
   const names = calls.map((call) => call.name).join(', ')
   const title =
     calls.length === 1
@@ -142,7 +161,7 @@ async function* askUser(
   raw: ReadonlyMap<string, PolicyDecision>,
 ): AsyncGenerator<TurnEventPayload, ReadonlyMap<string, CallDecision>> {
   const entries = cardEntries(calls)
-  const request = approvalRequest(ctx, entries, raw)
+  const request = await approvalRequest(ctx, entries, raw)
   yield { type: 'approval.request', request }
   yield { type: 'turn.state', state: 'waiting_approval' }
   let decisions: ReadonlyMap<string, CallDecision>

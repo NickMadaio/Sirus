@@ -497,3 +497,34 @@ describe('sirus chat --computer', () => {
     expect(names).toContain('computer_click')
   })
 })
+
+describe('sirus chat --screen', () => {
+  const askModel = ['--mode', 'native', 'hi']
+  const toolNames = (result: Awaited<ReturnType<typeof chat>>) =>
+    (result.provider.requests()[0]?.tools ?? []).map((tool) => tool.name)
+
+  it('offers look_at_screen on a Mac when it is given, without starting a helper', async () => {
+    const result = await chat(['--screen', ...askModel], {
+      env: { platform: 'darwin' },
+      script: [say('Hello.')],
+    })
+    expect(result.err).toBe('')
+    expect(result.code).toBe(0)
+    expect(toolNames(result)).toContain('look_at_screen')
+    expect(toolNames(result)).not.toContain('computer_click')
+  })
+
+  it('leaves it out unless the flag is given', async () => {
+    const result = await chat(askModel, { env: { platform: 'darwin' }, script: [say('Hello.')] })
+    expect(result.code).toBe(0)
+    expect(toolNames(result)).not.toContain('look_at_screen')
+  })
+
+  it('is independent of --computer', async () => {
+    const result = await chat(['--computer', ...askModel], {
+      env: { platform: 'darwin' },
+      script: [say('Hello.')],
+    })
+    expect(toolNames(result)).not.toContain('look_at_screen')
+  })
+})

@@ -68,6 +68,8 @@ export const TurnEventSchema = z.discriminatedUnion('type', [
     status: z.enum(['ok', 'error', 'denied', 'cancelled']),
     /** Short result line for the card, not the full content. */
     summary: z.string(),
+    /** Paths a search found, for a compact list on the card (a few dozen at most). */
+    paths: z.array(z.string().max(1000)).max(50).optional(),
     untrusted: z.boolean(),
     durationMs: z.number().nonnegative(),
     error: ToolErrorSchema.optional(),

@@ -59,6 +59,7 @@ export async function chatCommand(
     allowLoad: options.yes,
     demoTools: options.demoTools,
     computer: options.computer,
+    screen: options.screen,
   })
   try {
     const { id } = await core.sessions.create()
