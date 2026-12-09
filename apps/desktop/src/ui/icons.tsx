@@ -1,11 +1,11 @@
 import type { ComponentChildren } from 'preact'
 
-interface IconProps {
+export interface IconProps {
   readonly size?: number
   readonly class?: string
 }
 
-function Svg({
+export function Svg({
   size = 16,
   class: className,
   children,
@@ -76,10 +76,11 @@ export const PlusIcon = (p: IconProps) => (
     <path d="M8 3v10M3 8h10" />
   </Svg>
 )
+/** A cog: a ring of eight teeth around a hub with a hole. */
 export const GearIcon = (p: IconProps) => (
   <Svg {...p}>
-    <circle cx="8" cy="8" r="2" />
-    <path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1" />
+    <path d="M6.74 2.95L6.92 1.18L9.08 1.18L9.26 2.95L10.68 3.54L12.06 2.42L13.58 3.94L12.46 5.32L13.05 6.74L14.82 6.92L14.82 9.08L13.05 9.26L12.46 10.68L13.58 12.06L12.06 13.58L10.68 12.46L9.26 13.05L9.08 14.82L6.92 14.82L6.74 13.05L5.32 12.46L3.94 13.58L2.42 12.06L3.54 10.68L2.95 9.26L1.18 9.08L1.18 6.92L2.95 6.74L3.54 5.32L2.42 3.94L3.94 2.42L5.32 3.54Z" />
+    <circle cx="8" cy="8" r="2.1" />
   </Svg>
 )
 export const ArrowUpIcon = (p: IconProps) => (
