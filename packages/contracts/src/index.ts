@@ -270,3 +270,4 @@ export {
   type ContractName,
   type JsonSchema,
 } from './json-schema.js'
+export { SurfaceClaimSchema, type SurfaceClaim } from './surface-claim.js'
