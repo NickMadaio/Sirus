@@ -66,8 +66,14 @@ directory, in `surface-claims/<name>.json` (on macOS
 `~/Library/Application Support/app.sirus.desktop/surface-claims/<name>.json`):
 
 ```json
-{ "format": "sirus-surface-claim", "version": 1, "surface": "chatbar",
-  "owner": "Companion", "pid": 4242, "heartbeatAt": "2026-12-09T10:00:00.000Z" }
+{
+  "format": "sirus-surface-claim",
+  "version": 1,
+  "surface": "chatbar",
+  "owner": "Companion",
+  "pid": 4242,
+  "heartbeatAt": "2026-12-09T10:00:00.000Z"
+}
 ```
 
 The schema is `packages/contracts/schema/surface-claim.schema.json`. The companion rewrites
