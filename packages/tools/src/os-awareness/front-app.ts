@@ -23,7 +23,7 @@ export function createFrontAppTool(deps: OsAwarenessDeps): ToolDefinition {
             ctx.signal,
           ),
         )
-        const title = await deps.windowTitle?.(info).catch(() => undefined)
+        const title = await deps.windowTitle?.(info, ctx.signal).catch(() => undefined)
         const lines = [
           `App: ${oneLine(info.name)}`,
           `Bundle id: ${info.bundleId ?? 'unknown'}`,

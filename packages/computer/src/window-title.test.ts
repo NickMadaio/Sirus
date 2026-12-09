@@ -43,4 +43,29 @@ describe('the window title reader', () => {
     expect(await read({ name: 'Notes', bundleId: undefined })).toBeUndefined()
     expect(await read({ name: 'Mail', bundleId: 'com.apple.mail' })).toBeUndefined()
   })
+
+  it('strips secrets from the title before any caller sees it', async () => {
+    const { helper } = helperFor(notes, 'token=abc123secret and sk-abcdefghijklmnopqrstuvwx')
+    const title = await createWindowTitleReader(helper, DEFAULT_DENY_LIST)(notes)
+    expect(title).not.toContain('abc123secret')
+    expect(title).not.toContain('sk-abcdefghij')
+    expect(title).toContain('[redacted]')
+  })
+
+  it('passes the abort signal on to the helper', async () => {
+    const seen: (AbortSignal | undefined)[] = []
+    const helper = {
+      closed: false,
+      close: () => undefined,
+      call(method: string, _params: unknown, options?: { signal?: AbortSignal }) {
+        seen.push(options?.signal)
+        if (method === 'frontmost') return Promise.resolve({ ...notes, pid: 4 })
+        return Promise.resolve({ app: notes.name, title: 'x' })
+      },
+    } as unknown as HelperClient
+    const controller = new AbortController()
+    await createWindowTitleReader(helper, DEFAULT_DENY_LIST)(notes, controller.signal)
+    expect(seen.length).toBeGreaterThan(0)
+    expect(seen.every((signal) => signal === controller.signal)).toBe(true)
+  })
 })

@@ -906,7 +906,7 @@
                   },
                   "diff": {
                     "type": "string",
-                    "maxLength": 8000
+                    "maxLength": 120000
                   },
                   "risk": {
                     "type": "string",

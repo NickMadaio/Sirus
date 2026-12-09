@@ -37,7 +37,9 @@ const isScreenPermission = (error: unknown): boolean =>
 /**
  * `look_at_screen`: what the user is looking at, as text. Read-only and separate from computer
  * control: it needs `screen.enabled`, never asks for app grants, never reads a denied app, and
- * drops secrets from the text. Only OCR of the front window's own pixels is used.
+ * drops secrets from the text. Only OCR of the front window's own pixels is used: the helper is
+ * told to capture that one window, so a second window of the same app (a private window behind
+ * the front one, say) is never read.
  */
 export function createLookAtScreenTool(deps: LookAtScreenDeps): ToolDefinition {
   const bound: BoundDeps = { helper: deps.helper, broker: { denyList: deps.denyList } }
@@ -57,7 +59,7 @@ export function createLookAtScreenTool(deps: LookAtScreenDeps): ToolDefinition {
         const access = await deps.helper.call('permissions', {}, { signal: ctx.signal })
         if (!access.screenRecording) return toolError('policy_denied', SCREEN_PERMISSION_MESSAGE)
         const ocr = await readBound(bound, app, ctx.signal, () =>
-          deps.helper.call('ocr', { pid: app.pid }, { signal: ctx.signal }),
+          deps.helper.call('ocr', { pid: app.pid, window: true }, { signal: ctx.signal }),
         )
         const text = ocrReadingOrder(ocr.boxes)
         const seen = await gatherCandidate(

@@ -1,5 +1,5 @@
 import type { TurnEvent } from '@sirus/contracts'
-import { compactionNote, isTerminalTurnState } from '@sirus/contracts'
+import { compactionNote, isTerminalTurnState, withoutDiffs } from '@sirus/contracts'
 import { MAX_LINES, type TaskEntry, type TaskRecord } from './task-types.js'
 
 /** One line of narration for an event, or nothing when it adds nothing for a poller. */
@@ -68,7 +68,7 @@ function withState(entry: TaskEntry, event: TurnEvent): TaskEntry {
         record: {
           ...record,
           state: 'waiting_approval',
-          pending: { kind: 'approval', request: event.request },
+          pending: { kind: 'approval', request: withoutDiffs(event.request) },
         },
       }
     case 'question':

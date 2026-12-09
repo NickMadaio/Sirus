@@ -55,6 +55,33 @@ describe('the computer rule', () => {
     expect(skillOf(text)).toBe(skill)
   })
 
+  it.each([
+    ['Open Safari and tell me what is on my screen', 'computer'],
+    ["what's on my screen, then type hello", 'computer'],
+    ['what is on my screen? press return', 'computer'],
+    ['what is on my screen, then close the window', 'computer'],
+    ['tell me what is on my screen and drag the icon to the dock', 'computer'],
+    ['what is on my screen? go to the settings tab', 'computer'],
+    ['what is on my screen then select the first item', 'computer'],
+    ['what is on my screen, then fill in the form', 'computer'],
+    ['what is on my screen then tap Save', 'computer'],
+    ['what is on my screen, then enter my name', 'computer'],
+    ['what is on my screen, then move the window', 'computer'],
+    ['what is on my screen, then write into the text box', 'computer'],
+  ])('mixed request "%s" goes to %s', (text, skill) => {
+    expect(skillOf(text)).toBe(skill)
+  })
+
+  it.each([
+    ['Find the file config.json and change the port', 'code'],
+    ['locate src/app.ts and rename the function', 'code'],
+    ['find the file called notes and delete it', 'code'],
+    ['search for the file and update the header', 'code'],
+    ['find the folder and create a readme', 'code'],
+  ])('edit request "%s" goes to %s, not the Mac question rule', (text, skill) => {
+    expect(skillOf(text)).toBe(skill)
+  })
+
   it('an explicit computer skill always wins', () => {
     const features = extractFeatures({ text: 'tell me a joke', explicitSkill: 'computer' })
     expect(decideByTable(features).skill).toBe('computer')

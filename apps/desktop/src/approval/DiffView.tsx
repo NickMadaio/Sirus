@@ -1,6 +1,6 @@
 import { parseDiff, type DiffKind } from './diff-lines.js'
 
-const MARK: Readonly<Record<DiffKind, string>> = { add: '+', del: '-', ctx: ' ', gap: '⋯' }
+const MARK: Readonly<Record<DiffKind, string>> = { add: '+', del: '-', ctx: ' ', gap: '⋯', cut: '' }
 
 /** A quiet diff: added and removed lines tinted, nothing else loud. Text only, never HTML. */
 export function DiffView({ diff }: { readonly diff: string }) {
@@ -12,7 +12,7 @@ export function DiffView({ diff }: { readonly diff: string }) {
       aria-label={title === '' ? 'Change preview' : `Changes to ${title}`}
     >
       {title !== '' && <div class="ask-diff-title">{title}</div>}
-      <pre>
+      <pre tabIndex={0}>
         {lines.map((line, index) => (
           <div key={index} class={`diff-line diff-${line.kind}`}>
             <span class="diff-mark" aria-hidden="true">

@@ -168,6 +168,7 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
     roles: config.roles,
     policy: config.routerPolicy,
     computerAvailable: assembly.kit.computer.availability.available,
+    screenAvailable: assembly.kit.computer.screenAvailability.available,
   })
   const emitSession = (id: string): void => {
     void summaryOf(id).then(

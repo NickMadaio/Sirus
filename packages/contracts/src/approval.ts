@@ -12,8 +12,11 @@ export const ApprovalScopeSchema = z.enum(['once', 'chat', 'always'])
 
 export type ApprovalScope = z.infer<typeof ApprovalScopeSchema>
 
-/** Longest diff a card carries; a longer one is cut by the loop before it is sent. */
-export const MAX_DIFF_CHARS = 8000
+/**
+ * Longest diff a card carries. It fits the longest `update_note` content (50,000 characters) with
+ * room for the lines it replaces; a longer one is cut by the loop, and the card says so.
+ */
+export const MAX_DIFF_CHARS = 120_000
 
 export const ApprovalItemSchema = z.strictObject({
   id: IdSchema,
@@ -109,4 +112,19 @@ export function resolveApproval(
   if (checked.decision === 'approve_all') return ids
   const approved = new Set(checked.itemVerdicts.filter((i) => i.approved).map((i) => i.itemId))
   return ids.filter((id) => approved.has(id))
+}
+
+/**
+ * The request without the diffs of its items. A card needs its diff live, to show it; what is
+ * saved (traces, session logs, task records) never keeps one, because a diff is note text.
+ */
+export function withoutDiffs(request: ApprovalRequest): ApprovalRequest {
+  if (request.items.every((item) => item.diff === undefined)) return request
+  return {
+    ...request,
+    items: request.items.map(
+      (item) =>
+        Object.fromEntries(Object.entries(item).filter(([key]) => key !== 'diff')) as ApprovalItem,
+    ),
+  }
 }

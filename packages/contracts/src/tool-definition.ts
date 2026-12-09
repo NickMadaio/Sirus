@@ -47,8 +47,12 @@ export interface ToolDefinition<Input = unknown, Output = unknown> {
    * approved entries themselves as `ctx.approvedItems`.
    */
   approvalItems?(input: Input): readonly string[]
-  /** A unified diff of what this call would change, shown on its approval card. Never throws on bad data. */
-  preview?(input: Input): Promise<string | undefined>
+  /**
+   * A unified diff of what this call would change, shown on its approval card. Never throws on
+   * bad data. The loop gives it a few seconds and the turn's `signal`; a late or failed preview
+   * leaves the card without a diff, marked "Preview unavailable".
+   */
+  preview?(input: Input, signal?: AbortSignal): Promise<string | undefined>
   run(input: Input, ctx: ToolContext): Promise<ToolResult<Output>>
 }
 
@@ -60,7 +64,7 @@ export interface DefineToolOptions<Input, Output> {
   readonly sideEffects: SideEffects
   readonly timeoutMs?: number
   approvalItems?(input: Input): readonly string[]
-  preview?(input: Input): Promise<string | undefined>
+  preview?(input: Input, signal?: AbortSignal): Promise<string | undefined>
   run(input: Input, ctx: ToolContext): Promise<ToolResult<Output>>
 }
 

@@ -36,6 +36,11 @@ export interface RoutingDeps {
   readonly policy: unknown
   /** Whether the computer skill can run. When it cannot, nothing is routed to it on its own. */
   readonly computerAvailable?: boolean
+  /**
+   * Whether `look_at_screen` can run. When it cannot but the computer skill can, a question about
+   * the screen goes to the computer skill instead of chat.
+   */
+  readonly screenAvailable?: boolean
 }
 
 export interface DecideInput {
@@ -130,11 +135,20 @@ export function withoutComputerRules(table: PolicyTable): PolicyTable {
   return { ...table, rules: table.rules.filter((rule) => rule.skill !== 'computer') }
 }
 
+/** The table without the rule that sends screen questions to chat (which could not read it). */
+export function withoutScreenRule(table: PolicyTable): PolicyTable {
+  return { ...table, rules: table.rules.filter((rule) => rule.id !== 'screen-question') }
+}
+
 /** The router's view of this machine: its policy, its models, and the routing decision. */
 export function createRouting(deps: RoutingDeps): Routing {
   const loaded = loadPolicy(deps.policy)
   const { warning } = loaded
-  const table = deps.computerAvailable === false ? withoutComputerRules(loaded.table) : loaded.table
+  const computerOff = deps.computerAvailable === false
+  const withComputer = computerOff ? withoutComputerRules(loaded.table) : loaded.table
+  // With both off, chat can still explain how to turn screen viewing on.
+  const screenOnlyViaComputer = deps.screenAvailable === false && !computerOff
+  const table = screenOnlyViaComputer ? withoutScreenRule(withComputer) : withComputer
   const isChat = chatFilter(deps.provider, deps.roster)
   async function view(signal?: AbortSignal): Promise<ModelView> {
     const { provider } = deps

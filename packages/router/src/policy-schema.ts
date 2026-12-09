@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { ATTACHMENT_KINDS } from './features.js'
 import { ModelRoleSchema, RouterSkillSchema } from './types.js'
 
-const MAX_PATTERN_CHARS = 200
+const MAX_PATTERN_CHARS = 400
 
 const PatternSchema = z
   .string()

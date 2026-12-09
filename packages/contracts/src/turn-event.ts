@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { ApprovalRequestSchema, ApprovalVerdictSchema } from './approval.js'
+import { ApprovalRequestSchema, ApprovalVerdictSchema, withoutDiffs } from './approval.js'
 import { ArtifactSchema } from './artifact.js'
 import { SirusErrorDataSchema } from './errors.js'
 import { ModelRefSchema } from './model-info.js'
@@ -139,3 +139,10 @@ type DistributiveOmit<T, Key extends PropertyKey> = T extends unknown ? Omit<T, 
 
 /** An event without its envelope: what the loop produces before it is stamped. */
 export type TurnEventPayload = DistributiveOmit<TurnEvent, keyof TurnEventEnvelope>
+
+/** The event as it may be saved: an approval card loses the diffs of its items, the rest is as is. */
+export function forPersistence(event: TurnEvent): TurnEvent {
+  return event.type === 'approval.request'
+    ? { ...event, request: withoutDiffs(event.request) }
+    : event
+}

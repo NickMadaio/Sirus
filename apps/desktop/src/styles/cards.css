@@ -101,6 +101,7 @@
 }
 .ask-label small {
   display: block;
+  white-space: pre-line;
   color: var(--text-dim);
   font-size: 11px;
 }
@@ -289,4 +290,9 @@
 }
 .diff-gap {
   color: var(--text-dim);
+}
+.diff-cut {
+  color: var(--text);
+  font-weight: 600;
+  background: var(--w03);
 }

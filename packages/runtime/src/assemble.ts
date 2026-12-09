@@ -336,8 +336,8 @@ export function assemble(config: SirusCoreConfig, deps: SirusCoreDeps = {}): Ass
       homeDir: platform.os.homeDir,
       clock,
       dataDir: config.dataDir,
-      // A project's chats only search that project's folder.
-      ...(scope.confined && scope.roots[0] !== undefined ? { searchRoot: scope.roots[0] } : {}),
+      // A project's chats only search that project's folders.
+      ...(scope.confined ? { searchRoots: scope.roots } : {}),
       ...(computer.windowTitle === undefined ? {} : { windowTitle: computer.windowTitle }),
     })
   const defaultScope: ScopeRoots = { roots: config.workspaceRoots, confined: false }

@@ -39,9 +39,9 @@ const COMPUTER_PATTERNS = [
 ]
 
 /** Words that turn a question about the screen into an order to act on it. */
-const CONTROL_VERBS = String.raw`click|launch|quit|scroll|switch to`
+const CONTROL_VERBS = String.raw`open|type|press|close|drag|enter|select|go to|fill|tap|click|launch|quit|scroll|switch to|move|write into`
 /** Words that show a question about files or the Mac is really about code or the news. */
-const OTHER_VERBS = String.raw`bugs?|tests?|code|repo|commit|refactor|news|latest`
+const OTHER_VERBS = String.raw`bugs?|tests?|code|repo|commit|refactor|news|latest|edit|change|rename|fix|add|update|delete|write|create|move|replace`
 
 /** A pattern that matches `phrase` only when the message does not also hold a word of `not`. */
 const asking = (phrase: string, not: string): string =>

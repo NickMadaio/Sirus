@@ -44,6 +44,11 @@ export interface NoteWriterDeps {
 
 export interface SectionOptions {
   readonly createIfMissing?: boolean
+  /**
+   * The hash of the note this edit was planned against, or `null` if it did not exist. When set
+   * and the note is different now, nothing is written and the result is a `conflict`.
+   */
+  readonly expectedHash?: string | null
 }
 
 export interface NoteWriter {
@@ -155,6 +160,13 @@ export function createNoteWriter(deps: NoteWriterDeps): NoteWriter {
     },
     editSection: (rel, heading, content, options = {}) =>
       update(rel, (current) => {
+        const { expectedHash } = options
+        if (
+          expectedHash !== undefined &&
+          (current === null ? null : contentHash(current)) !== expectedHash
+        ) {
+          return fail('conflict', `${rel} changed since you approved; nothing was written.`)
+        }
         const edited = replaceSection(
           current ?? '',
           heading,

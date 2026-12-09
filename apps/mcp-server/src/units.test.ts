@@ -121,6 +121,21 @@ describe('task events', () => {
     request: { id: 'c', title: 'T', summary: '', items: [{ id: 'a', label: 'A', risk: 'low' }] },
   }
 
+  it('keeps no diff in the saved pending card', () => {
+    const withDiff: TurnEvent = {
+      ...approval,
+      request: {
+        id: 'c',
+        title: 'T',
+        summary: '',
+        items: [{ id: 'a', label: 'A', risk: 'low', diff: '+private note text' }],
+      },
+    }
+    const next = applyEvent(entry(), withDiff, STAMP)
+    expect(JSON.stringify(next.record)).not.toContain('private note text')
+    expect(next.record.pending?.kind).toBe('approval')
+  })
+
   it('words each event for a poller', () => {
     expect(
       lineFor({

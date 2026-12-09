@@ -19,7 +19,7 @@ function noteCard(): TurnEventPayload {
     type: 'approval.request',
     request: {
       id: 'ask_note',
-      title: 'Allow update_note?',
+      title: 'Edit a note?',
       summary: 'SIRUS wants to run: update_note.',
       items: [
         {

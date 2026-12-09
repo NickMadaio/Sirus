@@ -3,6 +3,7 @@ import {
   TURN_EVENT_TYPES,
   TurnEventEnvelopeSchema,
   TurnEventSchema,
+  forPersistence,
   type TurnEvent,
   type TurnEventOf,
   type TurnEventPayload,
@@ -168,5 +169,29 @@ describe('turn event types', () => {
     const event = TurnEventSchema.parse({ ...envelope, type: 'turn.state', state: 'done' })
     const narrowed: TurnEvent = event
     if (narrowed.type === 'turn.state') expect(narrowed.state).toBe('done')
+  })
+})
+
+describe('forPersistence', () => {
+  const card = {
+    ...envelope,
+    type: 'approval.request',
+    request: {
+      id: 'a1',
+      title: 'Edit a note?',
+      summary: 's',
+      items: [{ id: 'i', label: 'update_note', risk: 'medium', diff: '+secret note text' }],
+    },
+  } as const
+
+  it('removes diffs from an approval card and keeps the rest', () => {
+    const saved = forPersistence(card)
+    expect(JSON.stringify(saved)).not.toContain('secret note text')
+    expect(saved).toMatchObject({ type: 'approval.request', request: { title: 'Edit a note?' } })
+  })
+
+  it('returns every other event unchanged', () => {
+    const note = { ...envelope, type: 'progress.note', text: 'hi' } as TurnEvent
+    expect(forPersistence(note)).toBe(note)
   })
 })

@@ -13,8 +13,8 @@ export interface OsAwarenessDeps {
   readonly platform: NodeJS.Platform
   readonly homeDir: string
   readonly clock: Clock
-  /** The folder `find_files` searches. The home folder when absent; a project folder when confined. */
-  readonly searchRoot?: string
+  /** The folders `find_files` searches. The home folder when absent; the project's folders when confined. */
+  readonly searchRoots?: readonly string[]
   /** SIRUS's data folder, which `find_files` never lists. */
   readonly dataDir?: string
   /** The IANA time zone to report. Default: the process's own. */
@@ -23,7 +23,7 @@ export interface OsAwarenessDeps {
    * The front window's title, or undefined. Given only when the computer helper is available;
    * it is responsible for the deny list. Without it `front_app` names the app only.
    */
-  readonly windowTitle?: (app: FrontAppInfo) => Promise<string | undefined>
+  readonly windowTitle?: (app: FrontAppInfo, signal?: AbortSignal) => Promise<string | undefined>
 }
 
 /** Every command here is short and local; a hung one is cut off. */

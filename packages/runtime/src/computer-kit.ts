@@ -43,7 +43,8 @@ export interface ComputerKit {
    * The front window's title for `front_app`: present only when the helper may be used (computer
    * use or screen viewing is on), and it answers only for apps that are not on the deny list.
    */
-  readonly windowTitle: ((app: TitledApp) => Promise<string | undefined>) | undefined
+  readonly windowTitle:
+    ((app: TitledApp, signal?: AbortSignal) => Promise<string | undefined>) | undefined
   /** Stop the helper, if one was started. */
   close(): void
   /** Whether a helper process is up (for tests and status). */

@@ -21,7 +21,7 @@ const execFor =
       })
     }
     if (command === 'mdfind')
-      return Promise.resolve({ code: 0, stdout: `${args[1] ?? ''}/a.txt\n`, stderr: '' })
+      return Promise.resolve({ code: 0, stdout: `${args[2] ?? ''}/a.txt\0`, stderr: '' })
     return Promise.resolve({ code: 1, stdout: '', stderr: 'unexpected' })
   }
 const exec = execFor()
@@ -183,13 +183,9 @@ describe('awareness in the core', () => {
     expect(toolMessages(general.t)[0]).toContain(`${HOME}/a.txt`)
   })
 
-  it('answers "not available" on other systems instead of failing', async () => {
-    const { t, names } = await setup({
-      platform: 'win32',
-      script: [call('c1', 'system_status', {}), say('x')],
-    })
-    expect(names).toContain('system_status')
-    expect(toolMessages(t)[0]).toContain('not available on this system yet')
+  it('offers no awareness tools on other systems, instead of tools that only fail', async () => {
+    const { names } = await setup({ platform: 'win32' })
+    expect(names).toEqual(['get_time'])
   })
 })
 

@@ -36,12 +36,14 @@ function fakeHelper(options: {
   ocrError?: Error
 }) {
   const calls: string[] = []
+  const ocrParams: unknown[] = []
   const front = options.front ?? (() => ({ name: 'Notes', bundleId: 'com.apple.Notes', pid: 5 }))
   const helper = {
     closed: false,
     close: () => undefined,
-    call(method: string) {
+    call(method: string, params?: unknown) {
       calls.push(method)
+      if (method === 'ocr') ocrParams.push(params)
       switch (method) {
         case 'frontmost':
           return Promise.resolve(front())
@@ -61,7 +63,7 @@ function fakeHelper(options: {
       }
     },
   } as unknown as HelperClient
-  return { helper, calls }
+  return { helper, calls, ocrParams }
 }
 
 const toolFor = (helper: HelperClient, maxChars?: number) =>
@@ -103,6 +105,12 @@ describe('look_at_screen', () => {
     expect(secret.content).not.toContain('sam@example.com')
     const short = await toolFor(helper, 10).run({}, ctx)
     expect(short.content.split('\n').at(-1)?.length).toBeLessThanOrEqual(10)
+  })
+
+  it('asks the helper for the front window only, never every window of the app', async () => {
+    const { helper, ocrParams } = fakeHelper({ boxes: [] })
+    await toolFor(helper).run({}, ctx)
+    expect(ocrParams).toEqual([{ pid: 5, window: true }])
   })
 
   it('says so when nothing is readable', async () => {

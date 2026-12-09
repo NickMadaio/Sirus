@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { cleanup, render, screen } from '@testing-library/preact'
 import { h } from 'preact'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -20,10 +22,26 @@ describe('DiffView', () => {
   })
 })
 
+describe('a cut diff', () => {
+  it('shows the "more lines not shown" line, in a diff box that scrolls', () => {
+    const { container } = render(h(DiffView, { diff: `${DIFF}\n… 12 more lines not shown` }))
+    expect(screen.getByText('… 12 more lines not shown')).toBeTruthy()
+    expect(container.querySelector('.diff-cut')).not.toBeNull()
+    expect(container.querySelector('pre')?.getAttribute('tabindex')).toBe('0')
+  })
+
+  it('has a styled scroll area in the card stylesheet', () => {
+    const css = readFileSync(join(import.meta.dirname, '../styles/cards.css'), 'utf8')
+    const block = /\.ask-diff pre \{[^}]*\}/.exec(css)?.[0] ?? ''
+    expect(block).toMatch(/max-height:\s*\d+px/)
+    expect(block).toMatch(/overflow:\s*auto/)
+  })
+})
+
 describe('ApprovalCard with a diff', () => {
   const request = {
     id: 'a1',
-    title: 'Allow update_note?',
+    title: 'Edit a note?',
     summary: 'SIRUS wants to run: update_note.',
     items: [{ id: 'c1', label: 'update_note', risk: 'medium' as const, diff: DIFF }],
   }
