@@ -175,3 +175,13 @@ describe('sessions and settings', () => {
     expect((await core.session(session.id)).session.state).toBe('done')
   })
 })
+
+describe('mock unloadModel', () => {
+  it('unloads a model SIRUS loaded, and refuses one it did not', async () => {
+    const core = createMockCore({ speed: Infinity })
+    expect((await core.models()).find((m) => m.name === 'qwen3:32b')?.ownedBySirus).toBe(true)
+    expect(await core.unloadModel('qwen3:32b')).toEqual({ unloaded: true, model: 'qwen3:32b' })
+    expect((await core.models()).find((m) => m.name === 'qwen3:32b')?.loaded).toBe(false)
+    await expect(core.unloadModel('gemma3:12b')).rejects.toMatchObject({ status: 409 })
+  })
+})

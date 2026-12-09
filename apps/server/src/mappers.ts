@@ -47,7 +47,10 @@ function toApiModel(model: ModelsReport['models'][number]): ModelSummary {
       embedding: has('embedding'),
     },
     loaded: model.loaded !== null,
-    ...(model.loaded === null ? {} : { contextLength: model.loaded.contextLength }),
+    ownedBySirus: model.ownedBySirus,
+    ...(model.loaded === null
+      ? {}
+      : { contextLength: model.loaded.contextLength, loadedBytes: model.loaded.memoryBytes }),
     ...(profile === undefined ? {} : { profile }),
   }
 }

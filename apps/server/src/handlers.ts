@@ -81,6 +81,11 @@ export function createHandlers(deps: HandlerDeps): Record<RouteName, Handler> {
     ...createBrainHandlers(deps.brain),
     health: async () => toApiHealth(await core.health(), version),
     models: async () => toApiModels(await core.models()),
+    unloadModel: async (input) => {
+      const { model } = input.body as { model: string }
+      await core.unloadModel(model)
+      return { unloaded: true, model }
+    },
     projects: async () => {
       const [projects, sessions] = await Promise.all([
         core.sessions.listProjects(),

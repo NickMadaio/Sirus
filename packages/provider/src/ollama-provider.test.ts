@@ -324,3 +324,31 @@ describe('abort and timeouts', () => {
     expect(await failure(provider.listModels())).toMatchObject({ code: 'timeout' })
   })
 })
+
+describe('unloadModel', () => {
+  it('asks Ollama to drop exactly the named model, with keep_alive 0 and no prompt', async () => {
+    const fake = fakeFetch(() =>
+      jsonResponse({ model: 'big:1b', done: true, done_reason: 'unload' }),
+    )
+    const provider = createOllamaProvider({ baseUrl: BASE, fetch: fake.fetch })
+    await provider.unloadModel?.('big:1b')
+    expect(fake.calls).toHaveLength(1)
+    expect(fake.calls[0]?.url).toBe(`${BASE}/api/generate`)
+    expect(fake.calls[0]?.init?.method).toBe('POST')
+    expect(JSON.parse(fake.calls[0]?.init?.body as string)).toEqual({
+      model: 'big:1b',
+      keep_alive: 0,
+    })
+  })
+
+  it('reports a runtime that refuses', async () => {
+    const fake = fakeFetch(() => new Response('boom', { status: 500 }))
+    const provider = createOllamaProvider({ baseUrl: BASE, fetch: fake.fetch })
+    await expect(provider.unloadModel?.('m')).rejects.toThrow(/500/)
+  })
+
+  it('is left out by the other runtimes, which have nothing to unload', async () => {
+    const { createOpenAICompatibleProvider } = await import('./openai-provider.js')
+    expect('unloadModel' in createOpenAICompatibleProvider({ baseUrl: BASE })).toBe(false)
+  })
+})

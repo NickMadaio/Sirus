@@ -6,6 +6,7 @@ import { ChatOptionsSchema } from '../options.js'
 import { createStyle } from '../render/style.js'
 import { createTerminalAsk } from '../terminal-ask.js'
 import { runChatTurn, type ChatSession } from './chat-turn.js'
+import { offerUnloadOnExit } from './quit-prompt.js'
 import { explainRuntimeError, type CommandContext } from './context.js'
 
 const EXIT_WORDS = new Set(['/exit', '/quit'])
@@ -81,6 +82,8 @@ export async function chatCommand(
     }
     const style = createStyle(ctx.color)
     await repl(session, style.dim('Type /exit to quit. Ctrl+C cancels a turn.'))
+    // A second Ctrl+C means "get me out": no questions then, and the model stays loaded.
+    if (!guard.exitRequested) await offerUnloadOnExit(ctx, core)
     return exitCodeFor(undefined, guard)
   } catch (error) {
     return explainRuntimeError(error, ctx.runtime)

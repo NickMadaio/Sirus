@@ -13,6 +13,8 @@ import {
   StartTurnBodySchema,
   StartTurnResponseSchema,
   SteerBodySchema,
+  UnloadedSchema,
+  UnloadModelBodySchema,
 } from './schemas.js'
 import { BRAIN_ROUTES } from './brain-routes.js'
 import { SETUP_ROUTES } from './setup-routes.js'
@@ -34,6 +36,16 @@ const SessionsQuerySchema = z.object({ project: z.string().min(1).optional() })
 export const ROUTES = {
   health: { method: 'GET', path: '/api/health', response: HealthSchema },
   models: { method: 'GET', path: '/api/models', response: z.array(ModelSummarySchema) },
+  /**
+   * Unload a model SIRUS itself loaded. 409 unless SIRUS loaded it and no turn is running; only
+   * that model is touched.
+   */
+  unloadModel: {
+    method: 'POST',
+    path: '/api/models/unload',
+    body: UnloadModelBodySchema,
+    response: UnloadedSchema,
+  },
   projects: { method: 'GET', path: '/api/projects', response: z.array(ProjectSummarySchema) },
   sessions: {
     method: 'GET',

@@ -110,4 +110,31 @@ describe('checkLoadSafety', () => {
     })
     expect(result.proceed && result.notice).toContain('Reloading')
   })
+
+  it('knows a model SIRUS loaded, but still does not unload it to make room mid-session', () => {
+    const result = checkLoadSafety({
+      ...base,
+      loaded: [loadedModel('big:30b', 8192)],
+      totalMemBytes: 12 * GIB,
+      allowLoad: true,
+      ownedBy: new Set(['big:30b']),
+    })
+    if (result.proceed) throw new Error('expected a refusal')
+    expect(result.overridable).toBe(false)
+    expect(result.refusal).toContain('SIRUS loaded big:30b earlier')
+    expect(result.refusal).toContain('unload it')
+  })
+
+  it('names only the foreign models as blockers when owned ones are not enough', () => {
+    const result = checkLoadSafety({
+      ...base,
+      loaded: [loadedModel('big:30b', 8192), loadedModel('mine:8b', 8192)],
+      totalMemBytes: 12 * GIB,
+      allowLoad: true,
+      ownedBy: new Set(['mine:8b']),
+    })
+    if (result.proceed) throw new Error('expected a refusal')
+    expect(result.refusal).toContain('big:30b')
+    expect(result.refusal).not.toContain('SIRUS loaded')
+  })
 })

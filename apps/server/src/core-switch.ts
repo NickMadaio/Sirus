@@ -65,6 +65,13 @@ export function createCoreSwitch(initial: SirusCore): CoreSwitch {
     },
     undo: (turnId) => current.undo(turnId),
     models: () => current.models(),
+    unloadModel(name) {
+      // A reply starting or running may need the model: the switch knows before the core does.
+      if (running > 0 || changing) {
+        return Promise.reject(conflict(`A chat is still running, so ${name} was left loaded.`))
+      }
+      return current.unloadModel(name)
+    },
     health: () => current.health(),
     subscribe(listener) {
       listeners = [...listeners, listener]

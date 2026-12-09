@@ -1,5 +1,6 @@
 import { readFile, stat } from 'node:fs/promises'
 import { ROUTES, SettingsSchema, AppApiError } from '@sirus/app-api'
+import { SirusError } from '@sirus/contracts'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { DEFAULT_SETTINGS, startTestServer, until, type TestServer } from './testing/harness.js'
 
@@ -41,7 +42,8 @@ describe('read routes', () => {
           quantization: 'Q4',
           capabilities: ['tools', 'thinking'],
           usableForChat: true,
-          loaded: { contextLength: 16384 },
+          loaded: { contextLength: 16384, memoryBytes: 9_000 },
+          ownedBySirus: true,
           profile: { callMode: 'native', tier: 'small', toolBudget: 8, stale: false },
         },
         {
@@ -53,6 +55,7 @@ describe('read routes', () => {
           capabilities: ['embedding'],
           usableForChat: false,
           loaded: null,
+          ownedBySirus: false,
           profile: { callMode: 'weird', tier: 'x', toolBudget: 1, stale: false },
         },
       ],
@@ -61,13 +64,41 @@ describe('read routes', () => {
     expect(chat).toMatchObject({
       name: 'qwen',
       loaded: true,
+      ownedBySirus: true,
       contextLength: 16384,
+      loadedBytes: 9_000,
       capabilities: { tools: true, thinking: true, vision: false, embedding: false },
       profile: { callMode: 'native', tier: 'small', toolBudget: 8 },
     })
-    expect(embed).toMatchObject({ name: 'embed', loaded: false })
+    expect(embed).toMatchObject({ name: 'embed', loaded: false, ownedBySirus: false })
     expect(embed?.family).toBeUndefined()
     expect(embed?.profile).toBeUndefined()
+  })
+
+  it('unloads a model through the core and says which', async () => {
+    expect(await t.client.unloadModel('qwen')).toEqual({ unloaded: true, model: 'qwen' })
+    expect(t.core.calls().filter((c) => c.method === 'unloadModel')).toEqual([
+      { method: 'unloadModel', args: ['qwen'] },
+    ])
+  })
+
+  it('answers 409 when the core refuses to unload, and 400 for a bad body', async () => {
+    t.core.setUnloadError(
+      new SirusError('validation', 'SIRUS did not load qwen, so it will not unload it.', {
+        details: { conflict: true },
+      }),
+    )
+    const refused = await t.client.unloadModel('qwen').catch((error: unknown) => error)
+    expect(refused).toMatchObject({ status: 409, code: 'conflict' })
+    expect((refused as Error).message).toContain('did not load')
+    const bad = await t.request('/api/models/unload', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: '' }),
+    })
+    expect(bad.status).toBe(400)
+    const wrongMethod = await t.request('/api/models/unload')
+    expect(wrongMethod.status).toBe(405)
   })
 
   it('lists projects with how many chats need the user', async () => {

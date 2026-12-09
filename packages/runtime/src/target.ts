@@ -6,7 +6,7 @@ import {
   type ModelProfile,
   type ModelProvider,
 } from '@sirus/contracts'
-import { keepAliveFor, type ProfileStore } from '@sirus/models'
+import { keepAliveFor, type Ownership, type ProfileStore } from '@sirus/models'
 import { createDefaultProfile } from './default-profile.js'
 import { checkLoadSafety, type LoadRefusalReason } from './load-guard.js'
 
@@ -35,6 +35,8 @@ export interface TargetInput {
   /** The model the turn asked for, if any. */
   readonly model: string | undefined
   readonly numCtx: number | undefined
+  /** Which loaded models SIRUS itself loaded. Told about every look and every cold load. */
+  readonly ownership?: Ownership
 }
 
 /** Everything decided before a turn starts: which model, how much context, what to tell the user. */
@@ -148,9 +150,10 @@ export async function resolveTarget(input: TargetInput): Promise<TurnTarget> {
   const [roster, residentAll] = await Promise.all([provider.listModels(), provider.loadedModels()])
   const loaded = provider.kind === 'ollama' ? residentAll : []
   const name = await chooseName(input, residentAll)
-  const { info, profile, measured, numCtx } = await planTarget(input, name, roster, loaded)
+  const { info, hit, profile, measured, numCtx } = await planTarget(input, name, roster, loaded)
   let notice: string | undefined
   if (provider.kind === 'ollama') {
+    input.ownership?.observe(loaded, input.nowMs)
     const safety = checkLoadSafety({
       info,
       numCtx,
@@ -158,11 +161,14 @@ export async function resolveTarget(input: TargetInput): Promise<TurnTarget> {
       roster,
       totalMemBytes: input.totalMemBytes,
       allowLoad: input.allowLoad,
+      ...(input.ownership === undefined ? {} : { ownedBy: input.ownership.ownedNames() }),
     })
     if (!safety.proceed) {
       throw new LoadRefusedError(safety.refusal, safety.reason, safety.overridable)
     }
     notice = safety.notice
+    // A model nothing was holding is about to be loaded because SIRUS asked: SIRUS owns it.
+    if (hit === undefined) input.ownership?.recordLoad(info.name, input.nowMs)
   }
   const keepAlive =
     provider.kind === 'ollama'

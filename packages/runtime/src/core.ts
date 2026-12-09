@@ -1,4 +1,5 @@
 import { SirusError, parseContract, toIsoTimestamp, type AskRequest } from '@sirus/contracts'
+import { createOwnership, type Ownership } from '@sirus/models'
 import type { UndoResult } from '@sirus/tools'
 import { createActiveTurns } from './active-turns.js'
 import type { AnswerResult } from './answers.js'
@@ -50,6 +51,12 @@ export interface SirusCore {
   /** Undo a turn's file changes; the most recent turn when none is named. */
   undo(turnId?: string): Promise<UndoResult>
   models(): Promise<ModelsReport>
+  /**
+   * Unload one model that SIRUS itself loaded, now. Refused (a `validation` error marked as a
+   * conflict) when SIRUS did not load it, when it is not loaded, when a turn is running, or when
+   * the runtime has nothing to unload. It never touches any other model.
+   */
+  unloadModel(name: string): Promise<void>
   health(): Promise<Health>
   /** Hear every turn event and session change as it happens. Returns the unsubscribe. */
   subscribe(listener: (event: CoreEvent) => void): () => void
@@ -85,6 +92,7 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
   })
   const active = createActiveTurns()
   const pending = createPendingAsks()
+  const ownership = deps.ownership ?? createOwnership()
   let claimed: ReadonlySet<string> = new Set()
   let listeners: readonly ((event: CoreEvent) => void)[] = []
 
@@ -128,6 +136,7 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
     active,
     pending,
     routing,
+    ownership,
     notes: deps.brain === undefined ? undefined : createSessionNotes(deps.brain),
     publish: (sessionId, event) => {
       emit({ type: 'turn', sessionId, event })
@@ -184,7 +193,16 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
       })
     },
     undo: (turnId) => assembly.checkpoints.undo(turnId),
-    models: () => summarizeModels(assembly.provider, assembly.profiles),
+    models: () =>
+      summarizeModels(assembly.provider, assembly.profiles, ownership, assembly.clock.now()),
+    unloadModel: (name) =>
+      unloadOwned({
+        provider: assembly.provider,
+        ownership,
+        busy: claimed.size > 0 || active.count() > 0,
+        name,
+        nowMs: assembly.clock.now(),
+      }),
     health: () => checkHealth(assembly, config),
     subscribe(listener) {
       listeners = [...listeners, listener]
@@ -198,6 +216,36 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
       await assembly.trace.close().catch(() => undefined)
     },
   }
+}
+
+function conflict(message: string): SirusError {
+  return new SirusError('validation', message, { details: { conflict: true } })
+}
+
+interface UnloadInput {
+  readonly provider: Assembly['provider']
+  readonly ownership: Ownership
+  readonly busy: boolean
+  readonly name: string
+  readonly nowMs: number
+}
+
+/** The checks, in order, before SIRUS asks the runtime to drop a model. Only its own. */
+async function unloadOwned(input: UnloadInput): Promise<void> {
+  const { provider, ownership, name } = input
+  if (provider.kind !== 'ollama' || provider.unloadModel === undefined) {
+    throw conflict('This runtime keeps nothing resident, so there is nothing to unload.')
+  }
+  const loaded = await provider.loadedModels()
+  ownership.observe(loaded, input.nowMs)
+  if (!loaded.some((model) => model.name === name)) throw conflict(`${name} is not loaded.`)
+  if (!ownership.isOwned(name)) {
+    throw conflict(`SIRUS did not load ${name}, so it will not unload it.`)
+  }
+  if (input.busy) {
+    throw conflict(`A chat is still running, so ${name} was left loaded.`)
+  }
+  await provider.unloadModel(name)
 }
 
 async function checkHealth(assembly: Assembly, config: SirusCoreConfig): Promise<Health> {

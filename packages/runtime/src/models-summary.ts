@@ -1,6 +1,7 @@
 import type { LoadedModel, ModelProfile, ModelProvider } from '@sirus/contracts'
 import {
   discoverModels,
+  type Ownership,
   isStale,
   profileKey,
   type DiscoveredModel,
@@ -23,7 +24,9 @@ export interface ModelSummary {
   readonly quantization: string | null
   readonly capabilities: readonly string[]
   readonly usableForChat: boolean
-  readonly loaded: { readonly contextLength: number } | null
+  readonly loaded: { readonly contextLength: number; readonly memoryBytes: number } | null
+  /** SIRUS itself loaded this model (so it may offer to unload it). False for every other model. */
+  readonly ownedBySirus: boolean
   readonly profile: ProfileSummary | null
 }
 
@@ -52,6 +55,7 @@ function toSummary(
   model: DiscoveredModel,
   loaded: readonly LoadedModel[],
   profile: ModelProfile | undefined,
+  owned: ReadonlySet<string>,
 ): ModelSummary {
   const { info } = model
   const hit = loaded.find((entry) => entry.name === info.name)
@@ -63,7 +67,9 @@ function toSummary(
     quantization: info.quantization ?? null,
     capabilities: capabilityNames(model),
     usableForChat: model.usableForChat,
-    loaded: hit === undefined ? null : { contextLength: hit.contextLength },
+    loaded:
+      hit === undefined ? null : { contextLength: hit.contextLength, memoryBytes: hit.sizeBytes },
+    ownedBySirus: hit !== undefined && owned.has(info.name),
     profile: summarize(profile, info.digest),
   }
 }
@@ -72,9 +78,17 @@ function toSummary(
 export async function summarizeModels(
   provider: ModelProvider,
   profiles: ProfileStore,
+  ownership?: Ownership,
+  nowMs: number = Date.now(),
 ): Promise<ModelsReport> {
   const [discovery, loaded] = await Promise.all([discoverModels(provider), provider.loadedModels()])
   const resident = provider.kind === 'ollama' ? loaded : []
+  ownership?.observe(resident, nowMs)
+  // Offered for unload only where the runtime can do it.
+  const owned =
+    provider.unloadModel === undefined
+      ? new Set<string>()
+      : (ownership?.ownedNames() ?? new Set<string>())
   const models = await Promise.all(
     discovery.models.map(async (model) => {
       const key = profileKey({
@@ -83,7 +97,7 @@ export async function summarizeModels(
         model: model.info.name,
       })
       const profile = await profiles.read(key).catch(() => undefined)
-      return toSummary(model, resident, profile)
+      return toSummary(model, resident, profile, owned)
     }),
   )
   return {

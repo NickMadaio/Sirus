@@ -25,6 +25,21 @@ describe('createCoreSwitch', () => {
     expect(first.closed()).toBe(true)
   })
 
+  it('unloads through the current core, but not while a turn runs', async () => {
+    const first = createFakeCore()
+    const core = createCoreSwitch(first)
+    await core.unloadModel('m')
+    expect(first.calls().map((call) => call.method)).toEqual(['unloadModel'])
+    const session = await core.sessions.create({})
+    const { turnId } = await core.startTurn(session.id, { text: 'go' })
+    await expect(core.unloadModel('m')).rejects.toMatchObject({ details: { conflict: true } })
+    expect(first.calls().filter((call) => call.method === 'unloadModel')).toHaveLength(1)
+    first.finish(turnId)
+    await until(() => !core.busy())
+    await core.unloadModel('m')
+    expect(first.calls().filter((call) => call.method === 'unloadModel')).toHaveLength(2)
+  })
+
   it('closes an idle core at once and routes new work to the replacement', async () => {
     const first = createFakeCore()
     const second = createFakeCore()

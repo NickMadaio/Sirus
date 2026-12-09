@@ -5,6 +5,7 @@ import {
   type ProviderChunk,
   randomIdGen,
 } from '@sirus/contracts'
+import { z } from 'zod'
 import { type FetchLike, type HttpCall, requestJson, streamLines } from './http.js'
 import { mapOllamaStatus } from './ollama-errors.js'
 import { toLoadedModels, toModelDetails, toModelInfos } from './ollama-models.js'
@@ -27,9 +28,12 @@ export interface OllamaProviderOptions {
 
 const JSON_HEADERS = { 'content-type': 'application/json' }
 
+/** `/api/generate` answers an unload with a small object; nothing in it is needed. */
+const OllamaUnloaded = z.looseObject({})
+
 /**
  * The Ollama adapter. It always sends `options.num_ctx`, streams NDJSON from
- * `/api/chat`, and never unloads or evicts anything itself.
+ * `/api/chat`, and unloads a model only when `unloadModel` is called for it.
  */
 export function createOllamaProvider(options: OllamaProviderOptions): ModelProvider {
   const base = options.baseUrl.replace(/\/+$/, '')
@@ -68,6 +72,14 @@ export function createOllamaProvider(options: OllamaProviderOptions): ModelProvi
     async showModel(name, signal) {
       const init = { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ model: name }) }
       return toModelDetails(name, await requestJson(call('/api/show', init, signal), OllamaShow))
+    },
+    async unloadModel(name, signal) {
+      const init = {
+        method: 'POST',
+        headers: JSON_HEADERS,
+        body: JSON.stringify({ model: name, keep_alive: 0 }),
+      }
+      await requestJson(call('/api/generate', init, signal), OllamaUnloaded)
     },
   }
 }

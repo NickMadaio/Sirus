@@ -34,6 +34,7 @@ import { createSessionLookupTool } from './session-lookup-tool.js'
 import type { SessionRecord, SessionStore } from './session-store.js'
 import { createSideChannel, type SideChannel } from './side-channel.js'
 import { promptForSkill, toolsForSkill } from './skills.js'
+import type { Ownership } from '@sirus/models'
 import { resolveTarget, type TargetInput, type TurnTarget } from './target.js'
 import {
   compactForTurn,
@@ -52,6 +53,8 @@ export interface StartContext {
   readonly active: ActiveTurns
   readonly pending: PendingAsks
   readonly routing: Routing
+  /** Which loaded models SIRUS itself loaded. */
+  readonly ownership: Ownership
   /** The brain's session notes, when there is a brain. */
   readonly notes: SessionNotes | undefined
   readonly publish: (sessionId: string, event: TurnEvent) => void
@@ -219,6 +222,7 @@ async function choose(
     totalMemBytes: assembly.totalMemBytes,
     model: options.model,
     numCtx: options.numCtx,
+    ownership: ctx.ownership,
   }
   const base = await resolveTarget(targetInput)
   const select: SelectInput = {

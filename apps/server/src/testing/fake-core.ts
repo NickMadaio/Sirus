@@ -14,7 +14,7 @@ import type {
 const NOW = '2026-12-09T10:00:00.000Z'
 
 export interface FakeCall {
-  readonly method: 'startTurn' | 'answer' | 'cancel' | 'steer'
+  readonly method: 'startTurn' | 'answer' | 'cancel' | 'steer' | 'unloadModel'
   readonly args: readonly unknown[]
 }
 
@@ -27,6 +27,8 @@ export interface FakeCore extends SirusCore {
   setAnswerResult(result: AnswerResult): void
   setHealth(health: Health): void
   setModels(report: ModelsReport): void
+  /** Make the next unloads fail with this (the core refusing); `undefined` lets them through. */
+  setUnloadError(error: Error | undefined): void
   subscriberCount(): number
   closed(): boolean
 }
@@ -49,6 +51,7 @@ export function createFakeCore(): FakeCore {
     runtime: { kind: 'ollama', baseUrl: 'http://127.0.0.1:11434', reachable: true },
   }
   let models: ModelsReport = { models: [], errors: [] }
+  let unloadError: Error | undefined
   let isClosed = false
 
   const emit = (event: CoreEvent): void => {
@@ -214,6 +217,10 @@ export function createFakeCore(): FakeCore {
     },
     undo: () => Promise.reject(new SirusError('unsupported', 'No undo in the fake core.')),
     models: () => Promise.resolve(models),
+    unloadModel: (name) => {
+      note('unloadModel', name)
+      return unloadError === undefined ? Promise.resolve() : Promise.reject(unloadError)
+    },
     health: () => Promise.resolve(health),
     subscribe: (listener) => {
       listeners = [...listeners, listener]
@@ -236,6 +243,9 @@ export function createFakeCore(): FakeCore {
     },
     setModels: (next) => {
       models = next
+    },
+    setUnloadError: (error) => {
+      unloadError = error
     },
     subscriberCount: () => listeners.length,
     closed: () => isClosed,

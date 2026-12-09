@@ -19,6 +19,8 @@ export interface ActiveTurns {
   remove(turnId: string): void
   get(turnId: string): ActiveTurn | undefined
   bySession(sessionId: string): ActiveTurn | undefined
+  /** How many turns are running. */
+  count(): number
   /** Take the queued commands, leaving none. */
   drain(turnId: string): readonly TurnCommand[]
   enqueue(turnId: string, command: TurnCommand): void
@@ -41,6 +43,7 @@ export function createActiveTurns(): ActiveTurns {
       turns = new Map([...turns].filter(([id]) => id !== turnId))
     },
     get: (turnId) => turns.get(turnId),
+    count: () => turns.size,
     bySession: (sessionId) => [...turns.values()].find((turn) => turn.sessionId === sessionId),
     drain(turnId) {
       const queued = turns.get(turnId)?.inbox ?? []

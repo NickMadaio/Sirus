@@ -55,10 +55,20 @@ export const ModelSummarySchema = z.object({
   family: z.string().min(1).optional(),
   capabilities: ModelCapabilitiesSchema,
   loaded: z.boolean(),
+  /** SIRUS itself loaded this model, so it may offer to unload it. Never true for another app's. */
+  ownedBySirus: z.boolean().default(false),
   contextLength: z.number().int().positive().optional(),
+  /** Memory the loaded model holds, in bytes: what unloading it frees. */
+  loadedBytes: Count.optional(),
   profile: ModelProfileSummarySchema.optional(),
 })
 export type ModelSummary = z.infer<typeof ModelSummarySchema>
+
+export const UnloadModelBodySchema = z.object({ model: z.string().min(1).max(256) })
+export type UnloadModelBody = z.infer<typeof UnloadModelBodySchema>
+
+export const UnloadedSchema = z.object({ unloaded: z.literal(true), model: z.string() })
+export type Unloaded = z.infer<typeof UnloadedSchema>
 
 export const ProjectSummarySchema = z.object({
   id: Id,

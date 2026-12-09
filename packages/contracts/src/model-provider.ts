@@ -27,4 +27,9 @@ export interface ModelProvider {
   listModels(signal?: AbortSignal): Promise<readonly ModelInfo[]>
   loadedModels(signal?: AbortSignal): Promise<readonly LoadedModel[]>
   showModel(name: string, signal?: AbortSignal): Promise<ModelDetails>
+  /**
+   * Free the memory of one loaded model now. Only runtimes that keep models resident implement
+   * it (Ollama). Nothing in the runtime calls it on its own: unloading is an explicit action.
+   */
+  unloadModel?(name: string, signal?: AbortSignal): Promise<void>
 }

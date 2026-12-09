@@ -382,6 +382,8 @@ export function createScriptedCore(options: ScriptedCoreOptions = {}): ScriptedC
     },
     undo: () => Promise.reject(new SirusError('unsupported', 'No undo in the scripted core.')),
     models: () => Promise.resolve({ models: [], errors: [] }),
+    unloadModel: () =>
+      Promise.reject(new SirusError('unsupported', 'No unload in the scripted core.')),
     health: () =>
       Promise.resolve({
         ok: true,

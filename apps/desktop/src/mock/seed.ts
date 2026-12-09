@@ -17,7 +17,9 @@ export const SEED_MODELS: readonly ModelSummary[] = [
     family: 'qwen3',
     capabilities: { tools: true, vision: false, thinking: true, embedding: false },
     loaded: true,
+    ownedBySirus: true,
     contextLength: 65536,
+    loadedBytes: Math.round(23 * GIB),
     profile: { callMode: 'native', tier: 'standard', toolBudget: 12 },
   },
   {
@@ -26,6 +28,7 @@ export const SEED_MODELS: readonly ModelSummary[] = [
     family: 'gemma3',
     capabilities: { tools: true, vision: true, thinking: false, embedding: false },
     loaded: false,
+    ownedBySirus: false,
     contextLength: 32768,
     profile: { callMode: 'json', tier: 'small', toolBudget: 8 },
   },
@@ -35,6 +38,7 @@ export const SEED_MODELS: readonly ModelSummary[] = [
     family: 'llama',
     capabilities: { tools: true, vision: false, thinking: false, embedding: false },
     loaded: false,
+    ownedBySirus: false,
     profile: { callMode: 'native', tier: 'large', toolBudget: 16 },
   },
 ]

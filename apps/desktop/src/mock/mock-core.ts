@@ -2,6 +2,7 @@ import {
   AppApiError,
   type AnswerBody,
   type AppClient,
+  type ModelSummary,
   type SessionDetail,
   type SessionSummary,
   type SessionState,
@@ -98,6 +99,7 @@ export function createMockCore(options: MockOptions = {}): AppClient {
   let sessions: ReadonlyMap<string, MockSession> = new Map()
   let turns: ReadonlyMap<string, RunningTurn> = new Map()
   let settings: Settings = SEED_SETTINGS
+  let models: readonly ModelSummary[] = SEED_MODELS
   let counter = 0
   const turnListeners = new Set<(envelope: TurnEnvelope) => void>()
   const sessionListeners = new Set<(session: SessionSummary) => void>()
@@ -270,7 +272,22 @@ export function createMockCore(options: MockOptions = {}): AppClient {
         version: 'mock',
         runtime: { kind: 'ollama', url: settings.runtime.baseUrl, reachable: true },
       })),
-    models: () => run(() => [...SEED_MODELS]),
+    models: () => run(() => [...models]),
+    unloadModel: (name) =>
+      run(() => {
+        const hit = models.find((model) => model.name === name)
+        if (hit?.loaded !== true || !hit.ownedBySirus) {
+          throw new AppApiError(
+            'conflict',
+            `SIRUS did not load ${name}, so it will not unload it.`,
+            409,
+          )
+        }
+        models = models.map((model) =>
+          model.name === name ? { ...model, loaded: false, ownedBySirus: false } : model,
+        )
+        return { unloaded: true as const, model: name }
+      }),
     projects: () => run(() => [...SEED_PROJECTS]),
     sessions: (project) =>
       run(() => sortedSessions().filter((s) => project === undefined || s.projectId === project)),

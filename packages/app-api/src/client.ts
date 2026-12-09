@@ -77,6 +77,7 @@ export interface BrainClient {
 export interface AppClient {
   health(): Promise<Out<'health'>>
   models(): Promise<Out<'models'>>
+  unloadModel(model: string): Promise<Out<'unloadModel'>>
   projects(): Promise<Out<'projects'>>
   sessions(project?: string): Promise<Out<'sessions'>>
   createSession(body?: CreateSessionBody): Promise<SessionSummary>
@@ -175,6 +176,7 @@ export function createAppClient(options: AppClientOptions): AppClient {
   return {
     health: () => call('health'),
     models: () => call('models'),
+    unloadModel: (model) => call('unloadModel', { body: { model } }),
     projects: () => call('projects'),
     sessions: (project) => call('sessions', { query: { project } }),
     createSession: (body = {}) => call('createSession', { body }),

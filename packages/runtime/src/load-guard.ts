@@ -14,6 +14,8 @@ export interface LoadGuardInput {
   readonly allowLoad: boolean
   /** Measured load speed on this machine for this model, if known (from its profile). */
   readonly loadMsPerGB?: number
+  /** Models SIRUS itself loaded (see `createOwnership`); none when not given. */
+  readonly ownedBy?: ReadonlySet<string>
 }
 
 /** Why a load was refused: it needs the caller's say-so, or it can never be allowed. */
@@ -55,6 +57,21 @@ function reloadRefusal(input: LoadGuardInput, hit: LoadedModel): string {
   ].join(' ')
 }
 
+/**
+ * Making room would mean unloading models SIRUS loaded earlier. The runtime would choose what to
+ * drop by itself, and it might pick another app's model, so SIRUS declines and says how to
+ * free the room instead (quit SIRUS and choose "Unload", or unload the model from the app).
+ */
+function refuseEviction(input: LoadGuardInput, owned: readonly string[]): LoadGuardResult {
+  const names = owned.join(', ')
+  return {
+    proceed: false,
+    refusal: `There is no room for ${input.info.name} while ${names} is loaded. SIRUS loaded ${names} earlier, so you can unload it from SIRUS and try again; SIRUS will not unload it in the middle of a session.`,
+    overridable: false,
+    reason: 'not_allowed',
+  }
+}
+
 /** What `planLoad` says about loading this model here. Another app's models are never evicted. */
 export function planColdLoad(input: LoadGuardInput): LoadPlan {
   return planLoad({
@@ -70,7 +87,7 @@ export function planColdLoad(input: LoadGuardInput): LoadPlan {
       ),
       ...(input.loadMsPerGB === undefined ? {} : { loadMsPerGB: input.loadMsPerGB }),
     },
-    ownedBy: new Set(),
+    ownedBy: input.ownedBy ?? new Set(),
   })
 }
 
@@ -96,6 +113,7 @@ export function checkLoadSafety(input: LoadGuardInput): LoadGuardResult {
       reason: 'not_allowed',
     }
   }
+  if (plan.wouldEvict.length > 0) return refuseEviction(input, plan.wouldEvict)
   if (hit !== undefined) {
     return input.allowLoad
       ? { proceed: true, notice: `Reloading ${input.info.name} at ${String(input.numCtx)} tokens.` }

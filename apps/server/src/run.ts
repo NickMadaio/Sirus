@@ -3,7 +3,7 @@ import { mkdir, rm, writeFile, chmod } from 'node:fs/promises'
 import { homedir, totalmem } from 'node:os'
 import { join } from 'node:path'
 import { systemClock } from '@sirus/contracts'
-import { probeModel } from '@sirus/models'
+import { createOwnership, probeModel } from '@sirus/models'
 import { nodeExec } from '@sirus/platform'
 import { createSirusCore, resolveSirusHome } from '@sirus/runtime'
 import { createSetupService, type SetupDeps } from '@sirus/setup'
@@ -56,13 +56,16 @@ export async function startServer(options: RunOptions): Promise<RunningServer> {
     args.dataDir ?? resolveSirusHome({ vars: env, platform: process.platform, homeDir: homedir() })
   await mkdir(dataDir, { recursive: true })
   const home = options.home ?? homedir()
+  // One registry for the life of the process: a settings change rebuilds the core, and the models
+  // SIRUS loaded must not be forgotten (or the quit prompt would never offer to unload them).
+  const ownership = createOwnership()
   const build = (settings: Parameters<typeof toCoreConfig>[0]) => {
     const config = toCoreConfig(settings, dataDir, env, home)
     // The default workspace is made the first time a core needs it.
     if (settings.workspaceRoots.every((root) => root === '')) {
       mkdirSync(defaultWorkspace(home), { recursive: true })
     }
-    return createSirusCore(config)
+    return createSirusCore(config, { ownership })
   }
 
   const defaults = defaultSettings(env)

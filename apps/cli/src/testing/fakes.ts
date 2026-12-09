@@ -111,10 +111,18 @@ export interface FakeProviderOptions {
   readonly script?: readonly Reply[]
   readonly kind?: ModelProvider['kind']
   readonly unreachable?: boolean
+  /** A chat call leaves its model loaded, the way a real runtime does after a cold load. */
+  readonly loadOnChat?: boolean
+  /** Leave `unloadModel` out, like a runtime that keeps nothing resident. */
+  readonly noUnload?: boolean
+  /** Make `unloadModel` fail with this message. */
+  readonly unloadFails?: string
 }
 
 export interface FakeProvider extends ModelProvider {
   requests(): readonly ChatRequest[]
+  /** The models `unloadModel` was asked to drop, in order. */
+  unloaded(): readonly string[]
 }
 
 function unreachable(): SirusError {
@@ -136,9 +144,14 @@ function waitForAbort(signal: AbortSignal): Promise<never> {
 export function createFakeProvider(options: FakeProviderOptions = {}): FakeProvider {
   const models = options.models ?? []
   let seen: readonly ChatRequest[] = []
+  let loaded: readonly LoadedModel[] = options.loaded ?? []
+  let dropped: readonly string[] = []
   async function* chat(request: ChatRequest, signal: AbortSignal): AsyncGenerator<ProviderChunk> {
     const reply = (options.script ?? [])[seen.length]
     seen = [...seen, request]
+    if (options.loadOnChat === true && !loaded.some((m) => m.name === request.model)) {
+      loaded = [...loaded, loadedModel(request.model, request.numCtx)]
+    }
     if (reply === undefined) throw new SirusError('internal', 'script ran out of replies')
     if (reply === hang) {
       await waitForAbort(signal)
@@ -154,8 +167,21 @@ export function createFakeProvider(options: FakeProviderOptions = {}): FakeProvi
     chat,
     requests: () => seen,
     listModels: () => guarded(models),
-    loadedModels: () => guarded(options.loaded ?? []),
+    loadedModels: () => guarded(loaded),
     showModel: (name) => guarded(details(name)),
+    unloaded: () => dropped,
+    ...(options.noUnload === true
+      ? {}
+      : {
+          unloadModel: (name: string) => {
+            if (options.unloadFails !== undefined) {
+              return Promise.reject(new SirusError('internal', options.unloadFails))
+            }
+            dropped = [...dropped, name]
+            loaded = loaded.filter((model) => model.name !== name)
+            return Promise.resolve()
+          },
+        }),
   }
 }
 

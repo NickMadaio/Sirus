@@ -15,7 +15,7 @@ import {
   type ToolDefinition,
 } from '@sirus/contracts'
 import { runTurn } from '@sirus/loop'
-import { createProfileStore, type ProfileStore } from '@sirus/models'
+import { createProfileStore, type Ownership, type ProfileStore } from '@sirus/models'
 import { createPlatform, type Env, type ExecFn, type OsInfo, type Platform } from '@sirus/platform'
 import { createPolicyGate, type ProtectedPathSpec } from '@sirus/policy'
 import {
@@ -86,6 +86,11 @@ export interface SirusCoreDeps {
    * one, nothing is saved to memory (the chat is still compacted).
    */
   readonly brain?: BrainAccess
+  /**
+   * Which loaded models SIRUS itself loaded. A server that rebuilds its core keeps one of these
+   * alive across rebuilds, so a model is not forgotten when the settings change.
+   */
+  readonly ownership?: Ownership
   /** Replace how the computer helper is started and found (tests). Nothing real runs otherwise. */
   readonly computerHelper?: Pick<ComputerKitOptions, 'connect' | 'exists' | 'sleep' | 'trust'>
 }
