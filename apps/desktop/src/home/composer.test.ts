@@ -10,6 +10,15 @@ import { ModelPicker } from './ModelPicker.js'
 
 afterEach(cleanup)
 
+const openPlus = (): void => {
+  fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+}
+/** Opens the + menu and picks a mode row by its name. */
+function pickMode(name: string): void {
+  openPlus()
+  fireEvent.click(screen.getByRole('menuitemradio', { name: new RegExp(`^${name}`) }))
+}
+
 function draw(overrides: Partial<Parameters<typeof Composer>[0]> = {}) {
   const onSend = vi.fn().mockResolvedValue(true)
   const onStop = vi.fn()
@@ -98,9 +107,13 @@ describe('Composer key handling', () => {
 describe('Composer controls', () => {
   it('sends the chosen skill, model and orchestrator setting', () => {
     const { onSend, box } = draw()
-    fireEvent.click(screen.getByRole('radio', { name: 'code' }))
-    expect(screen.getByRole('radio', { name: 'code' }).getAttribute('aria-checked')).toBe('true')
-    fireEvent.click(screen.getByLabelText('Orchestrator mode'))
+    pickMode('Code')
+    openPlus()
+    expect(screen.getByRole('menuitemradio', { name: /^Code/ }).getAttribute('aria-checked')).toBe(
+      'true',
+    )
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: /Orchestrator mode/ }))
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
     fireEvent.click(screen.getByText('qwen3:32b'))
     fireEvent.click(screen.getByText('gemma3:12b'))
     fireEvent.input(box, { target: { value: 'fix it' } })
@@ -115,7 +128,12 @@ describe('Composer controls', () => {
 
   it('starts with the default orchestrator setting', () => {
     draw({ defaultOrchestrator: true, defaultModel: undefined })
-    expect((screen.getByLabelText('Orchestrator mode') as HTMLInputElement).checked).toBe(true)
+    openPlus()
+    expect(
+      screen
+        .getByRole('menuitemcheckbox', { name: /Orchestrator mode/ })
+        .getAttribute('aria-checked'),
+    ).toBe('true')
     expect(screen.getByText('Default')).toBeTruthy()
   })
 })
@@ -171,32 +189,41 @@ describe('Composer skills', () => {
     expect(tint()).toBe('auto')
     expect(box.placeholder).toBe('Ask SIRUS anything')
     const expected = {
-      code: ['code', 'Describe the change you want'],
-      research: ['research', 'What should SIRUS find out?'],
-      computer: ['computer', 'What should SIRUS do on your Mac?'],
+      Code: ['code', 'Describe the change you want'],
+      Research: ['research', 'What should SIRUS find out?'],
+      Computer: ['computer', 'What should SIRUS do on your Mac?'],
     } as const
     for (const [label, [skill, placeholder]] of Object.entries(expected)) {
-      fireEvent.click(screen.getByRole('radio', { name: label }))
+      pickMode(label)
       expect(tint()).toBe(skill)
       expect(box.placeholder).toBe(placeholder)
     }
   })
 
-  it('shows a skill icon inside the composer, coloured by the skill', () => {
+  it('shows a removable chip for a chosen mode and none for Auto', () => {
     const { box } = draw()
-    const inside = (): Element | null =>
-      box.closest('.composer')?.querySelector('.composer-skill') ?? null
-    expect(inside()).toBeNull()
-    fireEvent.click(screen.getByRole('radio', { name: 'code' }))
-    expect(inside()?.querySelector('svg')).not.toBeNull()
-    expect(inside()?.getAttribute('aria-hidden')).toBe('true')
+    const chip = (): Element | null =>
+      box.closest('.composer')?.querySelector('.composer-chip') ?? null
+    expect(chip()).toBeNull()
+    pickMode('Code')
+    expect(chip()?.querySelector('svg')).not.toBeNull()
+    expect(chip()?.textContent).toContain('Code')
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Auto' }))
+    expect(chip()).toBeNull()
+    expect(box.closest('.composer')?.getAttribute('data-skill')).toBe('auto')
   })
 
-  it('gives every skill an icon and a label', () => {
+  it('offers all five modes with an icon and a hint, and the footer note', () => {
     draw()
-    const radios = screen.getAllByRole('radio')
-    expect(radios).toHaveLength(5)
-    for (const radio of radios) expect(radio.querySelector('svg')).not.toBeNull()
+    openPlus()
+    const rows = screen.getAllByRole('menuitemradio')
+    expect(rows).toHaveLength(5)
+    for (const row of rows) {
+      expect(row.querySelector('svg')).not.toBeNull()
+      expect(row.querySelector('.plus-hint')?.textContent).not.toBe('')
+    }
+    expect(rows[0]?.getAttribute('aria-checked')).toBe('true')
+    expect(screen.getByText('Runs on your Mac.')).toBeTruthy()
   })
 })
 

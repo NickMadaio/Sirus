@@ -1,0 +1,104 @@
+// @vitest-environment happy-dom
+import { cleanup, fireEvent, render, screen } from '@testing-library/preact'
+import { h } from 'preact'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { PlusMenu } from './plus-menu.js'
+
+afterEach(cleanup)
+
+function draw(overrides: Partial<Parameters<typeof PlusMenu>[0]> = {}) {
+  const onSkill = vi.fn()
+  const onOrchestrator = vi.fn()
+  render(h(PlusMenu, { skill: 'auto', orchestrator: false, onSkill, onOrchestrator, ...overrides }))
+  const trigger = screen.getByRole('button', { name: 'Add' })
+  return { onSkill, onOrchestrator, trigger }
+}
+
+const orchestratorRow = (): HTMLElement =>
+  screen.getByRole('menuitemcheckbox', { name: /Orchestrator mode/ })
+
+describe('PlusMenu', () => {
+  it('is a menu button that reports its expanded state', () => {
+    const { trigger } = draw()
+    expect(trigger.getAttribute('aria-haspopup')).toBe('menu')
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(trigger)
+    expect(trigger.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByRole('menu')).toBeTruthy()
+  })
+
+  it('lists the modes as radios and the orchestrator as a checkbox', () => {
+    const { trigger } = draw({ skill: 'research', orchestrator: true })
+    fireEvent.click(trigger)
+    const modes = screen.getAllByRole('menuitemradio')
+    expect(modes.map((m) => m.getAttribute('aria-checked'))).toEqual([
+      'false',
+      'false',
+      'true',
+      'false',
+      'false',
+    ])
+    expect(orchestratorRow().getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('focuses the selected mode on open and moves with the arrows', () => {
+    const { trigger } = draw({ skill: 'chat' })
+    fireEvent.click(trigger)
+    const items = [...screen.getAllByRole('menuitemradio'), orchestratorRow()]
+    expect(document.activeElement).toBe(items[1])
+    const menu = screen.getByRole('menu')
+    fireEvent.keyDown(menu, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(items[2])
+    fireEvent.keyDown(menu, { key: 'End' })
+    expect(document.activeElement).toBe(items[5])
+    fireEvent.keyDown(menu, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(items[5])
+    fireEvent.keyDown(menu, { key: 'Home' })
+    expect(document.activeElement).toBe(items[0])
+  })
+
+  it('Enter picks a mode, closes, and returns focus to the button', () => {
+    const { trigger, onSkill } = draw()
+    fireEvent.click(trigger)
+    const menu = screen.getByRole('menu')
+    fireEvent.keyDown(menu, { key: 'ArrowDown' })
+    fireEvent.keyDown(menu, { key: 'Enter' })
+    expect(onSkill).toHaveBeenCalledWith('chat')
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(trigger)
+  })
+
+  it('toggling the orchestrator keeps the menu open', () => {
+    const { trigger, onOrchestrator } = draw()
+    fireEvent.click(trigger)
+    fireEvent.click(orchestratorRow())
+    expect(onOrchestrator).toHaveBeenCalledWith(true)
+    expect(screen.getByRole('menu')).toBeTruthy()
+  })
+
+  it('Escape closes and returns focus; so does an outside click', () => {
+    const { trigger } = draw()
+    fireEvent.click(trigger)
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(trigger)
+    fireEvent.click(trigger)
+    fireEvent.pointerDown(document.body)
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('clicking the button again closes it', () => {
+    const { trigger } = draw()
+    fireEvent.click(trigger)
+    fireEvent.click(trigger)
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('opens above the field, clamped to the window', () => {
+    const { trigger } = draw()
+    fireEvent.click(trigger)
+    const style = screen.getByRole('menu').getAttribute('style') ?? ''
+    expect(style).toContain('max-height')
+    expect(style).toContain('width')
+  })
+})
