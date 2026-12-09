@@ -50,6 +50,10 @@ Requires macOS 14 or later and a Swift 6 toolchain (the package builds in Swift 
 `SIRUS_HELPER_VERSION` and `SIRUS_BUNDLE_ID`. `scripts/smoke.mjs` runs read-only methods against the
 built helper (`node scripts/smoke.mjs`).
 
+`pnpm app:build` runs `scripts/bundle.sh` and ships the result inside SIRUS.app at
+`Contents/Helpers/SIRUS Helper.app`, where the core looks for it first (after `computer.helperPath`
+and `SIRUS_HELPER_PATH`). Tauri re-signs it with the app, keeping its identifier `app.sirus.helper`.
+
 ## Permissions (TCC)
 
 macOS checks Accessibility and Screen Recording against the process that is _responsible_ for the caller,

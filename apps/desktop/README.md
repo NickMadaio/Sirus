@@ -40,6 +40,11 @@ an in-memory mock core; add `?mock=1` to force it.
     (git-ignored), else the running Node. To set one up, download the darwin-arm64 tarball
     from nodejs.org, check it against the release's `SHASUMS256.txt`, and unpack it there.
     The bundle step adds `~/.cargo/bin` to PATH when `cargo` is not already on it.
+  - The same build ships the computer-use helper at `Contents/Helpers/SIRUS Helper.app`
+    (`pnpm -F @sirus/desktop build:helper` runs `helpers/mac/scripts/bundle.sh`). The bundle is
+    signed ad hoc with the hardened runtime. `src-tauri/Entitlements.plist` grants the JIT
+    exceptions Node needs; without them SIRUS Core aborts at start. A Developer ID identity
+    replaces `-` for releases.
     A release build uses `SIRUS_SERVER_ENTRY` instead only when it is set.
 - **Shortcut.** Control+Option+Space toggles the chat bar. The core's `shortcut`
   setting overrides it at the next launch. If the key cannot be registered, home

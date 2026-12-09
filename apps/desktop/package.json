@@ -10,7 +10,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "tauri": "tauri",
     "build:sidecar": "node scripts/build-sidecar.mjs",
-    "bundle": "node scripts/bundle-app.mjs"
+    "bundle": "node scripts/bundle-app.mjs",
+    "build:helper": "node scripts/build-helper.mjs"
   },
   "dependencies": {
     "@preact/signals": "^2.11.4",

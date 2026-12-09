@@ -1,5 +1,12 @@
 {
   "bundle": {
-    "externalBin": ["binaries/SIRUS Core"]
+    "externalBin": ["binaries/SIRUS Core"],
+    "macOS": {
+      "files": {
+        "Helpers/SIRUS Helper.app": "../../../helpers/mac/build/SIRUS Helper.app"
+      },
+      "signingIdentity": "-",
+      "entitlements": "Entitlements.plist"
+    }
   }
 }
