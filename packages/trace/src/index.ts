@@ -4,7 +4,7 @@ export {
   type JsonlTraceSink,
   type JsonlTraceSinkOptions,
 } from './jsonl-sink.js'
-export { createMemoryTraceSink, type MemoryTraceSink } from './memory-sink.js'
+export { createRedactingMemorySink, type MemoryTraceSink } from './memory-sink.js'
 export {
   DEFAULT_REDACTION_RULES,
   REDACTED,

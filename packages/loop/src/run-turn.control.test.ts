@@ -8,7 +8,7 @@ import {
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { callNative, say } from './fake-provider.testing.js'
-import { approveAll, createHarness, finalOf, statsReason, typesOf } from './harness.testing.js'
+import { approveAll, createHarness, finalOf, statsOf, typesOf } from './harness.testing.js'
 
 const at = (command: Record<string, unknown>): TurnCommand =>
   ({ turnId: 'turn_1', ts: '2026-12-09T00:00:00.000Z', ...command }) as TurnCommand
@@ -203,6 +203,14 @@ describe('result of a long turn', () => {
   it('counts steps, calls, repairs and tokens', async () => {
     const script = [callNative('a', 'compute', { a: '1', b: '2' }), say('3')]
     const events = await createHarness({ script, ask: approveAll }).run()
-    expect(statsReason(events)).toMatch(/^2 steps, 1 tool calls, 1 repairs, 30 tokens, \d+ ms$/)
+    expect(statsOf(events)).toMatchObject({
+      steps: 2,
+      toolCalls: 1,
+      repairs: 1,
+      promptTokens: 20,
+      evalTokens: 10,
+    })
+    expect(statsOf(events).durationMs).toBeGreaterThanOrEqual(0)
+    expect(events.at(-1)).not.toHaveProperty('reason')
   })
 })

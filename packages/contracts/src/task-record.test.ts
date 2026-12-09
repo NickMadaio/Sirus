@@ -29,6 +29,7 @@ const result = {
   assumptions: [],
   couldNotDo: ['item 2 was denied'],
   ending: 'answered',
+  stats: { steps: 1, toolCalls: 0, repairs: 0, promptTokens: 10, evalTokens: 5, durationMs: 120 },
 }
 
 describe('TaskRecordSchema', () => {

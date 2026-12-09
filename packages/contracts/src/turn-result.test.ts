@@ -8,6 +8,7 @@ const result = {
   assumptions: ['Monthly billing'],
   couldNotDo: [],
   ending: 'answered',
+  stats: { steps: 1, toolCalls: 0, repairs: 0, promptTokens: 10, evalTokens: 5, durationMs: 120 },
 }
 
 describe('TurnResultSchema', () => {
@@ -30,6 +31,8 @@ describe('TurnResultSchema', () => {
     ['unknown ending', { ending: 'gave_up' }],
     ['sources out of order', { sources: [{ ...result.sources[0], n: 2 }] }],
     ['missing couldNotDo', { couldNotDo: undefined }],
+    ['missing stats', { stats: undefined }],
+    ['negative duration', { stats: { ...result.stats, durationMs: -1 } }],
   ])('rejects %s', (_label, patch) => {
     expect(TurnResultSchema.safeParse({ ...result, ...patch }).success).toBe(false)
   })

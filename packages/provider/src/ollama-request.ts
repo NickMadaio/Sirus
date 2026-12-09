@@ -44,6 +44,7 @@ export function buildOllamaBody(request: ChatRequest): Wire {
     num_ctx: request.numCtx,
     ...(request.temperature === undefined ? {} : { temperature: request.temperature }),
     ...(request.seed === undefined ? {} : { seed: request.seed }),
+    ...(request.maxTokens === undefined ? {} : { num_predict: request.maxTokens }),
   }
   return {
     model: request.model,

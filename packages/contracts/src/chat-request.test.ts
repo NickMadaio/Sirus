@@ -45,6 +45,8 @@ describe('ChatRequestSchema', () => {
     ['keepAlive below -1', { keepAlive: -2 }],
     ['temperature above 2', { temperature: 2.5 }],
     ['fractional seed', { seed: 0.5 }],
+    ['zero maxTokens', { maxTokens: 0 }],
+    ['fractional maxTokens', { maxTokens: 1.5 }],
     ['unknown key', { stream: true }],
   ])('rejects %s', (_label, patch) => {
     expect(ChatRequestSchema.safeParse({ ...base, ...patch }).success).toBe(false)

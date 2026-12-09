@@ -19,6 +19,7 @@ const final: TurnEventPayload = {
     assumptions: [],
     couldNotDo: [],
     ending: 'answered',
+    stats: { steps: 1, toolCalls: 0, repairs: 0, promptTokens: 10, evalTokens: 5, durationMs: 120 },
   },
 }
 const done: TurnEventPayload = { type: 'turn.state', state: 'done' }

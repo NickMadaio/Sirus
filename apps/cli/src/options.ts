@@ -1,0 +1,31 @@
+import { z } from 'zod'
+
+/** `--num-ctx`: a whole number of tokens, at least 512. */
+export const NumCtxSchema = z.coerce.number().int().min(512)
+
+/** `--mode`: the user-facing names; `chat` means no tools at all. */
+export const ModeSchema = z
+  .enum(['native', 'json', 'text', 'chat'])
+  .transform((mode) => (mode === 'chat' ? ('chatOnly' as const) : mode))
+
+export const ProbeOptionsSchema = z.object({
+  numCtx: NumCtxSchema.optional(),
+  yes: z.boolean().default(false),
+})
+
+export const ChatOptionsSchema = z.object({
+  model: z.string().min(1).optional(),
+  numCtx: NumCtxSchema.optional(),
+  mode: ModeSchema.optional(),
+  yes: z.boolean().default(false),
+})
+
+export const TraceListOptionsSchema = z.object({
+  limit: z.coerce.number().int().positive().default(20),
+})
+
+export const TurnIdSchema = z
+  .string()
+  .min(1)
+  .max(128)
+  .regex(/^[A-Za-z0-9_.-]+$/, 'letters, digits, _ . - only')

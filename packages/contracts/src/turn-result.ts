@@ -16,6 +16,20 @@ export const TurnEndingSchema = z.enum(TURN_ENDINGS)
 
 export type TurnEnding = z.infer<typeof TurnEndingSchema>
 
+const count = z.number().int().nonnegative()
+
+/** What a turn did, in numbers. */
+export const TurnStatsSchema = z.strictObject({
+  steps: count,
+  toolCalls: count,
+  repairs: count,
+  promptTokens: count,
+  evalTokens: count,
+  durationMs: z.number().nonnegative(),
+})
+
+export type TurnStats = Contract<typeof TurnStatsSchema>
+
 /** The one result of a turn, in display order. */
 export const TurnResultSchema = z.strictObject({
   /** 3-6 lines, written by the model. */
@@ -31,6 +45,7 @@ export const TurnResultSchema = z.strictObject({
   assumptions: z.array(z.string()),
   couldNotDo: z.array(z.string()),
   ending: TurnEndingSchema,
+  stats: TurnStatsSchema,
 })
 
 export type TurnResult = Contract<typeof TurnResultSchema>

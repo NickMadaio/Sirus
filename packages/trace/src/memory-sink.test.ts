@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { createMemoryTraceSink } from './memory-sink.js'
+import { createRedactingMemorySink } from './memory-sink.js'
 import { record } from './test-support.js'
 
-describe('createMemoryTraceSink', () => {
+describe('createRedactingMemorySink', () => {
   it('keeps records in order, frozen, and redacted', async () => {
-    const sink = createMemoryTraceSink()
+    const sink = createRedactingMemorySink()
     sink.write(record('t1', { n: 1 }))
     const before = sink.records()
     sink.write(record('t1', { password: 'x' }))

@@ -145,8 +145,7 @@ export function resultsOf(events: readonly TurnEvent[]): readonly TurnEventOf<'t
   return events.flatMap((event) => (event.type === 'tool.result' ? [event] : []))
 }
 
-/** The stats line carried by the terminal `turn.state`. */
-export function statsReason(events: readonly TurnEvent[]): string {
-  const last = events.at(-1)
-  return last?.type === 'turn.state' ? (last.reason ?? '') : ''
+/** The stats carried by the `final` event. */
+export function statsOf(events: readonly TurnEvent[]) {
+  return finalOf(events).stats
 }

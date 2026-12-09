@@ -18,6 +18,12 @@ describe('buildOllamaBody', () => {
     })
   })
 
+  it('maps maxTokens to options.num_predict', () => {
+    expect(buildOllamaBody({ ...base, maxTokens: 256 })).toMatchObject({
+      options: { num_ctx: 16384, num_predict: 256 },
+    })
+  })
+
   it('passes keep_alive, think, format, temperature and seed through', () => {
     const body = buildOllamaBody({
       ...base,

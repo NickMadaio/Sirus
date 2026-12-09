@@ -1,7 +1,7 @@
 import type { CallMode } from '@sirus/contracts'
 import { describe, expect, it } from 'vitest'
 import { callNative, say, type ScriptedReply } from './fake-provider.testing.js'
-import { approveAll, createHarness, finalOf, statsReason, typesOf } from './harness.testing.js'
+import { approveAll, createHarness, finalOf, statsOf, typesOf } from './harness.testing.js'
 
 const jsonCall = (name: string, args: unknown): ScriptedReply =>
   say(JSON.stringify({ action: 'tool', name, arguments: args }))
@@ -64,7 +64,7 @@ describe.each(['native', 'json', 'text'] as const)('runTurn in %s mode', (mode: 
       summary: 'Saved the total to total.txt.',
     })
     expect(events.at(-1)).toMatchObject({ state: 'done' })
-    expect(statsReason(events)).toMatch(/^4 steps, 3 tool calls, 0 repairs, 60 tokens, \d+ ms$/)
+    expect(statsOf(events)).toMatchObject({ steps: 4, toolCalls: 3, repairs: 0 })
   })
 
   it('sends the right request shape and feeds results back', async () => {
@@ -120,7 +120,7 @@ describe('runTurn extras', () => {
     const harness = createHarness({ script: [leaked, say('It costs 12.')] })
     const events = await harness.run()
     expect(events.filter((event) => event.type === 'tool.result')).toHaveLength(1)
-    expect(statsReason(events)).toContain('1 repairs')
+    expect(statsOf(events).repairs).toBe(1)
     const second = harness.provider.requests()[1]
     expect(
       second?.messages.some(

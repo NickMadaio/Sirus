@@ -7,7 +7,7 @@ export interface MemoryTraceSink extends TraceSink {
 }
 
 /** An in-memory sink for tests in other packages. Redacts like the file sink does. */
-export function createMemoryTraceSink(
+export function createRedactingMemorySink(
   rules: RedactionRules = DEFAULT_REDACTION_RULES,
 ): MemoryTraceSink {
   let records: readonly TraceRecord[] = Object.freeze([])

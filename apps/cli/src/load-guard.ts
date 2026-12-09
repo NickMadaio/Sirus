@@ -1,0 +1,86 @@
+import type { LoadedModel, ModelInfo } from '@sirus/contracts'
+import { DEFAULT_KV_BYTES_PER_TOKEN, estimateLoadBytes, gpuBudgetBytes } from '@sirus/provider'
+import { planLoad } from '@sirus/models'
+import { formatBytes } from './format-bytes.js'
+
+export interface LoadGuardInput {
+  readonly info: ModelInfo
+  readonly numCtx: number
+  /** Everything resident in the runtime right now. */
+  readonly loaded: readonly LoadedModel[]
+  readonly roster: readonly ModelInfo[]
+  readonly totalMemBytes: number
+  /** The user passed `--yes`. */
+  readonly yes: boolean
+}
+
+export type LoadGuardResult =
+  | { readonly proceed: true; readonly notice: string | undefined }
+  | { readonly proceed: false; readonly refusal: string; readonly overridable: boolean }
+
+function residentText(input: LoadGuardInput): string {
+  if (input.loaded.length === 0) return 'Nothing else is loaded.'
+  const names = input.loaded.map((model) => model.name).join(', ')
+  return `It should fit next to ${names}, which SIRUS would not unload.`
+}
+
+function coldLoadRefusal(input: LoadGuardInput, estimateMs: number | undefined): string {
+  const seconds =
+    estimateMs === undefined ? 'a while' : `about ${String(Math.round(estimateMs / 1000))} s`
+  return [
+    `${input.info.name} is not loaded.`,
+    `Loading it at ${String(input.numCtx)} tokens would take ${seconds} and use ${formatBytes(
+      estimateLoadBytes(input.info.sizeBytes, input.numCtx, DEFAULT_KV_BYTES_PER_TOKEN),
+    )}.`,
+    residentText(input),
+    'Re-run with --yes to allow it.',
+  ].join(' ')
+}
+
+function reloadRefusal(input: LoadGuardInput, hit: LoadedModel): string {
+  return [
+    `${input.info.name} is loaded with a context of ${String(hit.contextLength)} tokens,`,
+    `and ${String(input.numCtx)} was requested.`,
+    'A different context reloads the model, which can interrupt another app using it.',
+    'Re-run with --yes to allow the reload, or leave out --num-ctx to use the loaded context.',
+  ].join(' ')
+}
+
+/**
+ * The safety check before SIRUS touches a model on a shared runtime. A model
+ * that is loaded at the requested context is used as is. A cold load, or a
+ * context change that would reload it, needs `--yes`. Anything `planLoad`
+ * refuses (not installed, too big, would need to unload someone else's model)
+ * stays refused even with `--yes`.
+ */
+export function checkLoadSafety(input: LoadGuardInput): LoadGuardResult {
+  const hit = input.loaded.find((model) => model.name === input.info.name)
+  const plan = planLoad({
+    target: { name: input.info.name, numCtx: input.numCtx },
+    loaded: input.loaded,
+    roster: input.roster,
+    memoryCheck: {
+      budgetBytes: gpuBudgetBytes(input.totalMemBytes),
+      neededBytes: estimateLoadBytes(
+        input.info.sizeBytes,
+        input.numCtx,
+        DEFAULT_KV_BYTES_PER_TOKEN,
+      ),
+    },
+    ownedBy: new Set(),
+  })
+  if (hit?.contextLength === input.numCtx) {
+    return { proceed: true, notice: undefined }
+  }
+  if (hit !== undefined) {
+    return input.yes
+      ? { proceed: true, notice: `Reloading ${input.info.name} at ${String(input.numCtx)} tokens.` }
+      : { proceed: false, refusal: reloadRefusal(input, hit), overridable: true }
+  }
+  if (plan.action === 'refuse') {
+    return { proceed: false, refusal: `${plan.message}.`, overridable: false }
+  }
+  return input.yes
+    ? { proceed: true, notice: `Loading ${input.info.name} at ${String(input.numCtx)} tokens.` }
+    : { proceed: false, refusal: coldLoadRefusal(input, plan.estimateMs), overridable: true }
+}

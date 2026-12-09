@@ -220,8 +220,10 @@ export {
   TURN_ENDINGS,
   TurnEndingSchema,
   TurnResultSchema,
+  TurnStatsSchema,
   type TurnEnding,
   type TurnResult,
+  type TurnStats,
 } from './turn-result.js'
 export {
   TURN_EVENT_TYPES,

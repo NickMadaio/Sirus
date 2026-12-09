@@ -30,6 +30,8 @@ export const ChatRequestSchema = z.strictObject({
   numCtx: z.number().int().positive(),
   /** Seconds to keep the model loaded after the call: -1 forever, 0 unload now. */
   keepAlive: z.number().int().min(-1).optional(),
+  /** Cap on generated tokens (Ollama `num_predict`, OpenAI `max_tokens`). */
+  maxTokens: z.number().int().positive().optional(),
   temperature: z.number().min(0).max(2).optional(),
   seed: z.number().int().optional(),
 })

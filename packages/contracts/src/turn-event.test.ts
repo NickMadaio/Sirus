@@ -74,6 +74,14 @@ const payloads = {
       assumptions: [],
       couldNotDo: [],
       ending: 'answered',
+      stats: {
+        steps: 1,
+        toolCalls: 0,
+        repairs: 0,
+        promptTokens: 10,
+        evalTokens: 5,
+        durationMs: 120,
+      },
     },
   },
   error: {

@@ -46,7 +46,13 @@ export interface ChatOutcome {
   readonly elapsedMs: number
 }
 
-/** A runaway reply (e.g. endless thinking) is cut off after this many characters. */
+/** Every probe call asks the runtime to stop after this many generated tokens. */
+export const MAX_REPLY_TOKENS = 6_000
+
+/**
+ * Backstop for runtimes that ignore the token cap: a runaway reply (e.g.
+ * endless thinking) is still cut off after this many characters.
+ */
 export const MAX_REPLY_CHARS = 24_000
 
 /** Failures that mean the whole probe cannot go on, not that one test failed. */
@@ -67,6 +73,7 @@ function buildRequest(ctx: ProbeContext, options: AskOptions): ChatRequest {
     keepAlive: ctx.keepAlive,
     temperature: 0,
     seed: PROBE_SEED,
+    maxTokens: MAX_REPLY_TOKENS,
     ...(options.tools ? { tools: options.tools } : {}),
     ...(options.format !== undefined ? { format: options.format } : {}),
     ...(options.think !== undefined ? { think: options.think } : {}),

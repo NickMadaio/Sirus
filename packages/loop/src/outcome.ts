@@ -1,6 +1,6 @@
 import { SirusError, toSirusError, type TurnEnding } from '@sirus/contracts'
 import { countByName } from './notes.js'
-import type { LoopState, TurnStats } from './context.js'
+import type { LoopState } from './context.js'
 
 /** How a turn ended, before it becomes `error`, `final` and the terminal `turn.state`. */
 export interface Outcome {
@@ -54,16 +54,4 @@ export function cancelled(state: LoopState, reason?: string): Outcome {
 export function outcomeFromError(error: unknown, state: LoopState): Outcome {
   const sirus = toSirusError(error)
   return sirus.code === 'cancelled' ? cancelled(state) : failed(state, sirus)
-}
-
-/** One line of numbers for the terminal `turn.state` reason. */
-export function statsLine(stats: TurnStats, durationMs: number): string {
-  const tokens = stats.promptTokens + stats.evalTokens
-  return [
-    `${String(stats.steps)} steps`,
-    `${String(stats.toolCalls)} tool calls`,
-    `${String(stats.repairs)} repairs`,
-    `${String(tokens)} tokens`,
-    `${String(durationMs)} ms`,
-  ].join(', ')
 }

@@ -69,5 +69,6 @@ export function buildOpenAIBody(request: ChatRequest): Wire {
     ...(request.format === undefined ? {} : { response_format: responseFormat(request.format) }),
     ...(request.temperature === undefined ? {} : { temperature: request.temperature }),
     ...(request.seed === undefined ? {} : { seed: request.seed }),
+    ...(request.maxTokens === undefined ? {} : { max_tokens: request.maxTokens }),
   }
 }

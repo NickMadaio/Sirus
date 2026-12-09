@@ -9,7 +9,7 @@ import {
   type TurnState,
 } from '@sirus/contracts'
 import { createContext, initialState, type LoopState, type TurnContext } from './context.js'
-import { cancelled, outcomeFromError, statsLine, stepCapped, type Outcome } from './outcome.js'
+import { cancelled, outcomeFromError, stepCapped, type Outcome } from './outcome.js'
 import { applySteering } from './steering.js'
 import { runStep } from './step.js'
 
@@ -56,8 +56,8 @@ const TERMINAL: Readonly<Record<Outcome['ending'], TurnState>> = {
 
 function* finish(ctx: TurnContext, { state, outcome }: Finished): Generator<TurnEventPayload> {
   const durationMs = Math.max(0, ctx.deps.clock.now() - ctx.startedAt)
-  const reason = statsLine(state.stats, durationMs)
-  ctx.trace('turn', { ending: outcome.ending, ...state.stats, durationMs })
+  const stats = { ...state.stats, durationMs }
+  ctx.trace('turn', { ending: outcome.ending, ...stats })
   if (outcome.error !== undefined) {
     yield { type: 'error', error: outcome.error.toData(), recoverable: false }
   }
@@ -69,9 +69,10 @@ function* finish(ctx: TurnContext, { state, outcome }: Finished): Generator<Turn
     assumptions: [],
     couldNotDo,
     ending: outcome.ending,
+    stats,
   }
   yield { type: 'final', result }
-  yield { type: 'turn.state', state: TERMINAL[outcome.ending], reason }
+  yield { type: 'turn.state', state: TERMINAL[outcome.ending] }
 }
 
 async function* payloads(input: TurnInput, deps: TurnDeps): AsyncGenerator<TurnEventPayload> {

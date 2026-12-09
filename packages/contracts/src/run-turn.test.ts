@@ -41,6 +41,7 @@ const echoTurn: RunTurn = async function* (input, deps) {
     assumptions: [],
     couldNotDo: [],
     ending: 'answered' as const,
+    stats: { steps: 0, toolCalls: 0, repairs: 0, promptTokens: 0, evalTokens: 0, durationMs: 0 },
   }
   yield stamp({ type: 'final', result })
   yield stamp({ type: 'turn.state', state: 'done' })

@@ -192,6 +192,11 @@ describe('openai chat streaming', () => {
 })
 
 describe('buildOpenAIBody', () => {
+  it('maps maxTokens to max_tokens', () => {
+    expect(buildOpenAIBody({ ...request, maxTokens: 256 })).toMatchObject({ max_tokens: 256 })
+    expect(buildOpenAIBody(request)).not.toHaveProperty('max_tokens')
+  })
+
   it('ignores numCtx, keepAlive and think, and maps messages and tools', () => {
     const body = buildOpenAIBody({
       ...request,

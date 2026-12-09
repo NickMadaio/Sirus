@@ -1,6 +1,6 @@
 import { SirusError } from '@sirus/contracts'
 import { describe, expect, it } from 'vitest'
-import { ask, MAX_REPLY_CHARS } from './chat-outcome.js'
+import { ask, MAX_REPLY_CHARS, MAX_REPLY_TOKENS } from './chat-outcome.js'
 import { makeContext } from './testing/context.js'
 import { reply } from './testing/scripted-provider.js'
 
@@ -24,6 +24,7 @@ describe('ask', () => {
     expect(provider.requests[0]).toMatchObject({
       numCtx: 16384,
       keepAlive: 86400,
+      maxTokens: MAX_REPLY_TOKENS,
       temperature: 0,
       think: false,
       format: 'json',
