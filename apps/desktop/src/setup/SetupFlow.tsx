@@ -113,8 +113,8 @@ export function SetupFlow({ client, status, rerun, startAt, onExit, onTryIt }: P
     <div class="setup">
       <section class="setup-card card" aria-labelledby="setup-title">
         <header class="setup-head">
-          <span class="orb-ring" aria-hidden="true">
-            <span class="orb-dot" />
+          <span class="star-ring" aria-hidden="true">
+            <span class="star-dot" />
           </span>
           <span class="caption">Set up SIRUS</span>
           <Dots flow={flow} completed={completed} />

@@ -40,8 +40,10 @@ export interface Store {
   openSession(id: string): Promise<void>
   /** Clear the selection into a blank draft. Nothing is created until the first send. */
   startDraft(projectId?: string): void
+  /** Creates a chat. Calls made while one is being created share that creation. */
   newSession(projectId?: string): Promise<SessionSummary | null>
-  send(sessionId: string, body: StartTurnBody): Promise<void>
+  /** Resolves true when the turn started; false (with `error` set) when it did not. */
+  send(sessionId: string, body: StartTurnBody): Promise<boolean>
   answer(turnId: string, body: AnswerBody): Promise<void>
   cancel(turnId: string): Promise<void>
   moveSession(id: string, projectId: string): Promise<void>
@@ -110,14 +112,24 @@ export function createStore(client: AppClient, options: StoreOptions = {}): Stor
     threads.value = new Map([...threads.value, [sessionId, thread]])
   }
 
-  const guard = async (work: () => Promise<void>): Promise<void> => {
+  const guardOk = async (work: () => Promise<void>): Promise<boolean> => {
     try {
       await work()
       error.value = null
+      return true
     } catch (caught) {
       error.value = messageOf(caught)
+      return false
     }
   }
+  const guard = async (work: () => Promise<void>): Promise<void> => {
+    await guardOk(work)
+  }
+
+  /** The chat being created right now, shared by every caller until it settles. */
+  let creating: Promise<SessionSummary | null> | null = null
+  /** Bumped by startDraft: a creation that began before it must not take the selection back. */
+  let draftEpoch = 0
 
   /** Streamed words wait here, merged, until the next frame: one render per frame, not per piece. */
   let waiting: ReadonlyMap<string, TurnEventOf<'answer.delta'>> = new Map()
@@ -223,24 +235,37 @@ export function createStore(client: AppClient, options: StoreOptions = {}): Stor
       }),
 
     startDraft: (projectId) => {
+      draftEpoch += 1
       selectedId.value = null
       draftProjectId.value = projectId ?? null
     },
 
-    newSession: async (projectId) => {
-      let created: SessionSummary | null = null
-      await guard(async () => {
-        created = await client.createSession(projectId === undefined ? {} : { projectId })
-        sessions.value = upsertSession(sessions.value, created)
-        setThread(created.id, [])
-        selectedId.value = created.id
-        draftProjectId.value = null
+    newSession: (projectId) => {
+      if (creating !== null) return creating
+      const epoch = draftEpoch
+      const run = async (): Promise<SessionSummary | null> => {
+        let created: SessionSummary | null = null
+        await guard(async () => {
+          const made = await client.createSession(projectId === undefined ? {} : { projectId })
+          created = made
+          sessions.value = upsertSession(sessions.value, made)
+          setThread(made.id, [])
+          if (epoch === draftEpoch) {
+            selectedId.value = made.id
+            draftProjectId.value = null
+          }
+        })
+        return created
+      }
+      const pending = run().finally(() => {
+        creating = null
       })
-      return created
+      creating = pending
+      return pending
     },
 
     send: (sessionId, body) =>
-      guard(async () => {
+      guardOk(async () => {
         await client.startTurn(sessionId, body)
       }),
 

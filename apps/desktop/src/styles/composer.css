@@ -34,7 +34,7 @@
   max-width: 90%;
   height: 120px;
   transform: translateX(-50%);
-  background: radial-gradient(ellipse at center, rgb(var(--skill-rgb) / 0.22), transparent 70%);
+  background: radial-gradient(ellipse at center, rgb(var(--skill-rgb) / 0.4), transparent 70%);
   pointer-events: none;
   opacity: 0.2;
   animation: breathe 6s ease-in-out infinite;
@@ -68,6 +68,23 @@
 }
 .composer:focus-within {
   border-color: rgb(var(--skill-rgb) / 0.5);
+}
+/* A chosen skill is plainly visible: a stronger rim, a brighter underglow, a small icon. */
+.composer[data-skill='code'],
+.composer[data-skill='research'],
+.composer[data-skill='computer'] {
+  border-color: rgb(var(--skill-rgb) / 0.45);
+  box-shadow:
+    var(--shadow-float),
+    0 12px 32px -10px rgb(var(--skill-rgb) / 0.55);
+}
+.composer-skill {
+  display: grid;
+  flex: none;
+  place-items: center;
+  align-self: flex-start;
+  margin-top: 4px;
+  color: rgb(var(--skill-rgb));
 }
 .composer textarea {
   flex: 1;
@@ -152,8 +169,8 @@
 }
 .seg .seg-on {
   color: rgb(var(--skill-rgb));
-  background: rgb(var(--skill-rgb) / 0.12);
-  box-shadow: inset 0 0 0 1px rgb(var(--skill-rgb) / 0.4);
+  background: rgb(var(--skill-rgb) / 0.16);
+  box-shadow: inset 0 0 0 1px rgb(var(--skill-rgb) / 0.45);
 }
 .skill-icon {
   flex: none;

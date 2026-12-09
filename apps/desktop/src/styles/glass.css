@@ -151,7 +151,7 @@
 }
 
 /* The star mark (brand, empty state). */
-.orb-ring {
+.star-ring {
   display: inline-grid;
   place-items: center;
   width: 22px;
@@ -159,15 +159,15 @@
   border-radius: 50%;
   border: 1px solid rgb(var(--star-rgb) / 0.35);
 }
-.orb-ring-lg {
+.star-ring-lg {
   width: 44px;
   height: 44px;
 }
-.orb-ring-lg .orb-dot {
+.star-ring-lg .star-dot {
   width: 22px;
   height: 22px;
 }
-.orb-dot {
+.star-dot {
   width: 12px;
   height: 12px;
   border-radius: 50%;

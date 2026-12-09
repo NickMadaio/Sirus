@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 /* eslint-disable @typescript-eslint/no-unnecessary-type-assertion -- tests poke at partial doubles */
 import { StartTurnBodySchema, type ModelSummary } from '@sirus/app-api'
-import { cleanup, fireEvent, render, screen } from '@testing-library/preact'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact'
 import { h } from 'preact'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SEED_MODELS } from '../mock/seed.js'
@@ -11,7 +11,7 @@ import { ModelPicker } from './ModelPicker.js'
 afterEach(cleanup)
 
 function draw(overrides: Partial<Parameters<typeof Composer>[0]> = {}) {
-  const onSend = vi.fn()
+  const onSend = vi.fn().mockResolvedValue(true)
   const onStop = vi.fn()
   render(
     h(Composer, {
@@ -120,6 +120,49 @@ describe('Composer controls', () => {
   })
 })
 
+describe('Composer failed sends', () => {
+  it('puts the text back when the send fails', async () => {
+    const onSend = vi.fn().mockResolvedValue(false)
+    const { box } = draw({ onSend })
+    fireEvent.input(box, { target: { value: 'keep me' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(box.value).toBe('')
+    await waitFor(() => {
+      expect(box.value).toBe('keep me')
+    })
+  })
+
+  it('does not overwrite text typed while the send was in flight', async () => {
+    let settle: (ok: boolean) => void = () => undefined
+    const onSend = vi.fn(() => new Promise<boolean>((resolve) => (settle = resolve)))
+    const { box } = draw({ onSend })
+    fireEvent.input(box, { target: { value: 'first' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    fireEvent.input(box, { target: { value: 'second' } })
+    settle(false)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(box.value).toBe('second')
+  })
+
+  it('ignores a second Enter while the first send is in flight', () => {
+    const onSend = vi.fn(() => new Promise<boolean>(() => undefined))
+    const { box } = draw({ onSend })
+    fireEvent.input(box, { target: { value: 'once' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    fireEvent.input(box, { target: { value: 'once' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(onSend).toHaveBeenCalledTimes(1)
+  })
+
+  it('ignores the IME-commit Enter (keyCode 229)', () => {
+    const { onSend, box } = draw()
+    fireEvent.input(box, { target: { value: 'にほん' } })
+    fireEvent.keyDown(box, { key: 'Enter', keyCode: 229 })
+    expect(onSend).not.toHaveBeenCalled()
+  })
+})
+
 describe('Composer skills', () => {
   it('tints the composer and changes the placeholder per skill', () => {
     const { box } = draw()
@@ -137,6 +180,16 @@ describe('Composer skills', () => {
       expect(tint()).toBe(skill)
       expect(box.placeholder).toBe(placeholder)
     }
+  })
+
+  it('shows a skill icon inside the composer, coloured by the skill', () => {
+    const { box } = draw()
+    const inside = (): Element | null =>
+      box.closest('.composer')?.querySelector('.composer-skill') ?? null
+    expect(inside()).toBeNull()
+    fireEvent.click(screen.getByRole('radio', { name: 'code' }))
+    expect(inside()?.querySelector('svg')).not.toBeNull()
+    expect(inside()?.getAttribute('aria-hidden')).toBe('true')
   })
 
   it('gives every skill an icon and a label', () => {

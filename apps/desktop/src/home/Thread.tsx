@@ -19,7 +19,7 @@ interface Props {
 function Empty({ onSuggest }: { readonly onSuggest: (text: string) => void }) {
   return (
     <div class="empty">
-      <div class="orb-big" aria-hidden="true" />
+      <div class="star-big" aria-hidden="true" />
       <h1>What should we work on?</h1>
       <p>One message is enough. SIRUS plans, works and asks only when it has to.</p>
       <div class="suggest">

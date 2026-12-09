@@ -107,6 +107,13 @@ describe('TurnBlock', () => {
     expect(screen.queryByText('Working')).toBeNull()
   })
 
+  it('marks the reply with real, accessible markup rather than generated content', () => {
+    const { container } = render(h(TurnBlock, { view: view(), onAnswer: vi.fn() }))
+    const mark = container.querySelector('.reply-mark')
+    expect(mark?.getAttribute('aria-hidden')).toBe('true')
+    expect(container.querySelector('.reply-name')?.textContent).toBe('SIRUS')
+  })
+
   it('says Thinking only before anything has arrived, then Working once a plan starts', () => {
     const onAnswer = vi.fn()
     const { rerender } = render(h(TurnBlock, { view: view(2), onAnswer }))

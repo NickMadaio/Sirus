@@ -55,10 +55,10 @@ export function HomeApp({
     return store.connect()
   }, [store, initialSession])
 
-  const send = async (body: StartTurnBody): Promise<void> => {
+  const send = async (body: StartTurnBody): Promise<boolean> => {
     const projectId = store.draftProjectId.value ?? undefined
     const id = selectedId ?? (await store.newSession(projectId))?.id
-    if (id !== undefined) await store.send(id, body)
+    return id === undefined ? false : store.send(id, body)
   }
 
   const needsOpen = view === 'needs'
@@ -171,7 +171,7 @@ export function HomeApp({
                 models={store.models.value}
                 defaultModel={settings?.defaultModel}
                 defaultOrchestrator={settings?.orchestrator ?? false}
-                onSend={(body) => void send(body)}
+                onSend={send}
                 onStop={() => last !== null && void store.cancel(last.turnId)}
               />
             </>

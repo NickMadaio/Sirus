@@ -181,6 +181,39 @@ describe('store', () => {
     expect(store.error.value).toBe('no')
   })
 
+  it('reuses one in-flight creation for quick repeated calls', async () => {
+    const core = createMockCore({ speed: Infinity })
+    const createSession = vi.fn((...args: Parameters<AppClient['createSession']>) =>
+      core.createSession(...args),
+    )
+    const store = make({ createSession })
+    await store.refresh()
+    const [a, b] = await Promise.all([store.newSession(), store.newSession()])
+    expect(createSession).toHaveBeenCalledTimes(1)
+    expect(a?.id).toBe(b?.id)
+    await store.newSession()
+    expect(createSession).toHaveBeenCalledTimes(2)
+  })
+
+  it('lets a draft started during creation win the selection', async () => {
+    const store = make()
+    await store.refresh()
+    const pending = store.newSession()
+    store.startDraft('p_code')
+    const created = await pending
+    expect(created).not.toBeNull()
+    expect(store.selectedId.value).toBeNull()
+    expect(store.draftProjectId.value).toBe('p_code')
+  })
+
+  it('send reports whether it worked', async () => {
+    const store = make({
+      startTurn: () => Promise.reject(new AppApiError('turn_running', 'Busy', 409)),
+    })
+    expect(await store.send('s_seed_3', { text: 'x' })).toBe(false)
+    expect(await make().send('s_seed_3', { text: 'x' })).toBe(true)
+  })
+
   it('reloads after the stream reconnects', async () => {
     let status: ((s: 'reconnecting' | 'open') => void) | undefined
     const core = createMockCore({ speed: Infinity })

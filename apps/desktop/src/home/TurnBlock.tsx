@@ -95,6 +95,12 @@ export function TurnBlock({ view, onAnswer }: Props) {
         </h2>
       </div>
       <div class="reply">
+        <p class="reply-head">
+          <span class="reply-mark" aria-hidden="true">
+            {'\u2726'}
+          </span>
+          <span class="reply-name">SIRUS</span>
+        </p>
         <PlanStrip view={view} />
         <Timeline items={view.timeline} />
         {view.pending !== null && (

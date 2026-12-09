@@ -35,30 +35,35 @@
   text-align: center;
   animation: rise var(--t-hero) var(--ease);
 }
-.orb-big {
+.star-big {
   width: 64px;
   height: 64px;
   margin-bottom: 26px;
   border-radius: 50%;
   background: radial-gradient(
     circle at 50% 45%,
-    #ecf9ff 0%,
-    #a8dcff 14%,
-    #3da5ff 42%,
-    rgba(31, 95, 214, 0.35) 66%,
+    #ffffff 0%,
+    var(--accent) 16%,
+    rgb(var(--star-rgb) / 0.5) 44%,
+    rgb(var(--star-rgb) / 0.12) 66%,
     transparent 72%
   );
   box-shadow:
-    0 0 40px rgb(var(--accent-rgb) / 0.45),
-    0 0 100px rgb(var(--deep) / 0.2);
-  animation: breathe 6s ease-in-out infinite;
+    0 0 40px rgb(var(--star-rgb) / 0.3),
+    0 0 100px rgb(var(--accent-rgb) / 0.12);
+  animation: star-breathe 6s ease-in-out infinite;
 }
-@keyframes breathe {
+@keyframes star-breathe {
   50% {
     transform: scale(1.06);
     box-shadow:
-      0 0 56px rgb(var(--accent-rgb) / 0.6),
-      0 0 120px rgba(51, 107, 255, 0.28);
+      0 0 56px rgb(var(--star-rgb) / 0.4),
+      0 0 120px rgb(var(--accent-rgb) / 0.18);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .star-big {
+    animation: none;
   }
 }
 .empty h1 {
@@ -110,13 +115,13 @@
 .reply {
   position: relative;
 }
-.reply::before {
-  content: '\2726  SIRUS';
-  display: block;
-  margin-bottom: 10px;
+.reply-head {
+  display: flex;
+  gap: 0.9em;
+  margin: 0 0 10px;
   font: 600 10px/1 var(--font-mono);
   letter-spacing: 0.22em;
-  color: var(--star);
+  color: rgb(var(--star-rgb));
 }
 
 /* Plan strip */

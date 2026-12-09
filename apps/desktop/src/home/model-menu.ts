@@ -28,6 +28,8 @@ export interface Anchor {
   readonly left: number
   readonly top: number
   readonly bottom: number
+  /** Top edge of a larger box the menu must clear (the whole composer); defaults to `top`. */
+  readonly clearTop?: number
 }
 export interface Viewport {
   readonly width: number
@@ -39,6 +41,8 @@ export interface MenuPlacement {
   readonly width: number
   /** Horizontal offset from the anchor's left edge that keeps the menu inside the window. */
   readonly shiftX: number
+  /** How far above the anchor's top the menu's bottom edge sits, before the gap. */
+  readonly lift: number
 }
 
 const EDGE = 16
@@ -49,7 +53,8 @@ const MAX_WIDTH = 340
 
 /** Pure: picks the side with more room, caps the height, and clamps horizontally. */
 export function placeMenu(anchor: Anchor, viewport: Viewport): MenuPlacement {
-  const above = anchor.top - EDGE - GAP
+  const clearTop = anchor.clearTop ?? anchor.top
+  const above = clearTop - EDGE - GAP
   const below = viewport.height - anchor.bottom - EDGE - GAP
   const up = above >= below
   const width = Math.min(MAX_WIDTH, viewport.width - 2 * EDGE)
@@ -60,5 +65,6 @@ export function placeMenu(anchor: Anchor, viewport: Viewport): MenuPlacement {
     maxHeight: Math.max(MIN_HEIGHT, Math.min(MAX_HEIGHT, up ? above : below)),
     width,
     shiftX: left - anchor.left,
+    lift: Math.max(0, anchor.top - clearTop),
   }
 }

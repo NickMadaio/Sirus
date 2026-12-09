@@ -142,8 +142,8 @@ export function Sidebar(props: Props) {
   return (
     <aside class="sidebar" aria-label="Chats">
       <div class="brand">
-        <span class="orb-ring">
-          <span class="orb-dot" />
+        <span class="star-ring">
+          <span class="star-dot" />
         </span>
         <span class="wordmark">SIRUS</span>
         <button type="button" class="icon-btn" aria-label="Settings" onClick={props.onSettings}>
