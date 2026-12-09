@@ -17,6 +17,7 @@ function openTurn(event: Extract<TurnEvent, { type: 'turn.started' }>): TurnView
     activeStepId: null,
     timeline: [],
     pending: null,
+    draft: '',
     answer: null,
     sources: [],
     assumptions: [],
@@ -78,9 +79,13 @@ function applyEvent(view: TurnView, event: TurnEvent): TurnView {
         activeStepId: view.activeStepId === event.stepId ? null : view.activeStepId,
         plan: withStep(view.plan, event.stepId, event.status),
       }
+    case 'answer.delta':
+      return { ...view, draft: event.reset === true ? event.text : view.draft + event.text }
     case 'tool.call':
       return {
         ...view,
+        // Words written before a tool call were not the answer.
+        draft: '',
         timeline: [
           ...view.timeline,
           {
@@ -177,6 +182,7 @@ function applyEvent(view: TurnView, event: TurnEvent): TurnView {
     case 'final':
       return {
         ...view,
+        draft: '',
         answer: event.result.summary,
         sources: event.result.sources,
         assumptions: event.result.assumptions,

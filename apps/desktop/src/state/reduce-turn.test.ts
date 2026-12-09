@@ -8,7 +8,7 @@ describe('reduceTurn', () => {
   it('the full turn exercises every event type but the three covered below', () => {
     const types = new Set<string>(fullTurn().map((event) => event.type))
     const rest = TURN_EVENT_TYPES.filter((type) => !types.has(type))
-    expect(rest.sort()).toEqual(['context.compacted', 'error', 'plan.updated'])
+    expect(rest.sort()).toEqual(['answer.delta', 'context.compacted', 'error', 'plan.updated'])
   })
 
   it('ignores events before turn.started and for other turns', () => {
@@ -17,6 +17,57 @@ describe('reduceTurn', () => {
     const view = replayTurn(fullTurn().slice(0, 2))
     const other = stamp('turn_other', [{ type: 'progress.note', text: 'x' }])[0]
     expect(view && other && reduceTurn(view, other)).toBe(view)
+  })
+
+  it('builds the draft from answer.delta, starting over on reset', () => {
+    const deltas = stamp('turn_1', [
+      { type: 'turn.started', mode: 'chat', model: MODEL, text: 'hi' },
+      { type: 'answer.delta', text: 'Hel', reset: true },
+      { type: 'answer.delta', text: 'lo' },
+    ])
+    expect(replayTurn(deltas)?.draft).toBe('Hello')
+    const again = stamp('turn_1', [
+      { type: 'turn.started', mode: 'chat', model: MODEL, text: 'hi' },
+      { type: 'answer.delta', text: 'old', reset: true },
+      { type: 'answer.delta', text: 'new', reset: true },
+    ])
+    expect(replayTurn(again)?.draft).toBe('new')
+  })
+
+  it('clears the draft when a tool is called and when the final answer arrives', () => {
+    const base = [
+      { type: 'turn.started', mode: 'work', model: MODEL, text: 'hi' },
+      { type: 'answer.delta', text: 'Let me look', reset: true },
+    ] as const
+    const called = stamp('turn_1', [
+      ...base,
+      { type: 'tool.call', callId: 'c1', name: 'read_file', label: 'Reading a.md', args: {} },
+    ])
+    expect(replayTurn(called)?.draft).toBe('')
+    const answered = stamp('turn_1', [
+      ...base,
+      { type: 'answer.delta', text: ' ok' },
+      {
+        type: 'final',
+        result: {
+          summary: 'Done.',
+          artifactIds: [],
+          sources: [],
+          assumptions: [],
+          couldNotDo: [],
+          ending: 'answered',
+          stats: {
+            steps: 1,
+            toolCalls: 0,
+            repairs: 0,
+            promptTokens: 1,
+            evalTokens: 1,
+            durationMs: 1,
+          },
+        },
+      },
+    ])
+    expect(replayTurn(answered)).toMatchObject({ draft: '', answer: 'Done.' })
   })
 
   it('shows a compaction as a note in the timeline', () => {

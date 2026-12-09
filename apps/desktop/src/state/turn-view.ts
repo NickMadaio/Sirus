@@ -73,6 +73,11 @@ export interface TurnView {
   readonly activeStepId: string | null
   readonly timeline: readonly TimelineItem[]
   readonly pending: PendingAsk | null
+  /**
+   * The reply as it is being written (from `answer.delta`), empty when nothing is streaming.
+   * Show it in the answer's place until `answer` arrives; it is not the answer.
+   */
+  readonly draft: string
   /** The final summary: the answer text. */
   readonly answer: string | null
   readonly sources: readonly Source[]
