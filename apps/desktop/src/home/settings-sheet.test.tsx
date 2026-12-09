@@ -111,3 +111,22 @@ describe('SettingsSheet quit choice', () => {
     expect(screen.getByLabelText<HTMLSelectElement>(QUIT).value).toBe('keep')
   })
 })
+
+describe('SettingsSheet chat bar owner', () => {
+  const NOTE = /The chat bar is handled by Companion\./
+
+  it('says who handles the chat bar when a companion has claimed it', async () => {
+    window.__SIRUS__ = { chatbarClaim: () => Promise.resolve('Companion') }
+    draw()
+    expect(await screen.findByText(NOTE)).toBeTruthy()
+  })
+
+  it('says nothing when nobody has, or in a plain browser', async () => {
+    draw()
+    window.__SIRUS__ = { chatbarClaim: () => Promise.resolve(null) }
+    cleanup()
+    draw()
+    await Promise.resolve()
+    expect(screen.queryByText(/The chat bar is handled by/)).toBeNull()
+  })
+})

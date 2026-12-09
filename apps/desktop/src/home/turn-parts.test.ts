@@ -107,6 +107,13 @@ describe('TurnBlock', () => {
     expect(screen.queryByText('Working')).toBeNull()
   })
 
+  it('marks the reply with real, accessible markup rather than generated content', () => {
+    const { container } = render(h(TurnBlock, { view: view(), onAnswer: vi.fn() }))
+    const mark = container.querySelector('.reply-mark')
+    expect(mark?.getAttribute('aria-hidden')).toBe('true')
+    expect(container.querySelector('.reply-name')?.textContent).toBe('SIRUS')
+  })
+
   it('says Thinking only before anything has arrived, then Working once a plan starts', () => {
     const onAnswer = vi.fn()
     const { rerender } = render(h(TurnBlock, { view: view(2), onAnswer }))
@@ -183,7 +190,8 @@ describe('TurnBlock', () => {
     ])
     render(h(TurnBlock, { view: replayTurn(events) ?? view(), onAnswer: vi.fn() }))
     expect(document.querySelectorAll('a.source')).toHaveLength(0)
-    expect(screen.getByRole('alert').querySelector('.error-message')?.textContent).toBe('Boom')
+    expect(screen.getByRole('alert').textContent).toContain('Something went wrong')
+    expect(screen.getByText('Boom').closest('details')).not.toBeNull()
     expect(screen.getByText(/Start a new chat/)).toBeTruthy()
     expect(screen.getByText('src/a.ts#L1')).toBeTruthy()
   })

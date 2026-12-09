@@ -11,6 +11,11 @@ describe('keyIntent', () => {
   it('Enter during IME composition never sends', () => {
     expect(keyIntent({ key: 'Enter', shiftKey: false, isComposing: true })).toBe('none')
   })
+  it('Enter with keyCode 229 (IME commit in WKWebView) never sends', () => {
+    expect(keyIntent({ key: 'Enter', shiftKey: false, isComposing: false, keyCode: 229 })).toBe(
+      'none',
+    )
+  })
   it('Escape hides', () => {
     expect(keyIntent({ key: 'Escape', shiftKey: false })).toBe('hide')
   })

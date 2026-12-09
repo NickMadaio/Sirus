@@ -238,11 +238,13 @@ export function createMockSetup(mode: MockSetupMode, now: () => number): SetupCl
                 id: 'mock-brain',
                 mode: 'created' as const,
                 readOnly: false,
+                name: 'Mock brain',
               },
+              source: 'settings' as const,
             }),
         candidates: [],
         defaultPath: '~/Documents/Brain',
-        scanned: false,
+        scanned: true,
       }),
     applyBrain: (body) => {
       set({ brain: body.path })
@@ -252,6 +254,7 @@ export function createMockSetup(mode: MockSetupMode, now: () => number): SetupCl
           id: 'mock-brain',
           mode: body.action === 'adopt' ? ('adopted' as const) : ('created' as const),
           readOnly: false,
+          name: 'Mock brain',
         },
         locator: 'written' as const,
         notes:

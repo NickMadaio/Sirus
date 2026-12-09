@@ -16,8 +16,8 @@ const SHOWN = 'sirus://chatbar-shown'
 const HIDDEN = 'sirus://chatbar-hidden'
 const OPEN_SESSION = 'sirus://open-session'
 const SHORTCUT_ERROR = 'sirus://shortcut-error'
-/** Room around the content for the window's own edge. */
-const CHATBAR_PADDING = 16
+/** Transparent room around the card for its shadow: 32 above, 56 below (see chatbar.css). */
+const CHATBAR_PADDING = 88
 
 export function inTauri(target: Window = window): boolean {
   return '__TAURI_INTERNALS__' in target
@@ -57,6 +57,14 @@ async function readCore(deps: TauriDeps): Promise<CoreInfo | undefined> {
   }
 }
 
+/** The folder dialog's answer: a path, or null for a cancel. Anything else is refused. */
+async function askForFolder(deps: TauriDeps): Promise<string | null> {
+  const answer = await deps.invoke<unknown>('pick_folder')
+  if (answer === null || answer === undefined) return null
+  if (typeof answer === 'string' && answer.trim() !== '') return answer
+  throw new Error('The folder dialog gave an answer SIRUS could not read.')
+}
+
 function buildNotify(deps: TauriDeps): NotifyHooks {
   return {
     permission: () => deps.invoke<PermissionState>('notify_permission'),
@@ -83,23 +91,21 @@ export function buildBridge(deps: TauriDeps, core: CoreInfo | undefined): SirusB
     hide: () => {
       quiet(deps.invoke('hide_window'))
     },
-    drag: {
-      begin: () => {
-        quiet(deps.invoke('bubble_drag_begin'))
-      },
-      move: (dx, dy) => {
-        quiet(deps.invoke('bubble_drag_move', { dx, dy }))
-      },
-      end: () => {
-        quiet(deps.invoke('bubble_drag_end'))
-      },
-    },
     showChatBar: toggle,
     toggleChatbar: toggle,
     openHome: () => {
       quiet(deps.invoke('open_home'))
     },
+    chatbarClaim: async () => {
+      try {
+        const owner = await deps.invoke<unknown>('chatbar_claim')
+        return typeof owner === 'string' && owner !== '' ? owner : null
+      } catch {
+        return null
+      }
+    },
     openBrainFolder: () => deps.invoke<undefined>('open_brain_folder'),
+    pickFolder: () => askForFolder(deps),
     notify: buildNotify(deps),
   }
 }

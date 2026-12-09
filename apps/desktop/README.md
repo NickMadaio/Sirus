@@ -1,9 +1,8 @@
 # SIRUS desktop app
 
 The SIRUS small app for macOS: a **home window**, a Spotlight-style **chat bar**
-opened with a global shortcut, and a small floating **bubble** that shows what
-SIRUS is doing. The front end is Preact + Vite (`src/`, three entries:
-`index.html`, `chatbar.html`, `bubble.html`); `src-tauri/` wraps it in a Tauri v2
+opened with a global shortcut. The front end is Preact + Vite (`src/`, two entries:
+`index.html`, `chatbar.html`); `src-tauri/` wraps it in a Tauri v2
 shell and runs the SIRUS core server (`apps/server`) as a child process.
 
 ## Run it
@@ -54,10 +53,38 @@ an in-memory mock core; add `?mock=1` to force it.
 - **Shortcut.** Control+Option+Space toggles the chat bar. The core's `shortcut`
   setting overrides it at the next launch. If the key cannot be registered, home
   shows a message.
-- **Windows.** The bubble and chat bar are non-activating panels (they float over
-  full-screen apps and never take over the Dock). Closing home hides it and drops
-  the Dock icon; the menu-bar icon (Open SIRUS, New chat, Quit) and the bubble
-  are always a way back. The bubble remembers where you left it.
+- **Windows.** The chat bar is a non-activating panel (it floats over
+  full-screen apps and never takes over the Dock), centred at the bottom of the screen
+  the mouse is on. Closing home hides it and drops
+  the Dock icon; the menu-bar icon (Open SIRUS, New chat, Quit) and the
+  shortcut are always a way back.
+
+## Letting a companion app own the chat bar
+
+Another app can take over SIRUS's chat bar by writing a claim file into SIRUS's app data
+directory, in `surface-claims/<name>.json` (on macOS
+`~/Library/Application Support/app.sirus.desktop/surface-claims/<name>.json`):
+
+```json
+{
+  "format": "sirus-surface-claim",
+  "version": 1,
+  "surface": "chatbar",
+  "owner": "Companion",
+  "pid": 4242,
+  "heartbeatAt": "2026-12-09T10:00:00.000Z"
+}
+```
+
+The schema is `packages/contracts/schema/surface-claim.schema.json`. The companion rewrites
+the file with a fresh `heartbeatAt` at least every 10 seconds. SIRUS polls every 5 seconds and
+treats a claim as live for 30 seconds after its heartbeat. SIRUS does not check the `pid`
+(the heartbeat alone proves the companion is alive). Malformed or expired files are ignored and
+never deleted; the companion should remove its file on a clean exit.
+
+While a claim is live SIRUS hides its chat bar, frees its global shortcut, opens the home window
+instead of the bar (tray "New chat"), and the Settings sheet says who handles the bar. When the
+claim lapses, the bar and the shortcut come back.
 
 ## Checks
 

@@ -159,10 +159,59 @@ describe('store', () => {
     expect(weird.error.value).toBe('Something went wrong')
   })
 
+  it('starts a draft without creating anything, and remembers the project', async () => {
+    const store = make()
+    await store.refresh()
+    const before = store.sessions.value.length
+    await store.openSession('s_seed_3')
+    store.startDraft()
+    store.startDraft('p_code')
+    store.startDraft('p_code')
+    expect(store.selectedId.value).toBeNull()
+    expect(store.draftProjectId.value).toBe('p_code')
+    expect(store.sessions.value).toHaveLength(before)
+    const created = await store.newSession('p_code')
+    expect(created?.projectId).toBe('p_code')
+    expect(store.draftProjectId.value).toBeNull()
+  })
+
   it('returns null from newSession when creation fails', async () => {
     const store = make({ createSession: () => Promise.reject(new Error('no')) })
     expect(await store.newSession()).toBeNull()
     expect(store.error.value).toBe('no')
+  })
+
+  it('reuses one in-flight creation for quick repeated calls', async () => {
+    const core = createMockCore({ speed: Infinity })
+    const createSession = vi.fn((...args: Parameters<AppClient['createSession']>) =>
+      core.createSession(...args),
+    )
+    const store = make({ createSession })
+    await store.refresh()
+    const [a, b] = await Promise.all([store.newSession(), store.newSession()])
+    expect(createSession).toHaveBeenCalledTimes(1)
+    expect(a?.id).toBe(b?.id)
+    await store.newSession()
+    expect(createSession).toHaveBeenCalledTimes(2)
+  })
+
+  it('lets a draft started during creation win the selection', async () => {
+    const store = make()
+    await store.refresh()
+    const pending = store.newSession()
+    store.startDraft('p_code')
+    const created = await pending
+    expect(created).not.toBeNull()
+    expect(store.selectedId.value).toBeNull()
+    expect(store.draftProjectId.value).toBe('p_code')
+  })
+
+  it('send reports whether it worked', async () => {
+    const store = make({
+      startTurn: () => Promise.reject(new AppApiError('turn_running', 'Busy', 409)),
+    })
+    expect(await store.send('s_seed_3', { text: 'x' })).toBe(false)
+    expect(await make().send('s_seed_3', { text: 'x' })).toBe(true)
   })
 
   it('reloads after the stream reconnects', async () => {

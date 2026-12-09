@@ -1,21 +1,17 @@
-// macOS NSPanel windows via tauri-nspanel: the bubble (non-activating, all Spaces, over
-// full-screen apps) and the chat bar (key-capable but non-activating, Spotlight style).
+// macOS NSPanel for the chat bar (key-capable but non-activating, Spotlight style), floating at
+// the bottom of the screen the mouse is on and growing upward.
+use std::sync::{Mutex, MutexGuard};
+
 use tauri::{
-    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Position, Size,
-    WebviewUrl, WindowEvent,
+    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Monitor, Position, Size, WebviewUrl,
 };
 use tauri_nspanel::{
     tauri_panel, CollectionBehavior, ManagerExt, PanelBuilder, PanelLevel, StyleMask,
 };
 
+use crate::chatbar_frame::{self as geometry, Anchor, ApplyOrder, MonitorSpec, PhysicalRect, Rect};
+
 tauri_panel! {
-    panel!(BubblePanel {
-        config: {
-            can_become_key_window: false,
-            can_become_main_window: false,
-            is_floating_panel: true
-        }
-    })
     panel!(ChatBarPanel {
         config: {
             can_become_key_window: true,
@@ -25,15 +21,37 @@ tauri_panel! {
     })
 }
 
-const BUBBLE: &str = "bubble";
 const CHATBAR: &str = "chatbar";
-const BUBBLE_SIZE: f64 = 72.0;
-const CHATBAR_WIDTH: f64 = 560.0;
-const CHATBAR_MIN_HEIGHT: f64 = 110.0;
-const CHATBAR_MAX_HEIGHT: f64 = 640.0;
 /// Tells the chat bar page to focus its input (the page also re-focuses on blur).
 const SHOWN_EVENT: &str = "sirus://chatbar-shown";
 const HIDDEN_EVENT: &str = "sirus://chatbar-hidden";
+/// Used until the first show picks a real screen.
+const FALLBACK_SCREEN_WIDTH: f64 = 1280.0;
+
+/// The anchor chosen at the last show, the height the page last asked for, and the height the
+/// window currently has (to order the resize so the bottom edge stays still).
+struct Placement {
+    anchor: Option<Anchor>,
+    height: f64,
+    applied: f64,
+}
+
+static PLACEMENT: Mutex<Placement> =
+    Mutex::new(Placement { anchor: None, height: geometry::MIN_HEIGHT, applied: geometry::MIN_HEIGHT });
+
+/// The placement state. A poisoned lock is reported and recovered: the data is plain values.
+fn placement() -> MutexGuard<'static, Placement> {
+    PLACEMENT.lock().unwrap_or_else(|poisoned| {
+        eprintln!("sirus chatbar: placement lock was poisoned, recovering");
+        poisoned.into_inner()
+    })
+}
+
+fn report<T, E: std::fmt::Display>(what: &str, result: Result<T, E>) {
+    if let Err(e) = result {
+        eprintln!("sirus chatbar: {what} failed: {e}");
+    }
+}
 
 fn overlay_behavior() -> CollectionBehavior {
     CollectionBehavior::new()
@@ -43,26 +61,19 @@ fn overlay_behavior() -> CollectionBehavior {
         .ignores_cycle()
 }
 
-/// First launch: top right of the main display, a little below the menu bar (in points).
-fn default_bubble_position(app: &AppHandle) -> LogicalPosition<f64> {
-    let area = app.primary_monitor().ok().flatten().map(|m| {
-        let s = m.scale_factor();
-        let (p, z) = (m.position(), m.size());
-        (p.x as f64 / s, p.y as f64 / s, z.width as f64 / s, z.height as f64 / s)
-    });
-    crate::position::top_right(area.unwrap_or((0.0, 0.0, 1280.0, 800.0)), BUBBLE_SIZE)
-}
-
 pub fn create_panels(app: &AppHandle) -> tauri::Result<()> {
-    let at = crate::position::load(app, BUBBLE_SIZE).unwrap_or_else(|| default_bubble_position(app));
     let guard_handle = app.clone();
-    let bubble = PanelBuilder::<_, BubblePanel>::new(app, BUBBLE)
-        .url(WebviewUrl::App("bubble.html".into()))
-        .title("SIRUS bubble")
-        .size(Size::Logical(LogicalSize::new(BUBBLE_SIZE, BUBBLE_SIZE)))
-        .position(Position::Logical(at))
+    PanelBuilder::<_, ChatBarPanel>::new(app, CHATBAR)
+        .url(WebviewUrl::App("chatbar.html".into()))
+        .title("SIRUS chat bar")
+        .size(Size::Logical(LogicalSize::new(
+            geometry::window_width(FALLBACK_SCREEN_WIDTH),
+            geometry::MIN_HEIGHT,
+        )))
         .level(PanelLevel::Status)
         .transparent(true)
+        // The native shadow traces the rectangular window, not the rounded card: the page draws
+        // its own.
         .has_shadow(false)
         .style_mask(StyleMask::empty().borderless().nonactivating_panel())
         .collection_behavior(overlay_behavior())
@@ -76,63 +87,99 @@ pub fn create_panels(app: &AppHandle) -> tauri::Result<()> {
                 .visible(false)
         })
         .build()?;
-    bubble.show();
-    remember_bubble_moves(app);
-
-    let (cx, cy) = chatbar_origin(app);
-    let guard_handle = app.clone();
-    PanelBuilder::<_, ChatBarPanel>::new(app, CHATBAR)
-        .url(WebviewUrl::App("chatbar.html".into()))
-        .title("SIRUS chat bar")
-        .size(Size::Logical(LogicalSize::new(CHATBAR_WIDTH, CHATBAR_MIN_HEIGHT)))
-        .position(Position::Logical(LogicalPosition::new(cx, cy)))
-        .level(PanelLevel::Status)
-        .transparent(true)
-        .has_shadow(true)
-        .style_mask(StyleMask::empty().borderless().nonactivating_panel())
-        .collection_behavior(overlay_behavior())
-        .with_window(move |w| {
-            w.on_new_window(crate::guard::deny_new_window(guard_handle))
-                .decorations(false)
-                .transparent(true)
-                .always_on_top(true)
-                .skip_taskbar(true)
-                .resizable(false)
-                .visible(false)
-        })
-        .build()?;
-    // Hidden until the shortcut, the bubble or the tray shows it.
+    // Hidden until the shortcut or the tray shows it.
     Ok(())
 }
 
-/// Centered near the top of the main display.
-fn chatbar_origin(app: &AppHandle) -> (f64, f64) {
-    match app.primary_monitor() {
-        Ok(Some(m)) => {
-            let s = m.scale_factor();
-            (
-                m.position().x as f64 / s + (m.size().width as f64 / s - CHATBAR_WIDTH) / 2.0,
-                m.position().y as f64 / s + 220.0,
-            )
-        }
-        _ => (440.0, 220.0),
+fn monitor_spec(m: &Monitor) -> MonitorSpec {
+    let rect = |p: &tauri::PhysicalPosition<i32>, s: &tauri::PhysicalSize<u32>| PhysicalRect {
+        x: p.x,
+        y: p.y,
+        width: s.width,
+        height: s.height,
+    };
+    let work = m.work_area();
+    MonitorSpec {
+        bounds: rect(m.position(), m.size()),
+        work_area: rect(&work.position, &work.size),
+        scale: m.scale_factor(),
     }
 }
 
-fn remember_bubble_moves(app: &AppHandle) {
-    let Some(window) = app.get_webview_window(BUBBLE) else { return };
-    let handle = app.clone();
-    let scaled = window.clone();
-    window.on_window_event(move |event| {
-        if let WindowEvent::Moved(at) = event {
-            let scale = scaled.scale_factor().unwrap_or(1.0);
-            crate::position::save_soon(&handle, *at, scale);
+/// The screen under the mouse, else the primary one.
+fn target_monitor(app: &AppHandle) -> Option<Monitor> {
+    let primary = app.primary_monitor().ok().flatten();
+    let monitors = app.available_monitors().unwrap_or_default();
+    let under_cursor = match (app.cursor_position(), &primary) {
+        (Ok(at), Some(p)) => {
+            let specs: Vec<MonitorSpec> = monitors.iter().map(monitor_spec).collect();
+            geometry::pick_monitor((at.x, at.y), p.scale_factor(), &specs)
+                .and_then(|i| monitors.get(i).cloned())
         }
-    });
+        _ => None,
+    };
+    under_cursor.or(primary)
+}
+
+/// The visible area (without menu bar and Dock) of the screen the bar should appear on.
+fn visible_area(app: &AppHandle) -> Option<Rect> {
+    target_monitor(app).map(|m| geometry::visible_logical(&monitor_spec(&m)))
+}
+
+/// Move and resize so the bottom edge never jumps: position first when growing, size first
+/// otherwise. (Neither tauri nor tauri-nspanel offers a single set-frame call.)
+fn apply_frame(app: &AppHandle, anchor: Anchor, height: f64) {
+    let Some(window) = app.get_webview_window(CHATBAR) else {
+        eprintln!("sirus chatbar: apply_frame skipped, the chatbar window does not exist");
+        return;
+    };
+    let frame = geometry::frame(anchor, height);
+    let order = geometry::apply_order(placement().applied, frame.height);
+    let size = || {
+        report(
+            "set_size",
+            window.set_size(Size::Logical(LogicalSize::new(frame.width, frame.height))),
+        )
+    };
+    let position = || {
+        report(
+            "set_position",
+            window.set_position(Position::Logical(LogicalPosition::new(frame.x, frame.y))),
+        )
+    };
+    match order {
+        ApplyOrder::PositionFirst => {
+            position();
+            size();
+        }
+        ApplyOrder::SizeFirst => {
+            size();
+            position();
+        }
+    }
+    placement().applied = frame.height;
+}
+
+/// A fresh show starts at the base height: the page re-measures and asks for more if needed.
+fn place_for_show(app: &AppHandle) {
+    let Some(area) = visible_area(app) else {
+        eprintln!("sirus chatbar: no monitor found, leaving the bar where it was");
+        return;
+    };
+    let anchor = geometry::anchor(area);
+    {
+        let mut state = placement();
+        state.anchor = Some(anchor);
+        state.height = geometry::MIN_HEIGHT;
+    }
+    apply_frame(app, anchor, geometry::MIN_HEIGHT);
 }
 
 /// AppKit calls must run on the main thread; these are safe to call from any thread.
 pub fn toggle_chatbar(app: &AppHandle) {
+    if crate::surface_claim::redirect_to_home(app) {
+        return;
+    }
     run_on_main(app, |app| {
         let visible = app.get_webview_panel(CHATBAR).map(|p| p.is_visible()).unwrap_or(false);
         if visible { hide_chatbar_now(app) } else { show_chatbar_now(app) }
@@ -145,6 +192,9 @@ pub fn chatbar_visible(app: &AppHandle) -> bool {
 }
 
 pub fn show_chatbar(app: &AppHandle) {
+    if crate::surface_claim::redirect_to_home(app) {
+        return;
+    }
     run_on_main(app, show_chatbar_now);
 }
 
@@ -154,26 +204,36 @@ pub fn hide_chatbar(app: &AppHandle) {
 
 fn run_on_main(app: &AppHandle, work: impl FnOnce(&AppHandle) + Send + 'static) {
     let handle = app.clone();
-    let _ = app.run_on_main_thread(move || work(&handle));
+    report("run_on_main_thread", app.run_on_main_thread(move || work(&handle)));
 }
 
 fn show_chatbar_now(app: &AppHandle) {
-    let Ok(panel) = app.get_webview_panel(CHATBAR) else { return };
+    place_for_show(app);
+    let Ok(panel) = app.get_webview_panel(CHATBAR) else {
+        eprintln!("sirus chatbar: show skipped, the chatbar panel does not exist");
+        return;
+    };
     panel.show_and_make_key();
-    let _ = app.emit_to(CHATBAR, SHOWN_EVENT, ());
+    report("emit shown event", app.emit_to(CHATBAR, SHOWN_EVENT, ()));
 }
 
 fn hide_chatbar_now(app: &AppHandle) {
     if let Ok(panel) = app.get_webview_panel(CHATBAR) {
         panel.hide();
-        let _ = app.emit_to(CHATBAR, HIDDEN_EVENT, ());
+        report("emit hidden event", app.emit_to(CHATBAR, HIDDEN_EVENT, ()));
     }
 }
 
-/// The page measures its content and asks for a matching window height.
+/// The page measures its content and asks for a matching window height. The bottom edge stays
+/// where it is, so the bar grows upward.
 pub fn set_chatbar_height(app: &AppHandle, height: f64) {
-    let clamped = height.clamp(CHATBAR_MIN_HEIGHT, CHATBAR_MAX_HEIGHT);
-    if let Some(window) = app.get_webview_window(CHATBAR) {
-        let _ = window.set_size(Size::Logical(LogicalSize::new(CHATBAR_WIDTH, clamped)));
+    let clamped = height.clamp(geometry::MIN_HEIGHT, geometry::MAX_HEIGHT);
+    let anchor = {
+        let mut state = placement();
+        state.height = clamped;
+        state.anchor
+    };
+    if let Some(anchor) = anchor {
+        apply_frame(app, anchor, clamped);
     }
 }

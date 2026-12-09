@@ -3,18 +3,17 @@
 const COMMANDS: &[&str] = &[
     "core_info",
     "shortcut_error",
+    "chatbar_claim",
     "toggle_chatbar",
     "open_home",
     "hide_window",
     "set_chatbar_height",
     "open_brain_folder",
+    "pick_folder",
     "notify_permission",
     "notify_request_permission",
     "notify_show",
     "app_focused",
-    "bubble_drag_begin",
-    "bubble_drag_move",
-    "bubble_drag_end",
 ];
 
 fn main() {

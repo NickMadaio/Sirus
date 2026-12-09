@@ -79,21 +79,6 @@ describe('HomeApp', () => {
     expect(screen.getByLabelText('Message')).toBe(box)
   })
 
-  it('the Needs you view lists waiting chats', async () => {
-    draw()
-    fireEvent.click(await screen.findByText('Fix the flaky retry test', { selector: '.row-title' }))
-    fireEvent.click(
-      await screen
-        .findByText('Compare local embedding models for my notes')
-        .catch(() => screen.getByText('Needs you')),
-    )
-    const needs = screen.getByRole('button', { name: /Needs you/ })
-    fireEvent.click(needs)
-    expect(screen.getByText('Nothing is waiting on you.')).toBeTruthy()
-    fireEvent.click(needs)
-    expect(screen.getByText('Projects')).toBeTruthy()
-  })
-
   it('types a message in the composer and stops a running turn', async () => {
     const store = draw()
     await screen.findByText('Compare local embedding models')
@@ -241,16 +226,33 @@ describe('HomeApp', () => {
     })
   })
 
-  it('creates a chat in a project', async () => {
+  it('New chat opens a blank draft and creates nothing until the first send', async () => {
     const store = draw()
     await screen.findByText('Compare local embedding models')
+    const before = store.sessions.value.length
+    fireEvent.click(screen.getByText('New chat', { selector: '.new-chat' }))
+    fireEvent.click(screen.getByText('New chat', { selector: '.new-chat' }))
     fireEvent.click(screen.getByLabelText('New chat in Research'))
+    expect(store.selectedId.value).toBeNull()
+    expect(store.sessions.value).toHaveLength(before)
+    expect(screen.getByText('What should we work on?')).toBeTruthy()
+    fireEvent.input(screen.getByLabelText('Message'), { target: { value: 'hello there' } })
+    fireEvent.click(screen.getByLabelText('Send'))
     await waitFor(() => {
-      expect(
-        store.sessions.value.some(
-          (s) => s.projectId === 'p_research' && s.state === 'idle' && s.title === 'New chat',
-        ),
-      ).toBe(true)
+      expect(store.sessions.value.some((s) => s.projectId === 'p_research')).toBe(true)
+      expect(store.sessions.value.length).toBe(before + 1)
+    })
+  })
+
+  it('the Needs you view replaces the main area and leaves when a chat is picked', async () => {
+    draw()
+    await screen.findByText('Compare local embedding models')
+    fireEvent.click(screen.getByRole('button', { name: /Needs you/ }))
+    expect(screen.getByRole('heading', { level: 1, name: 'Waiting on you' })).toBeTruthy()
+    expect(screen.queryByText('What should we work on?')).toBeNull()
+    fireEvent.click(screen.getByText('Fix the flaky retry test', { selector: '.row-title' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('heading', { level: 1, name: 'Waiting on you' })).toBeNull()
     })
   })
 
@@ -262,10 +264,10 @@ describe('HomeApp', () => {
     expect(screen.queryByLabelText('Search notes')).toBeNull()
   })
 
-  it('Locate… leads to the setup flow at the brain step', async () => {
+  it('Change brain opens the brain finder in place', async () => {
     draw()
     fireEvent.click(await screen.findByText('Brain', { selector: '.needs span' }))
-    fireEvent.click(await screen.findByText('Locate…'))
-    expect(await screen.findByRole('heading', { name: /brain/i })).toBeTruthy()
+    fireEvent.click(await screen.findByRole('button', { name: 'Change brain' }))
+    expect(await screen.findByRole('button', { name: 'Create a new brain' })).toBeTruthy()
   })
 })

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { AskCard } from '../approval/AskCard.js'
 import { PlanStrip } from '../home/PlanStrip.js'
 import { latestNotes } from '../state/selectors.js'
@@ -13,8 +13,15 @@ import { ErrorNote } from '../ui/ErrorNote.js'
 import { toolItems } from '../ui/progress.js'
 import { Thinking } from '../ui/Thinking.js'
 import { ToolProgress } from '../ui/ToolProgress.js'
+import { fitTextarea } from './autogrow.js'
 import { useBarMotion } from './use-bar-motion.js'
 import { isStreaming } from '../ui/streaming.js'
+
+/** The textarea's real line height, from its computed style. */
+function lineHeightOf(field: HTMLElement): number {
+  const px = Number.parseFloat(getComputedStyle(field).lineHeight)
+  return Number.isFinite(px) && px > 0 ? px : FALLBACK_LINE_HEIGHT
+}
 
 function hideShell(): void {
   bridge().hide?.()
@@ -32,6 +39,10 @@ function isWaiting(turn: TurnView): boolean {
   )
 }
 
+/** Used only when the computed line height is not a number (`normal`). */
+const FALLBACK_LINE_HEIGHT = 24
+const MAX_LINES = 4
+
 /** The Spotlight-style panel: one input, live progress, an inline card, the result. */
 export function ChatBar({
   store,
@@ -41,7 +52,8 @@ export function ChatBar({
   readonly initialSession?: string | null
 }) {
   const [text, setText] = useState('')
-  const input = useRef<HTMLInputElement>(null)
+  const sending = useRef(false)
+  const input = useRef<HTMLTextAreaElement>(null)
   const sessionId = store.selectedId.value
   const turn = latestTurn(sessionId === null ? undefined : store.threads.value.get(sessionId))
   const running = turn !== null && isRunning(turn)
@@ -56,6 +68,18 @@ export function ChatBar({
     return store.connect()
   }, [store, initialSession])
 
+  useLayoutEffect(() => {
+    const field = input.current
+    if (field === null) return
+    field.style.height = 'auto'
+    const fit = fitTextarea(field.scrollHeight, {
+      lineHeight: lineHeightOf(field),
+      maxLines: MAX_LINES,
+    })
+    field.style.height = `${fit.height}px`
+    field.style.overflowY = fit.scrolls ? 'auto' : 'hidden'
+  }, [text])
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       if (keyIntent(event) === 'hide') requestHide()
@@ -68,10 +92,17 @@ export function ChatBar({
 
   const submit = async (): Promise<void> => {
     const value = text.trim()
-    if (value === '' || running) return
+    if (value === '' || running || sending.current) return
+    sending.current = true
     setText('')
-    const id = sessionId ?? (await store.newSession())?.id
-    if (id !== undefined) await store.send(id, { text: value, skill: 'auto' })
+    try {
+      const id = sessionId ?? (await store.newSession())?.id
+      const ok = id !== undefined && (await store.send(id, { text: value, skill: 'auto' }))
+      // A failed send gives the words back, unless something new has been typed since.
+      if (!ok) setText((now) => (now === '' ? value : now))
+    } finally {
+      sending.current = false
+    }
   }
 
   const openInApp = (event: MouseEvent): void => {
@@ -90,9 +121,9 @@ export function ChatBar({
       }}
     >
       <div class="bar-input">
-        <input
+        <textarea
           ref={input}
-          type="text"
+          rows={1}
           value={text}
           placeholder="Ask SIRUS anything"
           aria-label="Ask SIRUS"

@@ -14,7 +14,7 @@
   flex-direction: column;
   min-height: 0;
   padding: 18px 12px 12px;
-  background: linear-gradient(180deg, rgba(4, 6, 11, 0.5), rgba(4, 6, 11, 0.2));
+  background: linear-gradient(180deg, rgba(10, 11, 16, 0.5), rgba(10, 11, 16, 0.2));
 }
 
 .brand {
@@ -262,7 +262,7 @@
   inset: 0;
   display: grid;
   place-items: center;
-  background: rgba(2, 3, 6, 0.6);
+  background: rgba(6, 7, 10, 0.6);
   backdrop-filter: blur(6px);
   animation: rise var(--t-med) var(--ease);
   z-index: 10;
@@ -274,14 +274,9 @@
   flex-direction: column;
   border-radius: var(--r-palette);
   background:
-    radial-gradient(
-      420px circle at 12% 0%,
-      rgb(var(--accent-rgb) / 0.12),
-      rgba(51, 107, 255, 0.05) 50%,
-      transparent
-    ),
-    linear-gradient(180deg, var(--w05), transparent 50%, rgba(255, 255, 255, 0.015)),
-    rgba(4, 6, 11, 0.9);
+    radial-gradient(420px circle at 50% 0%, rgb(var(--star-rgb) / 0.08), transparent 60%),
+    linear-gradient(180deg, rgba(235, 240, 255, 0.04), transparent 50%), var(--plate-strong);
+  border: 1px solid var(--glass-border);
   box-shadow: var(--shadow-float);
 }
 .sheet-form {
@@ -366,7 +361,7 @@
   max-width: 560px;
   padding: 10px 16px;
   border-radius: var(--r-m);
-  background: rgba(40, 20, 20, 0.92);
+  background: rgba(36, 20, 22, 0.92);
   border: 0.6px solid rgba(255, 120, 120, 0.4);
   color: #ffd9d9;
 }

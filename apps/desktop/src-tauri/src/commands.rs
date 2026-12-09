@@ -5,6 +5,7 @@ use tauri::{AppHandle, State, WebviewWindow};
 
 use crate::core_sidecar::{CoreInfo, CoreState};
 use crate::shortcut::ShortcutStore;
+use crate::surface_claim::ClaimState;
 
 /// The core's address and token. Waits for the server's ready line (up to 30 s).
 #[tauri::command]
@@ -16,6 +17,12 @@ pub async fn core_info(state: State<'_, CoreState>) -> Result<CoreInfo, String> 
 #[tauri::command]
 pub fn shortcut_error(state: State<'_, ShortcutStore>) -> Option<String> {
     state.error()
+}
+
+/// The display name of the companion app that owns the chat bar right now, if one does.
+#[tauri::command]
+pub fn chatbar_claim(state: State<'_, ClaimState>) -> Option<String> {
+    state.owner()
 }
 
 #[tauri::command]

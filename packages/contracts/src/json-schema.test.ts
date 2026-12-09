@@ -23,6 +23,7 @@ describe('buildJsonSchemas', () => {
       'ModelProfile',
       'Question',
       'SirusErrorData',
+      'SurfaceClaim',
       'TaskRecord',
       'ToolCall',
       'ToolResult',

@@ -3,13 +3,15 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { keyIntent } from '../ui/keys.js'
 import { ArrowUpIcon, StopIcon } from '../ui/icons.js'
 import { ModelPicker } from './ModelPicker.js'
+import { SKILL_META, SkillIcon } from './skill-meta.js'
 
 interface Props {
   readonly running: boolean
   readonly models: readonly ModelSummary[]
   readonly defaultModel: string | undefined
   readonly defaultOrchestrator: boolean
-  readonly onSend: (body: StartTurnBody) => void
+  /** Resolves false when the send did not go through, so the text can come back. */
+  readonly onSend: (body: StartTurnBody) => Promise<boolean>
   readonly onStop: () => void
 }
 
@@ -42,6 +44,7 @@ export function Composer({
   const [model, setModel] = useState<string | undefined>(undefined)
   const [orchestrator, setOrchestrator] = useState<boolean | undefined>(undefined)
   const field = useRef<HTMLTextAreaElement>(null)
+  const sending = useRef(false)
   const canSend = text.trim() !== '' && !running
 
   useEffect(() => {
@@ -52,19 +55,36 @@ export function Composer({
   }, [text])
 
   const send = (): void => {
-    if (!canSend) return
-    onSend(buildTurnBody(text, skill, model ?? defaultModel, orchestrator ?? defaultOrchestrator))
+    if (!canSend || sending.current) return
+    const sent = text
+    sending.current = true
     setText('')
+    void Promise.resolve(
+      onSend(
+        buildTurnBody(sent, skill, model ?? defaultModel, orchestrator ?? defaultOrchestrator),
+      ),
+    )
+      .catch(() => false)
+      .then((ok) => {
+        sending.current = false
+        // A failed send gives the words back, unless something new has been typed since.
+        if (!ok) setText((now) => (now === '' ? sent : now))
+      })
   }
 
   return (
-    <div class="composer-wrap">
-      <div class="composer">
+    <div class="composer-wrap" data-skill={skill}>
+      <div class="composer" data-skill={skill}>
+        {skill !== 'auto' && (
+          <span class="composer-skill" aria-hidden="true">
+            <SkillIcon skill={skill} />
+          </span>
+        )}
         <textarea
           ref={field}
           rows={1}
           value={text}
-          placeholder="Ask SIRUS to research, build or fix something"
+          placeholder={SKILL_META[skill].placeholder}
           aria-label="Message"
           onInput={(event) => {
             setText(event.currentTarget.value)
@@ -99,7 +119,8 @@ export function Composer({
                 setSkill(name)
               }}
             >
-              {name}
+              <SkillIcon skill={name} />
+              {SKILL_META[name].label}
             </button>
           ))}
         </div>

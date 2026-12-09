@@ -1,5 +1,5 @@
-// Guards the split between what every SIRUS window may do and what only home may. The bubble
-// and chat bar load the same web app, so anything sensitive must be granted to home alone.
+// Guards the split between what every SIRUS window may do and what only home may. The chat bar
+// loads the same web app, so anything sensitive must be granted to home alone.
 
 #[cfg(test)]
 mod tests {
@@ -41,7 +41,7 @@ mod tests {
     #[test]
     fn the_shared_set_still_reaches_every_window() {
         let windows = list(&parse(SHARED), "windows");
-        for label in ["home", "bubble", "chatbar"] {
+        for label in ["home", "chatbar"] {
             assert!(windows.iter().any(|w| w == label), "{label}");
         }
     }

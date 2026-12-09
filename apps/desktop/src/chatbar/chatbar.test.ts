@@ -26,6 +26,33 @@ describe('ChatBar', () => {
     expect((screen.getByLabelText('Send') as HTMLButtonElement).disabled).toBe(true)
   })
 
+  it('wraps long text in a textarea that starts as one row', () => {
+    draw()
+    const input = screen.getByLabelText('Ask SIRUS') as HTMLTextAreaElement
+    expect(input.tagName).toBe('TEXTAREA')
+    expect(input.getAttribute('rows')).toBe('1')
+  })
+
+  it('Shift+Enter adds a line instead of sending', async () => {
+    const store = draw()
+    const input = screen.getByLabelText('Ask SIRUS')
+    fireEvent.input(input, { target: { value: 'research x' } })
+    fireEvent.keyDown(input, { key: 'Enter', shiftKey: true })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(store.sessions.value.some((s) => s.state === 'working')).toBe(false)
+    expect((input as HTMLTextAreaElement).value).toBe('research x')
+  })
+
+  it('Enter during IME composition does not send', async () => {
+    const store = draw()
+    const input = screen.getByLabelText('Ask SIRUS')
+    fireEvent.input(input, { target: { value: 'research x' } })
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(store.sessions.value.some((s) => s.state === 'working')).toBe(false)
+    expect((input as HTMLTextAreaElement).value).toBe('research x')
+  })
+
   it('Escape asks the shell to hide the bar, and is harmless without a shell', async () => {
     draw()
     fireEvent.keyDown(window, { key: 'Escape' })
@@ -75,7 +102,7 @@ describe('ChatBar', () => {
     await screen.findByText('Needs your OK', {}, { timeout: 3000 })
     fireEvent.input(input, { target: { value: 'another' } })
     fireEvent.keyDown(input, { key: 'Enter' })
-    expect((input as HTMLInputElement).value).toBe('another')
+    expect((input as HTMLTextAreaElement).value).toBe('another')
   })
 
   it('stops a running turn', async () => {
@@ -101,5 +128,38 @@ describe('ChatBar', () => {
     const store = draw()
     store.error.value = 'No connection'
     expect(await screen.findByText('No connection')).toBeTruthy()
+  })
+
+  it('puts the text back when the chat cannot be created', async () => {
+    const core = createMockCore({ speed: Infinity })
+    const store = createStore({
+      ...core,
+      createSession: () => Promise.reject(new Error('no core')),
+    })
+    render(h(ChatBar, { store, initialSession: null }))
+    const input = screen.getByLabelText('Ask SIRUS') as HTMLTextAreaElement
+    fireEvent.input(input, { target: { value: 'do not lose me' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => {
+      expect(input.value).toBe('do not lose me')
+    })
+  })
+
+  it('creates one chat for two quick Enters', async () => {
+    const core = createMockCore({ speed: Infinity })
+    const createSession = vi.fn((...args: Parameters<typeof core.createSession>) =>
+      core.createSession(...args),
+    )
+    const store = createStore({ ...core, createSession })
+    render(h(ChatBar, { store, initialSession: null }))
+    const input = screen.getByLabelText('Ask SIRUS') as HTMLTextAreaElement
+    fireEvent.input(input, { target: { value: 'hello' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    fireEvent.input(input, { target: { value: 'hello' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    await waitFor(() => {
+      expect(store.selectedId.value).not.toBeNull()
+    })
+    expect(createSession).toHaveBeenCalledTimes(1)
   })
 })

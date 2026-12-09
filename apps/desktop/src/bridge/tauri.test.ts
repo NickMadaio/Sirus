@@ -37,15 +37,9 @@ describe('tauri bridge', () => {
     const hooks = window.__SIRUS__
     expect(hooks?.core).toEqual(CORE)
     expect(hooks?.config).toEqual({ baseUrl: CORE.coreUrl, token: 'tok' })
-    hooks?.drag?.begin()
-    hooks?.drag?.move(12, -3)
-    hooks?.drag?.end()
     hooks?.hide?.()
     hooks?.toggleChatbar?.()
     hooks?.openHome?.()
-    expect(deps.invoke).toHaveBeenCalledWith('bubble_drag_begin')
-    expect(deps.invoke).toHaveBeenCalledWith('bubble_drag_move', { dx: 12, dy: -3 })
-    expect(deps.invoke).toHaveBeenCalledWith('bubble_drag_end')
     expect(deps.invoke).toHaveBeenCalledWith('hide_window')
     expect(deps.invoke).toHaveBeenCalledWith('toggle_chatbar')
     expect(deps.invoke).toHaveBeenCalledWith('open_home')
@@ -55,6 +49,27 @@ describe('tauri bridge', () => {
     const deps = fakeDeps()
     await buildBridge(deps, undefined).openBrainFolder?.()
     expect(deps.invoke).toHaveBeenCalledWith('open_brain_folder')
+  })
+
+  it('asks the shell who owns the chat bar, and treats a refusal as nobody', async () => {
+    const owned = fakeDeps({ invoke: vi.fn(() => Promise.resolve('Companion')) as never })
+    await expect(buildBridge(owned, undefined).chatbarClaim?.()).resolves.toBe('Companion')
+    const free = fakeDeps({ invoke: vi.fn(() => Promise.resolve(null)) as never })
+    await expect(buildBridge(free, undefined).chatbarClaim?.()).resolves.toBeNull()
+    const broken = fakeDeps({ invoke: vi.fn(() => Promise.reject(new Error('no'))) })
+    await expect(buildBridge(broken, undefined).chatbarClaim?.()).resolves.toBeNull()
+    expect(owned.invoke).toHaveBeenCalledWith('chatbar_claim')
+  })
+
+  it('asks the shell for a folder and returns only a usable path', async () => {
+    const answers: unknown[] = ['/Users/me/Notes', null, '', 42]
+    const deps = fakeDeps({ invoke: vi.fn(() => Promise.resolve(answers.shift())) as never })
+    const pick = buildBridge(deps, undefined).pickFolder
+    expect(await pick?.()).toBe('/Users/me/Notes')
+    expect(deps.invoke).toHaveBeenCalledWith('pick_folder')
+    expect(await pick?.()).toBeNull()
+    await expect(pick?.()).rejects.toThrow(/folder/)
+    await expect(pick?.()).rejects.toThrow(/folder/)
   })
 
   it('passes a failed folder open back to the caller', async () => {

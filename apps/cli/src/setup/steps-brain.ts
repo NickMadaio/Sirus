@@ -23,23 +23,27 @@ async function apply(ctx: StepContext, body: SetupBrainBody): Promise<boolean> {
   }
 }
 
-async function useBrain(ctx: StepContext, path: string): Promise<boolean> {
-  return apply(ctx, { action: 'locate', path })
+async function useBrain(
+  ctx: StepContext,
+  chosen: SetupBrainFind['candidates'][number],
+): Promise<boolean> {
+  // An unmarked folder is adopted (a marker is written, the notes are not touched).
+  return apply(ctx, { action: chosen.kind === 'folder' ? 'adopt' : 'locate', path: chosen.path })
 }
 
 async function chooseOne(ctx: StepContext, find: SetupBrainFind): Promise<boolean> {
-  ctx.say('SIRUS found more than one brain. The ones you do not pick are left alone.')
+  ctx.say('SIRUS found more than one possible brain. The ones you do not pick are left alone.')
   if (ctx.assumeYes) {
     ctx.say(ctx.style.yellow('Not choosing for you. Run "sirus setup --step brain" to pick one.'))
     return false
   }
   const labels = [
-    ...find.candidates.map((c) => `${c.path} (${String(c.noteCount)} notes)`),
+    ...find.candidates.map((c) => `${c.name}: ${c.path} (${String(c.noteCount)} notes)`),
     'None of these',
   ]
   const index = await ctx.pick('Which one?', labels, 0)
   const chosen = find.candidates[index]
-  return chosen === undefined ? false : useBrain(ctx, chosen.path)
+  return chosen === undefined ? false : useBrain(ctx, chosen)
 }
 
 const MODES: readonly { readonly action: SetupBrainBody['action']; readonly label: string }[] = [
@@ -87,7 +91,8 @@ export async function brainStep(ctx: StepContext): Promise<boolean> {
   ctx.say(ctx.style.dim(find.reason))
   if (find.status === 'found' && find.brain !== undefined) {
     ctx.say(`Found a brain at ${find.brain.path}`)
-    if (await ctx.confirm('Use it?', true)) return useBrain(ctx, find.brain.path)
+    if (await ctx.confirm('Use it?', true))
+      return apply(ctx, { action: 'locate', path: find.brain.path })
     return pickAndApply(ctx, find)
   }
   if (find.status === 'choose') return chooseOne(ctx, find)

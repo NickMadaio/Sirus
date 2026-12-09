@@ -1,20 +1,18 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "What all three SIRUS windows may do. The bubble and chat bar are created in Rust and share this set. Nothing that reads the machine or notifies is here: that is home only.",
-  "windows": ["home", "bubble", "chatbar"],
+  "description": "What both SIRUS windows may do. The chat bar is created in Rust and shares this set. Nothing that reads the machine or notifies is here: that is home only.",
+  "windows": ["home", "chatbar"],
   "permissions": [
     "core:default",
     "core:window:allow-hide",
     "core:event:default",
     "allow-core-info",
     "allow-shortcut-error",
+    "allow-chatbar-claim",
     "allow-toggle-chatbar",
     "allow-open-home",
     "allow-hide-window",
-    "allow-set-chatbar-height",
-    "allow-bubble-drag-begin",
-    "allow-bubble-drag-move",
-    "allow-bubble-drag-end"
+    "allow-set-chatbar-height"
   ]
 }

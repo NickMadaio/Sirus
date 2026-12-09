@@ -1,19 +1,21 @@
-// SIRUS desktop shell (M10): home window, chat bar and bubble around the web front end,
+// SIRUS desktop shell (M10): home window and chat bar around the web front end,
 // the core server as a child process, a global shortcut, a tray icon.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod brain;
-mod bubble_drag;
+mod claim_parse;
 mod capabilities;
+mod chatbar_frame;
 mod commands;
 mod core_sidecar;
 mod guard;
 mod home;
 mod notify;
 mod panels;
-mod position;
+mod picker;
 mod quit;
 mod shortcut;
+mod surface_claim;
 mod tray;
 
 use tauri::{Manager, RunEvent};
@@ -29,22 +31,21 @@ fn main() {
         .manage(core_sidecar::CoreState::new())
         .manage(quit::QuitState::default())
         .manage(shortcut::ShortcutStore::default())
-        .manage(bubble_drag::DragStore::default())
+        .manage(surface_claim::ClaimState::default())
         .invoke_handler(tauri::generate_handler![
             commands::core_info,
             commands::shortcut_error,
+            commands::chatbar_claim,
             commands::toggle_chatbar,
             commands::open_home,
             commands::hide_window,
             commands::set_chatbar_height,
             brain::open_brain_folder,
+            picker::pick_folder,
             notify::notify_permission,
             notify::notify_request_permission,
             notify::notify_show,
             notify::app_focused,
-            bubble_drag::bubble_drag_begin,
-            bubble_drag::bubble_drag_move,
-            bubble_drag::bubble_drag_end,
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -56,6 +57,7 @@ fn main() {
             tray::create(&handle)?;
             notify::on_click(&handle);
             core_sidecar::spawn(&handle);
+            surface_claim::start(&handle);
             Ok(())
         })
         .build(tauri::generate_context!())
