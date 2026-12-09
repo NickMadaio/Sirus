@@ -1,5 +1,6 @@
 import { parseHTML } from 'linkedom'
 import { isHttpUrl } from './url.js'
+import { splitLeadingDate } from './snippet-date.js'
 import type { SearchEngineAdapter } from './search-adapter.js'
 import type { SearchResult, TimeRange } from './types.js'
 
@@ -18,6 +19,7 @@ const DF: Readonly<Record<TimeRange, string>> = { day: 'd', week: 'w', month: 'm
 interface El {
   textContent: string | null
   getAttribute(name: string): string | null
+  readonly children?: ArrayLike<El>
   querySelector(selector: string): El | null
   querySelectorAll(selector: string): ArrayLike<El>
 }
@@ -35,15 +37,27 @@ export function unwrapRedirect(href: string): string {
 
 const text = (el: El | null): string => (el?.textContent ?? '').replace(/\s+/g, ' ').trim()
 
+/** The snippet's text, with its child elements kept apart so a date does not run into the words. */
+function snippetText(el: El | null): string {
+  const parts = Array.from(el?.children ?? [])
+    .map(text)
+    .filter((part) => part !== '')
+  return parts.length > 1 ? parts.join(' ') : text(el)
+}
+
 function toResult(article: El): SearchResult | undefined {
   const link = article.querySelector('a[data-testid="result-title-a"]')
   const href = link === null ? '' : unwrapRedirect(link.getAttribute('href') ?? '')
   if (!isHttpUrl(href) || new URL(href).hostname.endsWith('duckduckgo.com')) return undefined
+  const { snippet, published } = splitLeadingDate(
+    snippetText(article.querySelector('[data-result="snippet"]')),
+  )
   return {
     title: text(link) || href,
     url: href,
-    snippet: text(article.querySelector('[data-result="snippet"]')),
+    snippet,
     engine: 'duckduckgo-web',
+    ...(published === undefined ? {} : { publishedAt: published }),
   }
 }
 

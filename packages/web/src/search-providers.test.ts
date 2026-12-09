@@ -243,6 +243,17 @@ describe('search chain', () => {
     expect(chain.providerIds).toEqual(['one', 'two', 'three', 'four'])
   })
 
+  it('skips a provider that says it is unavailable, without counting it as tried', async () => {
+    const away: SearchProvider = {
+      id: 'away',
+      isAvailable: () => Promise.resolve(false),
+      search: () => Promise.reject(new Error('never called')),
+    }
+    const chain = createSearchChain([away, provider('here', () => Promise.resolve(hit))])
+    const outcome = await chain.search('q', { limit: 5 })
+    expect(outcome.attempts.map((a) => a.provider)).toEqual(['here'])
+  })
+
   it('returns no provider when all fail, and rethrows cancels', async () => {
     const chain = createSearchChain([provider('one', () => Promise.reject(new Error('down')))])
     expect((await chain.search('q', { limit: 1 })).provider).toBeUndefined()

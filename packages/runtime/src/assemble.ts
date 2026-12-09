@@ -22,6 +22,7 @@ import {
   type ExecFn,
   type OsInfo,
   type Platform,
+  type SecretStore,
 } from '@sirus/platform'
 import { createPolicyGate, type ProtectedPathSpec } from '@sirus/policy'
 import {
@@ -112,6 +113,8 @@ export interface SirusCoreDeps {
    * settings change). Without it the core makes its own and stops it on `close`.
    */
   readonly browser?: BrowserManager
+  /** Where the user's search keys are kept (the OS keychain); read each time a search runs. */
+  readonly secrets?: SecretStore
   /** Replace how the computer helper is started and found (tests). Nothing real runs otherwise. */
   readonly computerHelper?: Pick<ComputerKitOptions, 'connect' | 'exists' | 'sleep' | 'trust'>
 }
@@ -307,6 +310,7 @@ export function assemble(config: SirusCoreConfig, deps: SirusCoreDeps = {}): Ass
       exec: platform.exec,
       browser: browser.manager,
       version: deps.version ?? '0.0.0',
+      ...(deps.secrets === undefined ? {} : { secrets: deps.secrets }),
       ...(deps.webClock === undefined ? {} : { clock: deps.webClock }),
     }),
   )

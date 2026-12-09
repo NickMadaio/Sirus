@@ -1,17 +1,14 @@
 import { SirusError } from '@sirus/contracts'
 import type { BrowserManager } from '@sirus/browser'
-import type { ExecFn } from '@sirus/platform'
+import type { ExecFn, SecretStore } from '@sirus/platform'
 import { resolveManagedUv } from '@sirus/search-tools'
 import {
-  createBraveProvider,
   createBrowserSearchProvider,
   createDdgInstantProvider,
   createDdgsProvider,
-  createExaProvider,
   createHostLimiter,
   createSearxngProvider,
   createTavilyKeylessProvider,
-  createTavilyProvider,
   createWikipediaProvider,
   detectSearxng,
   duckDuckGoWebAdapter,
@@ -20,6 +17,7 @@ import {
   type WebClock,
 } from '@sirus/web'
 import type { SirusCoreConfig } from './config.js'
+import { keyedSearchProviders } from './keyed-search.js'
 
 type WebFetch = (input: string, init?: RequestInit) => Promise<Response>
 
@@ -51,18 +49,37 @@ export interface SearchWiringOptions {
   readonly browser: BrowserManager
   readonly version: string
   readonly clock?: WebClock
+  /** The OS keychain, where the user's search keys are kept. */
+  readonly secrets?: SecretStore
 }
 
 /** The providers the user's own key or server supplies; they come first and keep this order. */
 function userProviders(options: SearchWiringOptions): readonly SearchProvider[] {
-  const { config, fetch } = options
+  const { config, fetch, secrets } = options
   const { braveApiKey, tavilyApiKey, exaApiKey } = config.search
+  const envKeys = {
+    ...(braveApiKey === undefined ? {} : { brave: braveApiKey }),
+    ...(tavilyApiKey === undefined ? {} : { tavily: tavilyApiKey }),
+    ...(exaApiKey === undefined ? {} : { exa: exaApiKey }),
+  }
   return [
     lazySearxng(config.searxngUrl, fetch),
-    ...(braveApiKey === undefined ? [] : [createBraveProvider({ apiKey: braveApiKey, fetch })]),
-    ...(tavilyApiKey === undefined ? [] : [createTavilyProvider({ apiKey: tavilyApiKey, fetch })]),
-    ...(exaApiKey === undefined ? [] : [createExaProvider({ apiKey: exaApiKey, fetch })]),
+    ...keyedSearchProviders({ fetch, secrets, envKeys }),
   ]
+}
+
+/** Keyless Tavily steps aside whenever the user has a Tavily key, saved now or from the environment. */
+function keylessTavily(options: SearchWiringOptions, clock: { clock?: WebClock }): SearchProvider {
+  const { fetch, secrets } = options
+  const base = createTavilyKeylessProvider({ fetch, ...clock })
+  return {
+    ...base,
+    async isAvailable() {
+      const stored = await secrets?.get('tavily').catch(() => undefined)
+      return stored === undefined || stored === ''
+    },
+    search: (query, searchOptions) => base.search(query, searchOptions),
+  }
 }
 
 /**
@@ -70,8 +87,9 @@ function userProviders(options: SearchWiringOptions): readonly SearchProvider[] 
  * 1. the user's own: SearXNG, then a Brave, Tavily or Exa key;
  * 2. Tavily keyless (the query goes to Tavily's cloud; `search.cloudKeyless`);
  * 3. ddgs through uv (the local tools, once the user installs them);
- * 4. Wikipedia, then DuckDuckGo's Instant Answer (reference leads only);
- * 5. SIRUS's own scraper through its headless browser, the last resort (`search.browserFallback`).
+ * 4. SIRUS's own scraper through its headless browser (`search.browserFallback`), so real web
+ *    results come before the reference-only sources;
+ * 5. Wikipedia, then DuckDuckGo's Instant Answer (reference leads only).
  */
 export function searchProviders(options: SearchWiringOptions): readonly SearchProvider[] {
   const { config, fetch, exec, browser } = options
@@ -82,12 +100,10 @@ export function searchProviders(options: SearchWiringOptions): readonly SearchPr
   const keyless = cloudKeyless !== false && tavilyApiKey === undefined
   return [
     ...userProviders(options),
-    ...(keyless ? [createTavilyKeylessProvider({ fetch, ...clock })] : []),
+    ...(keyless ? [keylessTavily(options, clock)] : []),
     ...(config.ddgs
       ? [createDdgsProvider({ exec, managedUv: () => resolveManagedUv(config.dataDir) })]
       : []),
-    createWikipediaProvider({ fetch, userAgent, limiter }),
-    createDdgInstantProvider({ fetch, userAgent, limiter }),
     ...(browserFallback !== false && config.browser?.enabled === true
       ? [
           createBrowserSearchProvider({
@@ -98,5 +114,7 @@ export function searchProviders(options: SearchWiringOptions): readonly SearchPr
           }),
         ]
       : []),
+    createWikipediaProvider({ fetch, userAgent, limiter }),
+    createDdgInstantProvider({ fetch, userAgent, limiter }),
   ]
 }

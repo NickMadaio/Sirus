@@ -33,6 +33,7 @@ export function createSearchChain(providers: readonly SearchProvider[]): SearchC
       for (const provider of providers) {
         if (options.signal?.aborted === true) throw new SirusError('cancelled', 'Search cancelled.')
         try {
+          if (provider.isAvailable !== undefined && !(await provider.isAvailable())) continue
           const raw = await provider.search(query, options)
           const results = dedupeResults(raw).slice(0, options.limit)
           if (results.length > 0) {

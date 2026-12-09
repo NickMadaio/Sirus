@@ -47,6 +47,27 @@ describe('the DuckDuckGo page adapter', () => {
     expect(duckDuckGoWebAdapter.parse('<html></html>', 5)).toEqual([])
   })
 
+  it('takes a date out of the front of a snippet instead of running it into the words', () => {
+    const html = `<article data-testid="result"><a data-testid="result-title-a" href="https://news.test/a">T</a><div data-result="snippet"><span>Oct 20, 2026</span><span>Which coding agent is best?</span></div></article>
+<article data-testid="result"><a data-testid="result-title-a" href="https://news.test/b">U</a><div data-result="snippet">3 days ago - Plain text, no dates after.</div></article>
+<article data-testid="result"><a data-testid="result-title-a" href="https://news.test/c">V</a><div data-result="snippet"><span>Agents</span><span>in 2026</span></div></article>`
+    const rows = duckDuckGoWebAdapter.parse(html, 10)
+    expect(rows[0]).toMatchObject({
+      snippet: 'Which coding agent is best?',
+      publishedAt: 'Oct 20, 2026',
+    })
+    expect(rows[1]).toMatchObject({
+      snippet: 'Plain text, no dates after.',
+      publishedAt: '3 days ago',
+    })
+    expect(rows[2]).toEqual({
+      title: 'V',
+      url: 'https://news.test/c',
+      snippet: 'Agents in 2026',
+      engine: 'duckduckgo-web',
+    })
+  })
+
   it('leaves ordinary and unparsable links alone', () => {
     expect(unwrapRedirect('https://a.test/x')).toBe('https://a.test/x')
     expect(unwrapRedirect('http://[bad')).toBe('http://[bad')

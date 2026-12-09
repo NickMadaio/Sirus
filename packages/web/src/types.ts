@@ -27,6 +27,8 @@ export interface SearchOptions {
 /** One way to run a web search. Providers throw `SirusError` when they cannot answer. */
 export interface SearchProvider {
   readonly id: string
+  /** When it resolves false the chain skips this provider without counting it as tried. */
+  isAvailable?(): Promise<boolean>
   search(query: string, options: SearchOptions): Promise<readonly SearchResult[]>
 }
 
