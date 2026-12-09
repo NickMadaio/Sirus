@@ -13,8 +13,13 @@ import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { chatProblem, originAllowed } from './measure-guard.mjs'
 
-const OLLAMA = process.env.OLLAMA_HOST_URL ?? 'http://127.0.0.1:11434'
+// Fixed on purpose: the server is told to use exactly this (OLLAMA_HOST), and any request to
+// another origin is refused, so no environment setting can send the run somewhere unchecked.
+const OLLAMA = 'http://127.0.0.1:11434'
+/** Origins a request may go to; the server's own loopback port is added once it is listening. */
+const allowedOrigins = new Set([new URL(OLLAMA).origin])
 const here = dirname(fileURLToPath(import.meta.url))
 const serverRun = pathToFileURL(join(here, '../../../apps/server/dist/run.js')).href
 
@@ -59,26 +64,30 @@ async function assertLoaded(model, ctx) {
 const realFetch = globalThis.fetch
 const wire = []
 
-/** Logs every call to Ollama and refuses any chat that could disturb the loaded model. */
+/** Seconds until the loaded model would expire on its own, from /api/ps (fresh each time). */
+async function remainingSeconds(model) {
+  const ps = await (await realFetch(`${OLLAMA}/api/ps`)).json()
+  const hit = ps.models.find((m) => m.name === model)
+  if (hit === undefined) throw new Error(`${model} is no longer loaded; refusing to run`)
+  return Math.max(0, (Date.parse(hit.expires_at) - Date.now()) / 1000)
+}
+
+/** Logs every call to Ollama and refuses anything that could disturb the loaded model. */
 function guardedFetch(model, ctx) {
   return async (input, init) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
-    if (!url.startsWith(OLLAMA)) return realFetch(input, init)
+    if (!originAllowed(url, allowedOrigins)) throw new Error(`refused a request to ${url}`)
+    if (new URL(url).origin !== new URL(OLLAMA).origin) return realFetch(input, init)
     const path = new URL(url).pathname
     const started = performance.now()
     if (path === '/api/chat') {
       const body = JSON.parse(String(init?.body ?? '{}'))
-      const bad =
-        body.model !== model ||
-        body.options?.num_ctx !== ctx ||
-        body.keep_alive === 0 ||
-        body.keep_alive === '0' ||
-        (typeof body.keep_alive === 'string' && /^0[smh]?$/.test(body.keep_alive))
-      if (bad) {
-        throw new Error(
-          `refused /api/chat: model=${body.model} num_ctx=${body.options?.num_ctx} keep_alive=${body.keep_alive}`,
-        )
-      }
+      const problem = chatProblem(body, {
+        model,
+        ctx,
+        remainingSeconds: await remainingSeconds(model),
+      })
+      if (problem !== undefined) throw new Error(`refused /api/chat: ${problem}`)
       wire.push({
         path,
         at: started,
@@ -199,12 +208,13 @@ async function main() {
   const { startServer } = await import(serverRun)
   const running = await startServer({
     args: { port: 0, dataDir, devOrigins: [] },
-    env: { ...process.env, SIRUS_HOME: dataDir },
+    env: { ...process.env, SIRUS_HOME: dataDir, OLLAMA_HOST: OLLAMA },
     version: '0.0.0',
     logger: { error: (message) => process.stderr.write(`server: ${message}\n`) },
     home,
   })
   const base = `http://127.0.0.1:${String(running.port)}`
+  allowedOrigins.add(new URL(base).origin)
   const results = []
   try {
     for (let run = 0; run < options.runs; run += 1) {
