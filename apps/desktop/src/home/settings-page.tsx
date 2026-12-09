@@ -13,6 +13,8 @@ import {
 import { SettingsNav } from './settings-nav.js'
 import { pageInfo, type PageId } from './settings-pages.js'
 import { SectionFor } from './settings-sections/index.js'
+import { SettingsSaveBar } from './settings-savebar.js'
+import { useEscape, useInertSiblings } from './settings-shell.js'
 
 interface Props {
   readonly settings: Settings
@@ -92,14 +94,20 @@ export function SettingsPage(props: Props) {
   const info = pageInfo(page)
 
   useEffect(() => root.current?.focus(), [])
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') close()
+  useInertSiblings(root)
+  // Closing with unsaved edits asks first; what was going to happen after waits for the answer.
+  const [asking, setAsking] = useState(false)
+  const after = useRef<(() => void) | undefined>(undefined)
+  const requestClose = (next?: () => void): void => {
+    if (!dirty) {
+      close(next)
+      return
     }
-    document.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('keydown', onKey)
-    }
+    after.current = next
+    setAsking(true)
+  }
+  useEscape(() => {
+    requestClose()
   })
 
   const className = ['settings-page', fade ? 'is-fade' : '', phase === 'open' ? 'is-open' : '']
@@ -119,7 +127,7 @@ export function SettingsPage(props: Props) {
         inShell={inShell}
         onSelect={setPage}
         onHome={() => {
-          close()
+          requestClose()
         }}
       />
       <main class="s-main">
@@ -142,14 +150,14 @@ export function SettingsPage(props: Props) {
                 onRunSetup === undefined
                   ? undefined
                   : () => {
-                      close(onRunSetup)
+                      requestClose(onRunSetup)
                     }
               }
               onOpenBrain={
                 onOpenBrain === undefined
                   ? undefined
                   : () => {
-                      close(onOpenBrain)
+                      requestClose(onOpenBrain)
                     }
               }
             />
@@ -159,28 +167,22 @@ export function SettingsPage(props: Props) {
           </p>
         </div>
         {dirty && (
-          <div class="s-savebar" role="status">
-            <span>Unsaved changes</span>
-            <button
-              type="button"
-              class="pill pill-quiet"
-              onClick={() => {
-                setDraft(settings)
-                setRoots(settings.workspaceRoots.join('\n'))
-              }}
-            >
-              Discard
-            </button>
-            <button
-              type="button"
-              class="pill pill-accent"
-              onClick={() => {
-                onSave(withRoots(draft, roots))
-              }}
-            >
-              Save
-            </button>
-          </div>
+          <SettingsSaveBar
+            confirmingDiscard={asking}
+            onReset={() => {
+              setDraft(settings)
+              setRoots(settings.workspaceRoots.join('\n'))
+            }}
+            onSave={() => {
+              onSave(withRoots(draft, roots))
+            }}
+            onDiscardAndClose={() => {
+              close(after.current)
+            }}
+            onKeepEditing={() => {
+              setAsking(false)
+            }}
+          />
         )}
       </main>
     </div>

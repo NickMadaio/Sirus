@@ -127,6 +127,18 @@ describe('deleting from a row', () => {
     })
   })
 
+  it('says so inside the confirmation when the delete fails, and clears it on cancel', async () => {
+    draw([make('a')], () => Promise.resolve(false))
+    ask('Chat a')
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toBe("Couldn't delete this chat. Try again.")
+    expect(screen.getByRole('alertdialog')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    ask('Chat a')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
   it('offers Stop and delete for a running chat and asks the store to stop it', async () => {
     const { del } = draw([make('a', 'working')])
     ask('Chat a')

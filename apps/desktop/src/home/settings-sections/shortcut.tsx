@@ -29,6 +29,7 @@ export function ShortcutSection({ draft, onChange, claimOwner }: SectionProps) {
             <input
               type="text"
               autoFocus
+              data-key-capture=""
               value={draft.shortcut}
               onInput={(event) => {
                 onChange({ ...draft, shortcut: event.currentTarget.value })

@@ -193,11 +193,9 @@ describe('HomeApp', () => {
     })
   })
 
-  it('settings close on Escape and Home without saving', async () => {
+  it('settings close on Escape and Home after confirming the discard, without saving', async () => {
     const store = draw()
     await openSettings()
-    goTo('Computer use')
-    fireEvent.click(screen.getByLabelText(/Let SIRUS use apps on this Mac/))
     for (const close of [
       () => fireEvent.keyDown(document, { key: 'Escape' }),
       () => {
@@ -205,7 +203,11 @@ describe('HomeApp', () => {
       },
     ]) {
       if (screen.queryByRole('dialog') === null) fireEvent.click(screen.getByLabelText('Settings'))
+      goTo('Computer use')
+      fireEvent.click(screen.getByLabelText(/Let SIRUS use apps on this Mac/))
       close()
+      // Unsaved edits are not dropped until the person says so.
+      fireEvent.click(screen.getByText('Discard'))
       await waitFor(() => {
         expect(screen.queryByRole('dialog')).toBeNull()
       })

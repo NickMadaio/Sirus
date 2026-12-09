@@ -141,9 +141,9 @@ export function HomeApp({
             <HeaderChatActions
               title={session.title}
               running={sessionRunning(session.state)}
-              onDelete={() => {
-                void store.deleteSession(session.id, { stop: sessionRunning(session.state) })
-              }}
+              onDelete={() =>
+                store.deleteSession(session.id, { stop: sessionRunning(session.state) })
+              }
             />
           )}
           {store.connection.value === 'reconnecting' && <span class="offline">Reconnecting</span>}

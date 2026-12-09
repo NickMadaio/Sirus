@@ -50,11 +50,13 @@ function Row({ session, selected, now, entering, onSelect, onEntered, onDelete }
   const actions = useChatActions(POPOVER_SIZE)
   const [leaving, setLeaving] = useState(false)
   const running = sessionRunning(session.state)
-  const remove = async (): Promise<void> => {
+  const remove = async (): Promise<boolean> => {
     setLeaving(true)
     await waitForLeave()
-    // A refused delete brings the row back; the shell shows why.
-    if (!(await onDelete(running))) setLeaving(false)
+    // A refused delete brings the row back; the confirmation says why.
+    const ok = await onDelete(running)
+    if (!ok) setLeaving(false)
+    return ok
   }
   return (
     <li
@@ -94,7 +96,7 @@ function Row({ session, selected, now, entering, onSelect, onEntered, onDelete }
         title={session.title}
         running={running}
         variant="row"
-        onConfirm={() => void remove()}
+        onConfirm={remove}
       />
     </li>
   )

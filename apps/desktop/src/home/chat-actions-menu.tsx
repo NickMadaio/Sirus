@@ -1,8 +1,10 @@
+import { useState } from 'preact/hooks'
 import { useChatActions, type ChatActions } from './chat-actions.js'
 import { ConfirmPopover } from './confirm-popover.js'
 
 /** The size the popovers are placed for (styles/chat-actions.css keeps them within it). */
-const POPOVER_SIZE = { width: 252, height: 132 }
+const POPOVER_SIZE = { width: 252, height: 160 }
+const DELETE_FAILED = "Couldn't delete this chat. Try again."
 
 function DotsIcon() {
   return (
@@ -20,7 +22,8 @@ export interface ChatActionsViewProps {
   /** A turn is running: the confirmation offers "Stop and delete". */
   readonly running: boolean
   readonly variant: 'row' | 'header'
-  readonly onConfirm: () => void
+  /** Resolves false when the delete failed: the confirmation stays open and says so. */
+  readonly onConfirm: () => Promise<boolean> | undefined
 }
 
 /** The ⋯ button, its menu and the delete confirmation for one chat. */
@@ -32,6 +35,7 @@ export function ChatActionsView({
   onConfirm,
 }: ChatActionsViewProps) {
   const { menu } = actions
+  const [failed, setFailed] = useState(false)
   return (
     <div class={`chat-actions chat-actions-${variant}`} ref={menu.root}>
       <button
@@ -78,11 +82,18 @@ export function ChatActionsView({
           confirmLabel={running ? 'Stop and delete' : 'Delete'}
           danger
           style={actions.style}
+          error={failed ? DELETE_FAILED : undefined}
           onConfirm={() => {
-            actions.done()
-            onConfirm()
+            setFailed(false)
+            void Promise.resolve(onConfirm()).then((ok) => {
+              if (ok === false) setFailed(true)
+              else actions.done()
+            })
           }}
-          onCancel={actions.cancel}
+          onCancel={() => {
+            setFailed(false)
+            actions.cancel()
+          }}
         />
       )}
     </div>
@@ -93,7 +104,7 @@ export function ChatActionsView({
 export function HeaderChatActions(props: {
   readonly title: string
   readonly running: boolean
-  readonly onDelete: () => void
+  readonly onDelete: () => Promise<boolean> | undefined
 }) {
   const actions = useChatActions(POPOVER_SIZE)
   return (

@@ -19,6 +19,25 @@ async function startWaiting(store: ReturnType<typeof make>): Promise<string> {
   return id
 }
 
+describe('store: a chat deleted elsewhere', () => {
+  it('drops it from the list and the open threads when the stream says so', async () => {
+    let removed: ((id: string) => void) | undefined
+    const store = make({
+      stream: (_onEvent, _onSession, handlers) => {
+        removed = handlers?.onSessionRemoved
+        return () => undefined
+      },
+    })
+    await store.refresh()
+    await store.openSession('s_seed_1')
+    store.connect()
+    removed?.('s_seed_1')
+    expect(store.sessions.value.some((s) => s.id === 's_seed_1')).toBe(false)
+    expect(store.threads.value.has('s_seed_1')).toBe(false)
+    expect(store.selectedId.value).toBeNull()
+  })
+})
+
 describe('store: deleting a chat', () => {
   it('removes the chat and its thread, and leaves the others alone', async () => {
     const store = make()

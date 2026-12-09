@@ -9,6 +9,8 @@ interface Props {
   readonly danger?: boolean
   /** Inline style from the caller: where the popover sits (it is fixed to the window). */
   readonly style?: string | undefined
+  /** Shown under the body, announced at once: the last attempt failed. */
+  readonly error?: string | undefined
   readonly onConfirm: () => void
   readonly onCancel: () => void
 }
@@ -62,6 +64,11 @@ export function ConfirmPopover(props: Props) {
       <p class="confirm-body" id={bodyId}>
         {props.body}
       </p>
+      {props.error !== undefined && (
+        <p class="confirm-error" role="alert">
+          {props.error}
+        </p>
+      )}
       <div class="confirm-actions">
         <button type="button" class="pill pill-quiet" ref={cancel} onClick={onCancel}>
           {props.cancelLabel ?? 'Cancel'}

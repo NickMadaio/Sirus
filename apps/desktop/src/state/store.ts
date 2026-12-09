@@ -198,6 +198,20 @@ export function createStore(client: AppClient, options: StoreOptions = {}): Stor
     }
   }
 
+  /** A chat is gone, deleted here or in another window: drop everything held for it. */
+  const forget = (id: string): void => {
+    deleted.add(id)
+    sessions.value = sessions.value.filter((session) => session.id !== id)
+    threads.value = new Map([...threads.value].filter(([key]) => key !== id))
+    waiting = new Map([...waiting].filter(([key]) => key !== id))
+    if (selectedId.value === id) store.startDraft()
+    // Projects are made from their chats, so one left empty is gone from the core's list.
+    void client
+      .projects()
+      .then((next) => (projects.value = next))
+      .catch(() => undefined)
+  }
+
   const store: Store = {
     client,
     projects,
@@ -306,16 +320,7 @@ export function createStore(client: AppClient, options: StoreOptions = {}): Stor
           thread: threads.value.get(id),
           wait: options.wait,
         })
-        deleted.add(id)
-        sessions.value = sessions.value.filter((session) => session.id !== id)
-        threads.value = new Map([...threads.value].filter(([key]) => key !== id))
-        waiting = new Map([...waiting].filter(([key]) => key !== id))
-        if (selectedId.value === id) store.startDraft()
-        // Projects are made from their chats, so one left empty is gone from the core's list.
-        void client
-          .projects()
-          .then((next) => (projects.value = next))
-          .catch(() => undefined)
+        forget(id)
       }),
 
     saveSettings: (next) =>
@@ -330,6 +335,7 @@ export function createStore(client: AppClient, options: StoreOptions = {}): Stor
     connect: () => {
       let wasDown = false
       const close = client.stream(onTurn, onSession, {
+        onSessionRemoved: forget,
         onStatus: (status) => {
           connection.value = status
           if (status === 'reconnecting') wasDown = true

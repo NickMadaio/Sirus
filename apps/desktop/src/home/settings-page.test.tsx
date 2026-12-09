@@ -97,6 +97,72 @@ describe('SettingsPage frame', () => {
   })
 })
 
+describe('SettingsPage unsaved edits and focus', () => {
+  const edit = () => {
+    go('Computer use')
+    fireEvent.click(screen.getByLabelText(/Let SIRUS use apps/))
+  }
+
+  it('asks before Escape drops unsaved edits, and Keep editing stays', async () => {
+    const { onClose } = draw()
+    edit()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.getByText('Discard changes?')).toBeTruthy()
+    fireEvent.click(screen.getByText('Keep editing'))
+    expect(screen.queryByText('Discard changes?')).toBeNull()
+    expect(screen.getByText('Unsaved changes')).toBeTruthy()
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('closes once the discard is confirmed', async () => {
+    const { onClose } = draw()
+    edit()
+    go('Home')
+    expect(onClose).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('Discard'))
+    await vi.waitFor(() => {
+      expect(onClose).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  it('leaves Escape to a key recorder that is capturing', async () => {
+    const { onClose } = draw()
+    fireEvent.click(screen.getByText('Change shortcut'))
+    const input = screen.getByDisplayValue('Control+Option+Space')
+    fireEvent.keyDown(input, { key: 'Escape' })
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('makes the rest of the app inert while open, and restores it on close', async () => {
+    const container = document.createElement('div')
+    const behind = document.createElement('nav')
+    container.append(behind)
+    document.body.append(container)
+    const view = render(
+      h(SettingsPage, { settings: base, models: MODELS, onSave: vi.fn(), onClose: vi.fn() }),
+      { container },
+    )
+    expect(behind.hasAttribute('inert')).toBe(true)
+    expect(screen.getByRole('dialog').hasAttribute('inert')).toBe(false)
+    view.unmount()
+    await vi.waitFor(() => {
+      expect(behind.hasAttribute('inert')).toBe(false)
+    })
+    container.remove()
+  })
+
+  it('subscribes to the keyboard once, however often it renders', () => {
+    const add = vi.spyOn(document, 'addEventListener')
+    draw()
+    edit()
+    fireEvent.click(screen.getByText('Discard'))
+    expect(add.mock.calls.filter(([type]) => type === 'keydown')).toHaveLength(1)
+    add.mockRestore()
+  })
+})
+
 describe('shortcut page', () => {
   it('names the shortcut and lights its keys', () => {
     draw()
