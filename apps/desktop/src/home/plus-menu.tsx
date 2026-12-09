@@ -1,5 +1,5 @@
-import { SKILLS, type Skill } from '@sirus/app-api'
-import { CheckIcon, PlusIcon } from '../ui/icons.js'
+import { SKILLS, type Skill, type SkillInfo } from '@sirus/app-api'
+import { CheckIcon, PlusIcon, SparkleIcon } from '../ui/icons.js'
 import { useAnchoredMenu } from './composer-menu.js'
 import { SKILL_META, SkillIcon } from './skill-meta.js'
 
@@ -8,6 +8,13 @@ interface Props {
   readonly orchestrator: boolean
   readonly onSkill: (skill: Skill) => void
   readonly onOrchestrator: (on: boolean) => void
+  /** The user's skills that are on for this chat. The group is left out when there are none. */
+  readonly userSkills?: readonly SkillInfo[]
+  /** The user skill picked for the next message. */
+  readonly userSkill?: string | undefined
+  readonly onUserSkill?: (name: string | undefined) => void
+  /** The menu is opening: a good moment to refresh the list. */
+  readonly onOpen?: () => void
 }
 
 const ROW = '[role="menuitemradio"], [role="menuitemcheckbox"]'
@@ -42,8 +49,48 @@ function ModeRow({ name, selected, onPick }: RowProps) {
   )
 }
 
-/** The + button inside the field: a popover with the modes and the orchestrator switch. */
-export function PlusMenu({ skill, orchestrator, onSkill, onOrchestrator }: Props) {
+interface UserSkillRowProps {
+  readonly skill: SkillInfo
+  readonly selected: boolean
+  readonly onPick: () => void
+}
+
+function UserSkillRow({ skill, selected, onPick }: UserSkillRowProps) {
+  return (
+    <li role="none" data-user-skill={skill.name}>
+      <button
+        type="button"
+        role="menuitemradio"
+        tabIndex={-1}
+        aria-checked={selected}
+        class="opt"
+        title={skill.description}
+        onClick={onPick}
+      >
+        <span class="plus-icon plus-icon-gold">
+          <SparkleIcon size={14} />
+        </span>
+        <span class="opt-text">
+          <span class="opt-name">{skill.name}</span>
+          <span class="opt-meta plus-hint plus-clamp">{skill.description}</span>
+        </span>
+        <span class="opt-check">{selected && <CheckIcon size={14} />}</span>
+      </button>
+    </li>
+  )
+}
+
+/** The + button inside the field: a popover with the modes, your skills and the orchestrator switch. */
+export function PlusMenu({
+  skill,
+  orchestrator,
+  onSkill,
+  onOrchestrator,
+  userSkills = [],
+  userSkill,
+  onUserSkill,
+  onOpen,
+}: Props) {
   const menu = useAnchoredMenu({
     items: ROW,
     selected: (el) =>
@@ -60,7 +107,10 @@ export function PlusMenu({ skill, orchestrator, onSkill, onOrchestrator }: Props
         aria-label="Mode and options"
         aria-haspopup="menu"
         aria-expanded={menu.open}
-        onClick={menu.toggle}
+        onClick={() => {
+          if (!menu.open) onOpen?.()
+          menu.toggle()
+        }}
       >
         <PlusIcon size={16} />
       </button>
@@ -87,6 +137,25 @@ export function PlusMenu({ skill, orchestrator, onSkill, onOrchestrator }: Props
               }}
             />
           ))}
+          {userSkills.length > 0 && onUserSkill !== undefined && (
+            <>
+              <li role="separator" class="menu-sep" />
+              <li role="presentation" class="menu-heading">
+                Skills
+              </li>
+              {userSkills.map((entry) => (
+                <UserSkillRow
+                  key={entry.name}
+                  skill={entry}
+                  selected={userSkill === entry.name}
+                  onPick={() => {
+                    onUserSkill(userSkill === entry.name ? undefined : entry.name)
+                    menu.close(true)
+                  }}
+                />
+              ))}
+            </>
+          )}
           <li role="separator" class="menu-sep" />
           <li role="none">
             <button

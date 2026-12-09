@@ -54,6 +54,8 @@ export interface Store {
   newSession(projectId?: string): Promise<SessionSummary | null>
   /** Resolves true when the turn started; false (with `error` set) when it did not. */
   send(sessionId: string, body: StartTurnBody): Promise<boolean>
+  /** The user skill each turn started here was sent with, by turn id (for the prompt's chip). */
+  readonly turnSkills: Signal<ReadonlyMap<string, string>>
   answer(turnId: string, body: AnswerBody): Promise<void>
   cancel(turnId: string): Promise<void>
   moveSession(id: string, projectId: string): Promise<void>
@@ -68,7 +70,8 @@ export interface Store {
    * `error` set) when it is not.
    */
   deleteSession(id: string, options?: { readonly stop?: boolean }): Promise<boolean>
-  saveSettings(next: Settings): Promise<void>
+  /** Saves settings. Resolves null when saved, else a message to show next to the Save button. */
+  saveSettings(next: Settings): Promise<string | null>
   refreshSetup(): Promise<void>
   connect(): () => void
 }
@@ -76,6 +79,14 @@ export interface Store {
 function messageOf(error: unknown): string {
   if (error instanceof AppApiError) return error.message
   return error instanceof Error ? error.message : 'Something went wrong'
+}
+
+/** What to tell someone whose settings could not be saved. */
+export function saveErrorMessage(error: unknown): string {
+  if (error instanceof AppApiError && error.status === 409) {
+    return 'A reply is still running. Wait for it to finish, or stop it, then save again.'
+  }
+  return messageOf(error)
 }
 
 /** Newest first. */
@@ -125,6 +136,7 @@ export function createStore(client: AppClient, options: StoreOptions = {}): Stor
   const draftProjectId = signal<string | null>(null)
   const connection = signal<StreamStatus>('connecting')
   const error = signal<string | null>(null)
+  const turnSkills = signal<ReadonlyMap<string, string>>(new Map())
   /** Chats deleted here: a late update for one must not bring it back. */
   const deleted = new Set<string>()
   /** Live events that arrive while a session's history is still loading. */
@@ -259,6 +271,7 @@ export function createStore(client: AppClient, options: StoreOptions = {}): Stor
     draftProjectId,
     connection,
     error,
+    turnSkills,
     projectRows,
     needsYouSessions,
 
@@ -327,7 +340,11 @@ export function createStore(client: AppClient, options: StoreOptions = {}): Stor
 
     send: (sessionId, body) =>
       guardOk(async () => {
-        await client.startTurn(sessionId, body)
+        const started = await client.startTurn(sessionId, body)
+        const skill = body.userSkill
+        if (skill !== undefined) {
+          turnSkills.value = new Map([...turnSkills.value, [started.turnId, skill]])
+        }
       }),
 
     answer: (turnId, body) =>
@@ -379,10 +396,14 @@ export function createStore(client: AppClient, options: StoreOptions = {}): Stor
         forget(id)
       }),
 
-    saveSettings: (next) =>
-      guard(async () => {
+    saveSettings: async (next) => {
+      try {
         settings.value = await client.putSettings(next)
-      }),
+        return null
+      } catch (caught) {
+        return saveErrorMessage(caught)
+      }
+    },
 
     refreshSetup: async () => {
       setup.value = await client.setup.status().catch(() => setup.value)

@@ -10,6 +10,12 @@ describe('settings pages', () => {
     expect(inApp).toContain('quit')
   })
 
+  it('lists Skills under Work, in the browser too', () => {
+    const work = visibleGroups(false).find((group) => group.label === 'Work')
+    expect(work?.pages.map((page) => page.id)).toContain('skills')
+    expect(pageInfo('skills').title).toBe('Skills')
+  })
+
   it('finds a page by id', () => {
     expect(pageInfo('brain').label).toBe('Brain')
   })

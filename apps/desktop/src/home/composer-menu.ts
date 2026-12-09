@@ -28,13 +28,14 @@ function measure(anchor: HTMLElement, clear: string): MenuPlacement {
   )
 }
 
-function styleFor(placement: MenuPlacement | undefined): string | undefined {
+/** The inline style that puts a popover where `placeMenu` said. */
+export function styleFor(placement: MenuPlacement | undefined): string | undefined {
   if (placement === undefined) return undefined
   const base = `max-height:${String(placement.maxHeight)}px;width:${String(placement.width)}px;margin-left:${String(placement.shiftX)}px`
   return placement.up ? `${base};bottom:calc(100% + ${String(placement.lift + MENU_GAP)}px)` : base
 }
 
-function usePlacement(
+export function usePlacement(
   open: boolean,
   root: RefObject<HTMLDivElement | null>,
   clear: string,
@@ -60,7 +61,7 @@ function usePlacement(
 }
 
 /** Closes on a pointer-down outside the root, and when focus (Tab) leaves it. */
-function useOutsideClose(
+export function useOutsideClose(
   open: boolean,
   root: RefObject<HTMLDivElement | null>,
   close: () => void,

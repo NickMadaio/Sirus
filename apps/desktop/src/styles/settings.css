@@ -337,13 +337,10 @@
 
 /* Unsaved changes bar */
 .s-savebar {
-  position: sticky;
-  bottom: 16px;
   display: flex;
   align-items: center;
   gap: 10px;
   width: fit-content;
-  margin: 0 auto 16px;
   padding: 8px 8px 8px 18px;
   border-radius: var(--r-pill);
   border: 1px solid var(--glass-border-hi);

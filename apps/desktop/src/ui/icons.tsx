@@ -166,6 +166,13 @@ export const NoteIcon = (p: IconProps) => (
   </Svg>
 )
 
+/** A four-point star: a user skill. */
+export const SparkleIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M8 1.8c.5 3.2 1.4 4.7 6.2 6.2-4.8 1.5-5.7 3-6.2 6.2-.5-3.2-1.4-4.7-6.2-6.2C6.6 6.5 7.5 5 8 1.8z" />
+  </Svg>
+)
+
 const TOOL_ICONS: Readonly<Record<string, (p: IconProps) => preact.JSX.Element>> = {
   web_search: SearchIcon,
   web_read: GlobeIcon,
@@ -182,6 +189,8 @@ const TOOL_ICONS: Readonly<Record<string, (p: IconProps) => preact.JSX.Element>>
   read_note: BookIcon,
   remember: NoteIcon,
   update_note: PencilIcon,
+  use_skill: SparkleIcon,
+  read_skill_file: FileIcon,
 }
 
 /** The icon for a tool by name; unknown tools get the wrench. */

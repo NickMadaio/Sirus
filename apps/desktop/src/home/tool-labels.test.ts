@@ -22,6 +22,17 @@ describe('doneTitle', () => {
     expect(doneTitle(card('update_note'))).toBe('Edited a note')
   })
 
+  it('words the skill tools, naming the skill that was used', () => {
+    expect(doneTitle(card('use_skill', { name: 'commit-message' }))).toBe(
+      'Used the “commit-message” skill',
+    )
+    expect(doneTitle(card('use_skill', {}))).toBe('Used a skill')
+    expect(doneTitle(card('read_skill_file', { name: 'a', path: 'b.md' }))).toBe(
+      'Read a skill file',
+    )
+    expect(doneTitle({ ...card('use_skill', { name: 'x' }), status: 'error' })).toBeNull()
+  })
+
   it('names what was searched for, in curly quotes', () => {
     expect(doneTitle(card('find_files', { query: 'budget' }))).toBe('Searched files for “budget”')
     expect(doneTitle(card('recall', { query: 'deploy key' }))).toBe(

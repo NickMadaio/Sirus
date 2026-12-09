@@ -1,4 +1,10 @@
-import type { ModelSummary, Settings } from '@sirus/app-api'
+import type { CreateSkillBody, ModelSummary, Settings, SkillInfo } from '@sirus/app-api'
+
+/** What the Skills page needs from the core. */
+export interface SkillsApi {
+  readonly list: () => Promise<readonly SkillInfo[]>
+  readonly create: (body: CreateSkillBody) => Promise<SkillInfo>
+}
 
 /** What every settings page gets: the draft, how to change it, and what the app can do. */
 export interface SectionProps {
@@ -14,4 +20,6 @@ export interface SectionProps {
   readonly claimOwner: string | null
   readonly onRunSetup?: (() => void) | undefined
   readonly onOpenBrain?: (() => void) | undefined
+  /** The user's skills, from the core. Absent where there is no core to ask. */
+  readonly skillsApi?: SkillsApi | undefined
 }

@@ -61,4 +61,18 @@ describe('awareness and memory scripts', () => {
     const names = events.flatMap((e) => (e.type === 'tool.call' ? [e.name] : []))
     expect(names).toEqual(['recall', 'remember'])
   })
+
+  it('plays a skill turn when the message was sent with a user skill', async () => {
+    const core = createMockCore({ speed: Infinity, empty: true })
+    const session = await core.createSession()
+    await core.startTurn(session.id, { text: 'for this diff', userSkill: 'commit-message' })
+    await flush()
+    const { events } = await core.session(session.id)
+    const calls = events.flatMap((e) =>
+      e.type === 'tool.call' ? [`${e.name}:${JSON.stringify(e.args)}`] : [],
+    )
+    expect(calls[0]).toBe('use_skill:{"name":"commit-message"}')
+    expect(calls).toHaveLength(2)
+    expect(checkTurnStream(events as never)).toEqual([])
+  })
 })

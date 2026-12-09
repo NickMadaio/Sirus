@@ -15,6 +15,7 @@ import { sessionRunning } from '../state/selectors.js'
 import { awarenessScript } from './awareness-script.js'
 import { codeScript } from './code-script.js'
 import { memoryScript } from './memory-script.js'
+import { skillScript } from './skill-script.js'
 import { researchScript } from './research-script.js'
 import { GENERAL_ID, SEED_MODELS, SEED_SETTINGS } from './seed.js'
 import { createMockProjects } from './mock-projects.js'
@@ -66,6 +67,7 @@ const MEMORY_HINT = /\b(remember|memory)\b/i
 const AWARE_HINT = /\b(my mac|battery|disk space|find (my )?files?)\b/i
 
 export function pickScript(body: StartTurnBody): Script {
+  if (body.userSkill !== undefined) return skillScript
   if (body.skill === 'code') return codeScript
   if (body.skill === 'research') return researchScript
   if (body.skill === undefined || body.skill === 'auto') {
@@ -170,6 +172,7 @@ export function createMockCore(options: MockOptions = {}): AppClient {
       text: body.text,
       model: body.model ?? settings.defaultModel ?? 'qwen3:32b',
       projectId: session?.summary.projectId ?? GENERAL_ID,
+      ...(body.userSkill === undefined ? {} : { userSkill: body.userSkill }),
       pause: (ms: number) => (live ? sleep(ms) : Promise.resolve()),
       // Seeded history has no one to ask, so it approves everything.
       awaitAnswer: () =>

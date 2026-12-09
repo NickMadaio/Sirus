@@ -1,6 +1,14 @@
 import type { Settings } from '@sirus/app-api'
 import { describe, expect, it } from 'vitest'
-import { isDirty, isLocalUrl, optionalText, withRole, withRoots } from './settings-edit.js'
+import {
+  disabledSkills,
+  isDirty,
+  isLocalUrl,
+  optionalText,
+  withRole,
+  withRoots,
+  withSkillOn,
+} from './settings-edit.js'
 
 const base: Settings = {
   runtime: { kind: 'ollama', baseUrl: 'http://127.0.0.1:11434' },
@@ -39,5 +47,24 @@ describe('settings edits', () => {
     expect(isLocalUrl('http://127.0.0.1:1')).toBe(true)
     expect(isLocalUrl('http://example.org')).toBe(false)
     expect(isLocalUrl('nonsense')).toBe(false)
+  })
+})
+
+describe('skill switches', () => {
+  it('switches a skill off and back on without leaving a trace', () => {
+    const off = withSkillOn(base, 'b', false)
+    expect(disabledSkills(off)).toEqual(['b'])
+    const back = withSkillOn(off, 'b', true)
+    expect(back).toEqual(base)
+    expect('skills' in back).toBe(false)
+    expect(isDirty(base, back, '')).toBe(false)
+  })
+
+  it('keeps the list sorted and free of duplicates, and never changes its input', () => {
+    const one = withSkillOn(base, 'zeta', false)
+    const two = withSkillOn(withSkillOn(one, 'alpha', false), 'alpha', false)
+    expect(disabledSkills(two)).toEqual(['alpha', 'zeta'])
+    expect(disabledSkills(one)).toEqual(['zeta'])
+    expect(base.skills).toBeUndefined()
   })
 })

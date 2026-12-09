@@ -54,3 +54,17 @@ describe('PromptBubble clamp', () => {
     })
   })
 })
+
+describe('PromptBubble skill chip', () => {
+  it('names the skill the message was sent with', () => {
+    measureAs(100, 100)
+    render(h(PromptBubble, { text: 'for the diff', skill: 'commit-message' }))
+    expect(screen.getByText('Skill: commit-message')).toBeTruthy()
+  })
+
+  it('shows no chip without a skill', () => {
+    measureAs(100, 100)
+    const { container } = render(h(PromptBubble, { text: 'hello' }))
+    expect(container.querySelector('.prompt-skill')).toBeNull()
+  })
+})

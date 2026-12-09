@@ -15,6 +15,7 @@ import { FolderChip } from './folder-chip.js'
 import { NeedsView } from './NeedsView.js'
 import { originOf, type SettingsOrigin } from './settings-motion.js'
 import { SettingsPage } from './settings-page.js'
+import type { SkillsApi } from './settings-sections/types.js'
 import { Sidebar, type SidebarView } from './Sidebar.js'
 import { Thread } from './Thread.js'
 
@@ -54,6 +55,12 @@ export function HomeApp({
     store.projectRows.value,
     session?.projectId ?? store.draftProjectId.value ?? GENERAL_PROJECT_ID,
   )
+  const projectId = session?.projectId ?? store.draftProjectId.value ?? GENERAL_PROJECT_ID
+  const loadSkills = (id?: string) => store.client.skills(id)
+  const skillsApi: SkillsApi = {
+    list: () => store.client.skills(projectId),
+    create: (body) => store.client.createSkill(body),
+  }
   const chip = session === undefined ? null : chipFor(session.state)
 
   // A chat opened from elsewhere (a clicked notification) takes over the Brain view.
@@ -183,6 +190,7 @@ export function HomeApp({
               <Thread
                 sessionId={selectedId}
                 turns={turns}
+                turnSkills={store.turnSkills.value}
                 onAnswer={(turnId, body) => void store.answer(turnId, body)}
                 onSuggest={(text) => void send({ text, skill: 'auto' })}
               />
@@ -203,6 +211,8 @@ export function HomeApp({
                 defaultModel={settings?.defaultModel}
                 defaultOrchestrator={settings?.orchestrator ?? false}
                 onSend={send}
+                loadSkills={loadSkills}
+                projectId={projectId}
                 onStop={() => last !== null && void store.cancel(last.turnId)}
               />
             </>
@@ -218,7 +228,8 @@ export function HomeApp({
             setBrainOpen(true)
           }}
           models={store.models.value}
-          onSave={(next) => void store.saveSettings(next)}
+          onSave={(next) => store.saveSettings(next)}
+          skillsApi={skillsApi}
           onRunSetup={() => {
             setSheet(false)
             setRerunSetup(true)

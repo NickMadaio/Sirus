@@ -2,7 +2,7 @@
 import { AppApiError, type AppClient, type SessionSummary } from '@sirus/app-api'
 import { describe, expect, it, vi } from 'vitest'
 import { createMockCore } from '../mock/mock-core.js'
-import { createStore, deriveProjects, upsertSession } from './store.js'
+import { createStore, deriveProjects, saveErrorMessage, upsertSession } from './store.js'
 
 const flush = async (times = 40): Promise<void> => {
   for (let i = 0; i < times; i += 1) await new Promise((resolve) => setTimeout(resolve, 0))
@@ -140,6 +140,27 @@ describe('store', () => {
     await store.refresh()
     await store.saveSettings({ ...store.settings.value!, orchestrator: true })
     expect(store.settings.value?.orchestrator).toBe(true)
+  })
+
+  it('says why settings could not be saved, without touching the chat error', async () => {
+    const store = make({
+      putSettings: () => Promise.reject(new AppApiError('conflict', 'busy', 409)),
+    })
+    await store.refresh()
+    const message = await store.saveSettings({ ...store.settings.value!, orchestrator: true })
+    expect(message).toMatch(/still running/)
+    expect(store.error.value).toBeNull()
+    expect(saveErrorMessage(new AppApiError('x', 'Bad shortcut', 400))).toBe('Bad shortcut')
+    expect(saveErrorMessage('odd')).toBe('Something went wrong')
+  })
+
+  it('remembers which skill a turn was sent with', async () => {
+    const store = make()
+    await store.refresh()
+    const created = await store.newSession()
+    await store.send(created!.id, { text: 'hi', userSkill: 'commit-message' })
+    await store.send('s_seed_3', { text: 'no skill' })
+    expect([...store.turnSkills.value.values()]).toEqual(['commit-message'])
   })
 
   it('surfaces errors and clears them on the next success', async () => {

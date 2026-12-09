@@ -81,14 +81,16 @@ function nothingYet(view: TurnView): boolean {
 interface Props {
   readonly view: TurnView
   readonly onAnswer: (turnId: string, body: AnswerBody) => void
+  /** The user skill the prompt was sent with, if any. */
+  readonly skill?: string | undefined
 }
 
 /** One turn, drawn only from its view: prompt, plan, timeline, ask, answer, sources, stats. */
-export function TurnBlock({ view, onAnswer }: Props) {
+export function TurnBlock({ view, onAnswer, skill }: Props) {
   const running = isRunning(view) && view.pending === null
   return (
     <section class="turn" aria-label="Turn">
-      <PromptBubble text={view.prompt} />
+      <PromptBubble text={view.prompt} skill={skill} />
       <div class="reply">
         <p class="reply-head">
           <span class="reply-mark" aria-hidden="true">

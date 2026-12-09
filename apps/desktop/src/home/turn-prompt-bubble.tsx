@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { SparkleIcon } from '../ui/icons.js'
 import { isLongPrompt } from './turn-prompt.js'
 
 /** True when the clamped element hides text (the +1 forgives sub-pixel rounding). */
@@ -10,7 +11,14 @@ function overflows(el: HTMLElement): boolean {
  * The right-aligned prompt bubble. It always clamps to six lines; the character heuristic only
  * guesses the first paint, then the real layout decides whether to show the fade and the button.
  */
-export function PromptBubble({ text }: { readonly text: string }) {
+export function PromptBubble({
+  text,
+  skill,
+}: {
+  readonly text: string
+  /** The user skill this message was sent with. */
+  readonly skill?: string | undefined
+}) {
   const [expanded, setExpanded] = useState(false)
   const [hidden, setHidden] = useState(() => isLongPrompt(text))
   const heading = useRef<HTMLHeadingElement>(null)
@@ -40,6 +48,12 @@ export function PromptBubble({ text }: { readonly text: string }) {
   return (
     <div class="prompt-row">
       <div class="prompt-wrap">
+        {skill !== undefined && (
+          <p class="prompt-skill" title={skill}>
+            <SparkleIcon size={11} />
+            <span>Skill: {skill}</span>
+          </p>
+        )}
         <h2 ref={heading} class={classes}>
           <span class="sr-only">You said: </span>
           {text}

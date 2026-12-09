@@ -36,6 +36,20 @@ export function optionalText<T extends object>(base: T, key: string, value: stri
   return (text === '' ? rest : { ...rest, [key]: text }) as T
 }
 
+/** The skills switched off in these settings. */
+export function disabledSkills(settings: Settings): readonly string[] {
+  return settings.skills?.disabled ?? []
+}
+
+/** Pure: turn one skill on or off. The list stays sorted and the key goes when it is empty. */
+export function withSkillOn(settings: Settings, name: string, on: boolean): Settings {
+  const others = disabledSkills(settings).filter((entry) => entry !== name)
+  const next = on ? others : [...others, name]
+  const rest = Object.fromEntries(Object.entries(settings).filter(([key]) => key !== 'skills'))
+  const sorted = [...next].sort()
+  return (sorted.length === 0 ? rest : { ...rest, skills: { disabled: sorted } }) as Settings
+}
+
 /** True when the draft plus the folder text differ from what is saved. */
 export function isDirty(saved: Settings, draft: Settings, rootsText: string): boolean {
   return JSON.stringify(withRoots(draft, rootsText)) !== JSON.stringify(saved)
