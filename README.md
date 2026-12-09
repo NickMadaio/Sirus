@@ -65,7 +65,9 @@ node apps/cli/dist/bin.js chat "What is 17*23? Use the calculator." --demo-tools
 ```
 
 Desktop app: `pnpm app:dev`, or `pnpm -F @sirus/desktop dev` and open
-`http://localhost:5174/?mock=1` for a demo without a model.
+`http://localhost:5174/?mock=1` for a demo without a model. `pnpm app:build` makes
+`SIRUS.app` with the core server bundled as a single executable (see
+`apps/desktop/README.md`).
 
 ## Repository layout
 

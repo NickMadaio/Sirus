@@ -64,16 +64,32 @@ impl CoreState {
     }
 }
 
-/// Development entry for the server: `$SIRUS_SERVER_ENTRY`, else the repo checkout this
-/// was built from (a path that does not exist on other machines, so a shipped app skips it).
-fn server_entry() -> Option<PathBuf> {
-    if let Ok(path) = std::env::var("SIRUS_SERVER_ENTRY") {
-        if !path.is_empty() {
-            return Some(PathBuf::from(path));
-        }
+/// How to start the core.
+#[derive(Debug, PartialEq)]
+enum Launch {
+    /// `node <entry>`: a development checkout.
+    DevEntry(PathBuf),
+    /// The bundled single-executable server (`bundle.externalBin`).
+    Sidecar,
+}
+
+/// Pure choice. `$SIRUS_SERVER_ENTRY` always wins. A debug build then tries the repo checkout it
+/// was built from; a release build never does, so a shipped app runs its own sidecar.
+fn choose_launch(release: bool, env_entry: Option<String>, repo_entry: Option<PathBuf>) -> Launch {
+    match env_entry.filter(|p| !p.is_empty()) {
+        Some(path) => Launch::DevEntry(PathBuf::from(path)),
+        None if release => Launch::Sidecar,
+        None => repo_entry.map_or(Launch::Sidecar, Launch::DevEntry),
     }
+}
+
+fn launch_choice() -> Launch {
     let repo = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../server/dist/bin.js");
-    repo.canonicalize().ok()
+    choose_launch(
+        !cfg!(debug_assertions),
+        std::env::var("SIRUS_SERVER_ENTRY").ok(),
+        repo.canonicalize().ok(),
+    )
 }
 
 /// Node for the dev entry: `$SIRUS_NODE`, a common install, else whatever `node` is on PATH.
@@ -100,14 +116,14 @@ fn server_args() -> Vec<String> {
 
 fn spawn_command(app: &AppHandle) -> Result<tauri_plugin_shell::process::Command, String> {
     let shell = app.shell();
-    match server_entry() {
-        Some(entry) => {
+    match launch_choice() {
+        Launch::DevEntry(entry) => {
             let mut args = vec![entry.to_string_lossy().into_owned()];
             args.extend(server_args());
             Ok(shell.command(node_binary()).args(args))
         }
         // Packaged: a Node SEA binary declared in `bundle.externalBin` (see the README).
-        None => shell
+        Launch::Sidecar => shell
             .sidecar("sirus-server")
             .map(|c| c.args(server_args()))
             .map_err(|e| format!("no core server found: {e}")),
@@ -170,4 +186,36 @@ fn on_ready(app: &AppHandle, info: CoreInfo) {
     // The token is never pushed into a page. Each webview asks for it with the `core_info`
     // command, so no script string ever carries it.
     crate::shortcut::sync_from_settings(app, info);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn repo() -> Option<PathBuf> {
+        Some(PathBuf::from("/repo/apps/server/dist/bin.js"))
+    }
+
+    #[test]
+    fn env_entry_wins_in_both_builds() {
+        for release in [true, false] {
+            let got = choose_launch(release, Some("/x/bin.js".into()), repo());
+            assert_eq!(got, Launch::DevEntry(PathBuf::from("/x/bin.js")));
+        }
+    }
+
+    #[test]
+    fn release_ignores_the_repo_checkout() {
+        assert_eq!(choose_launch(true, None, repo()), Launch::Sidecar);
+        assert_eq!(choose_launch(true, Some(String::new()), repo()), Launch::Sidecar);
+    }
+
+    #[test]
+    fn debug_uses_the_repo_checkout_else_the_sidecar() {
+        assert_eq!(
+            choose_launch(false, None, repo()),
+            Launch::DevEntry(PathBuf::from("/repo/apps/server/dist/bin.js"))
+        );
+        assert_eq!(choose_launch(false, None, None), Launch::Sidecar);
+    }
 }
