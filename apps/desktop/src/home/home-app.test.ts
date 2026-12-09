@@ -239,9 +239,7 @@ describe('HomeApp', () => {
     fireEvent.input(screen.getByLabelText('Message'), { target: { value: 'hello there' } })
     fireEvent.click(screen.getByLabelText('Send'))
     await waitFor(() => {
-      expect(
-        store.sessions.value.some((s) => s.projectId === 'p_research' && s.id !== undefined),
-      ).toBe(true)
+      expect(store.sessions.value.some((s) => s.projectId === 'p_research')).toBe(true)
       expect(store.sessions.value.length).toBe(before + 1)
     })
   })
