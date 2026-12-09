@@ -1,3 +1,5 @@
+@import './chatbar-life.css';
+
 /* In a browser there is no desktop behind the window, so paint a stand-in wall. */
 body.win-chatbar:not(.in-shell) {
   background:
@@ -11,7 +13,9 @@ body.win-chatbar.in-shell #app {
 }
 
 /* The shell's window is the card plus a transparent margin (32 top, 40 sides, 56 bottom) so the
-   shadow and glow are not clipped; the Rust side uses the same numbers (chatbar_frame.rs). */
+   shadow and glow are not clipped; the Rust side uses the same numbers (chatbar_frame.rs). The
+   card is always the LAST thing in the stack, so its bottom edge is 56 above the window bottom
+   whatever the answer above it does. */
 body.win-chatbar {
   display: grid;
   place-items: start center;
@@ -25,24 +29,17 @@ body.win-chatbar #app {
   width: min(720px, calc(100vw - 80px));
   height: auto;
 }
-
-/* The star glow sits under the bar: still, white, a slow breath. */
-body.win-chatbar #app::before {
-  content: '';
-  position: absolute;
-  left: 50%;
-  bottom: -56px;
-  width: 420px;
-  height: 120px;
-  transform: translateX(-50%);
-  background: radial-gradient(closest-side, rgba(235, 240, 255, 0.22), transparent);
-  pointer-events: none;
-  animation: bar-breathe 6s ease-in-out infinite;
+.bar-stack {
+  --skill-rgb: var(--skill-auto-rgb);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 14px;
 }
-@keyframes bar-breathe {
-  50% {
-    opacity: 0.72;
-  }
+/* The + menu opens upward: while it is open the window makes room for it above the card. */
+.bar-stack:has(.plus-menu) {
+  min-height: 400px;
 }
 
 .cbar {
@@ -54,57 +51,17 @@ body.win-chatbar #app::before {
   border: 1px solid rgba(235, 240, 255, 0.16);
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.45);
   backdrop-filter: blur(24px) saturate(1.2);
-  transform-origin: 50% 100%;
   transition: border-color var(--t-fast) var(--ease);
 }
 .cbar:focus-within {
   border-color: rgba(235, 240, 255, 0.28);
 }
-.cbar::before {
-  content: none;
-}
-/* Two identical entrances, swapped each time the window is shown, so it replays without a remount.
-   Opacity and transform only: a blur filter on a big element paints a box. The bar sits at the
-   bottom, so it rises into place. */
-.cbar-in-0 {
-  animation: bar-in-a var(--t-med) var(--ease);
-}
-.cbar-in-1 {
-  animation: bar-in-b var(--t-med) var(--ease);
-}
-.cbar-out {
-  animation: bar-out var(--t-exit) var(--ease-in) forwards;
-}
-@keyframes bar-in-a {
-  from {
-    opacity: 0;
-    transform: translateY(6px) scale(0.985);
-  }
-}
-@keyframes bar-in-b {
-  from {
-    opacity: 0;
-    transform: translateY(6px) scale(0.985);
-  }
-}
-@keyframes bar-out {
-  to {
-    opacity: 0;
-    transform: translateY(4px) scale(0.99);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  body.win-chatbar #app::before,
-  .cbar {
-    animation: none;
-  }
-}
 
 .bar-input {
   display: flex;
   align-items: flex-end;
-  gap: 12px;
-  padding: 14px 16px 14px 18px;
+  gap: 10px;
+  padding: 12px 14px 12px 16px;
 }
 .bar-input textarea {
   flex: 1;
@@ -124,19 +81,47 @@ body.win-chatbar #app::before {
 .bar-input textarea::placeholder {
   color: var(--text-dim);
 }
+.bar-input .composer-chip {
+  align-self: flex-end;
+  margin: 0 0 2px;
+}
 
-.bar-body {
-  padding: 0 20px 16px;
-  border-top: 0.6px solid var(--w06);
+/* Answers are prose above the field, not a box: a hairline in pale gold fades down the left. A
+   soft radial scrim keeps the words readable over any wallpaper without painting a rectangle. */
+.bar-answer {
+  position: relative;
+  z-index: 1;
+  padding-left: 18px;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.6);
+}
+.bar-answer::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 2px;
+  bottom: 2px;
+  width: 1px;
+  background: linear-gradient(to bottom, rgb(var(--accent-rgb) / 0.85), transparent);
+}
+.bar-answer::after {
+  content: '';
+  position: absolute;
+  inset: -24px -32px;
+  z-index: -1;
+  background: radial-gradient(closest-side, rgba(10, 11, 16, 0.6), transparent);
+  pointer-events: none;
+}
+.bar-answer-scroll {
   max-height: 50vh;
   overflow-y: auto;
+  padding-right: 6px;
 }
-.bar-body .plan {
+.bar-answer .plan {
   margin: 0;
   border-top: 0;
 }
 .bar-notes {
-  min-height: 8px;
+  min-height: 0;
 }
 .bar-notes .note {
   margin: 3px 0;
@@ -145,15 +130,17 @@ body.win-chatbar #app::before {
   color: var(--text-soft);
   border-left-color: rgb(var(--accent-rgb) / 0.6);
 }
-.cbar .ask {
+.bar-answer .ask {
   max-width: none;
   margin: 10px 0 4px;
+  text-shadow: none;
 }
 .bar-result {
-  margin-top: 10px;
+  margin-top: 6px;
   font-family: var(--font-sans);
-  font-size: 13.5px;
-  line-height: 1.6;
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--text);
 }
 .bar-result .link-btn {
   display: inline-block;
