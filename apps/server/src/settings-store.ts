@@ -14,6 +14,8 @@ export interface FileSettingsStoreOptions {
   readonly defaults: Settings
   /** Throws to refuse a value (before anything is written). */
   readonly validate?: (settings: Settings) => void
+  /** Wraps the whole save; the server uses it to refuse a change while a turn is running. */
+  readonly guard?: <T>(work: () => Promise<T>) => Promise<T>
   /** Runs after a successful save, so new turns see the change. */
   readonly onSaved?: (settings: Settings) => void | Promise<void>
 }
@@ -36,13 +38,16 @@ export function createFileSettingsStore(options: FileSettingsStoreOptions): Sett
     async save(input) {
       const settings = SettingsSchema.parse(input)
       options.validate?.(settings)
-      await mkdir(dirname(options.path), { recursive: true })
-      const temp = `${options.path}.tmp`
-      await writeFile(temp, `${JSON.stringify(settings, null, 2)}\n`, { mode: 0o600 })
-      await chmod(temp, 0o600)
-      await rename(temp, options.path)
-      await options.onSaved?.(settings)
-      return settings
+      const write = async (): Promise<Settings> => {
+        await mkdir(dirname(options.path), { recursive: true })
+        const temp = `${options.path}.tmp`
+        await writeFile(temp, `${JSON.stringify(settings, null, 2)}\n`, { mode: 0o600 })
+        await chmod(temp, 0o600)
+        await rename(temp, options.path)
+        await options.onSaved?.(settings)
+        return settings
+      }
+      return await (options.guard === undefined ? write() : options.guard(write))
     },
   }
 }

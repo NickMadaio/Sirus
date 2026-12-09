@@ -262,6 +262,7 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
       state: 'working',
       inbox: [],
     })
+    assembly.provenance.begin(turnId, options.text)
     const feed = createEventFeed<TurnEvent>()
     const done = pumpTurn({
       assembly,
@@ -280,6 +281,7 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
       },
       release: () => {
         active.remove(turnId)
+        assembly.provenance.end(turnId)
         release()
         emitSession(sessionId)
       },

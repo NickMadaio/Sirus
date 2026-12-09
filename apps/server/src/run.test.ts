@@ -22,6 +22,7 @@ const start = (devOrigins: readonly string[] = []): Promise<RunningServer> =>
     env: { OLLAMA_HOST: '127.0.0.1:9' },
     version: '9.9.9',
     logger: { error: () => undefined },
+    home: join(dir, 'home'),
   })
 
 describe('startServer', () => {
@@ -40,6 +41,12 @@ describe('startServer', () => {
     expect(health).toMatchObject({ ok: false, version: '9.9.9', runtime: { reachable: false } })
     const session = await client.createSession({ title: 'Real' })
     expect(session).toMatchObject({ title: 'Real', projectId: 'Inbox', state: 'idle' })
+  })
+
+  it('makes ~/SIRUS Workspace under the injected home, not inside the data folder', async () => {
+    running = await start()
+    expect((await stat(join(dir, 'home', 'SIRUS Workspace'))).isDirectory()).toBe(true)
+    await expect(stat(join(dir, 'workspace'))).rejects.toThrow()
   })
 
   it('rebuilds the core when settings change, keeping sessions', async () => {

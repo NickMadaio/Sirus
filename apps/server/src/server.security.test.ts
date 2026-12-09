@@ -164,6 +164,37 @@ describe('request handling', () => {
     expect(error.message).toContain('numCtx')
   })
 
+  it('returns 415 for a body that is not declared as JSON, before reading it', async () => {
+    for (const headers of [
+      {},
+      { 'Content-Type': 'text/plain' },
+      { 'Content-Type': 'multipart/form-data' },
+    ]) {
+      const response = await t.request('/api/sessions', {
+        method: 'POST',
+        body: JSON.stringify({ title: 'x' }),
+        headers,
+      })
+      expect(response.status).toBe(415)
+      expect(await response.json()).toMatchObject({ error: { code: 'unsupported_media_type' } })
+    }
+    expect(await t.client.sessions()).toEqual([])
+  })
+
+  it('accepts JSON with a charset, and bodiless POSTs without a content type', async () => {
+    const ok = await t.request('/api/sessions', {
+      method: 'POST',
+      body: JSON.stringify({ title: 'x' }),
+      headers: { 'content-type': 'Application/JSON; charset=utf-8' },
+    })
+    expect(ok.status).toBe(200)
+    const session = await t.client.createSession({})
+    t.core.finish((await t.client.startTurn(session.id, { text: 'hi' })).turnId)
+    const turn = await t.client.startTurn(session.id, { text: 'again' })
+    const cancel = await t.request(`/api/turns/${turn.turnId}/cancel`, { method: 'POST' })
+    expect(cancel.status).toBe(200)
+  })
+
   it('returns 400 for a bad query', async () => {
     expect((await t.request('/api/sessions?project=')).status).toBe(400)
   })

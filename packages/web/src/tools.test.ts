@@ -14,6 +14,7 @@ import { nodeExec } from './exec.js'
 import { ARTICLE_HTML, CLOUDFLARE_HTML, JS_SHELL_HTML, ROBOTS_TXT } from './__fixtures__/pages.js'
 import { fakeClock, fakeFetch, type FakeRoute } from './__fixtures__/fake-fetch.js'
 import type { SearchProvider } from './types.js'
+import type { LookupAll } from './url.js'
 
 const PAGE = 'https://docs.test/docs/caching'
 const ctx = (): ToolContext => ({
@@ -175,6 +176,37 @@ describe('page reader politeness', () => {
     const ok = await friendly.read('https://public.test/start')
     expect(ok.verdict).toBe('ok')
     expect(ok.finalUrl).toBe('https://public.test/docs/caching')
+  })
+
+  it('resolves names and refuses ones that point at a private address, at every hop', async () => {
+    const calls: string[] = []
+    const lookup: LookupAll = (host) =>
+      Promise.resolve([
+        { address: host === 'rebind.test' ? '10.0.0.7' : '93.184.216.34', family: 4 },
+      ])
+    const fetch = (input: string) => {
+      calls.push(input)
+      if (input.endsWith('/robots.txt')) return Promise.resolve(new Response('', { status: 404 }))
+      if (input === 'https://public.test/start') {
+        return Promise.resolve(
+          new Response('', { status: 302, headers: { location: 'https://rebind.test/in' } }),
+        )
+      }
+      return Promise.resolve(
+        new Response(ARTICLE_HTML, { headers: { 'content-type': 'text/html' } }),
+      )
+    }
+    const reader = createPageReader({ fetch, clock: fakeClock(), lookup })
+    const direct = await reader.read('https://rebind.test/x')
+    expect(direct.verdict).toBe('blocked')
+    expect(direct.note).toMatch(/private/)
+    const hop = await reader.read('https://public.test/start')
+    expect(hop.verdict).toBe('blocked')
+    expect(calls).not.toContain('https://rebind.test/in')
+    expect((await reader.read('http://[::ffff:7f00:1]/')).verdict).toBe('blocked')
+    expect((await reader.read('http://localhost./')).verdict).toBe('blocked')
+    expect((await reader.read('http://[::7f00:1]/')).verdict).toBe('blocked')
+    expect((await reader.read('http://100.64.0.1/')).verdict).toBe('blocked')
   })
 
   it('can skip robots.txt, spaces requests per host and remembers bad pages', async () => {

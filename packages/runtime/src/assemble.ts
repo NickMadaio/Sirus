@@ -1,4 +1,5 @@
 import { realpathSync } from 'node:fs'
+import { lookup as dnsLookup } from 'node:dns/promises'
 import { totalmem } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -15,7 +16,7 @@ import {
 import { runTurn } from '@sirus/loop'
 import { createProfileStore, type ProfileStore } from '@sirus/models'
 import { createPlatform, type Env, type ExecFn, type OsInfo, type Platform } from '@sirus/platform'
-import { createPolicyGate } from '@sirus/policy'
+import { createPolicyGate, type ProtectedPathSpec } from '@sirus/policy'
 import {
   createOllamaProvider,
   createOpenAICompatibleProvider,
@@ -32,6 +33,7 @@ import {
   createBraveProvider,
   createDdgsProvider,
   createPageReader,
+  createPinnedFetch,
   createSearchChain,
   createSearxngProvider,
   createTavilyProvider,
@@ -41,6 +43,12 @@ import {
   type SearchProvider,
   type WebClock,
 } from '@sirus/web'
+import {
+  createUrlProvenance,
+  observeSearchResults,
+  withUrlProvenance,
+  type UrlProvenance,
+} from './url-provenance.js'
 import { createGetTimeTool } from './chat-tools.js'
 import type { SirusCoreConfig } from './config.js'
 import type { ToolKit } from './skills.js'
@@ -87,6 +95,8 @@ export interface Assembly {
   readonly policy: PolicyGate
   readonly kit: ToolKit
   readonly reader: PageReader
+  /** Where this turn's addresses came from; the policy asks about page links nobody offered. */
+  readonly provenance: UrlProvenance
   readonly dirs: DataDirs
   readonly runTurn: RunTurn
   readonly totalMemBytes: number
@@ -151,11 +161,39 @@ function searchProviders(
   ]
 }
 
-function buildPolicy(config: SirusCoreConfig, platform: Platform, deps: SirusCoreDeps) {
+/** The parts of the data folder that hold the server token, settings, history and undo copies. */
+const PROTECTED_DATA_ENTRIES = [
+  'server.json',
+  'settings.json',
+  'sessions',
+  'checkpoints',
+  'trash',
+  'mcp-tasks',
+] as const
+
+/**
+ * These entries of the data folder are protected (no writes) and secret (reads ask too). The
+ * rest of the folder is not: the default workspace used to live in it and must stay usable.
+ */
+export function dataProtectedPaths(dataDir: string): readonly ProtectedPathSpec[] {
+  return PROTECTED_DATA_ENTRIES.map((name) => ({
+    path: join(dataDir, name),
+    reason: "SIRUS's own data",
+    secret: true,
+  }))
+}
+
+function buildPolicy(
+  config: SirusCoreConfig,
+  platform: Platform,
+  provenance: UrlProvenance,
+  deps: SirusCoreDeps,
+) {
   const env: Env = { ...platform.env, HOME: platform.env.HOME ?? platform.os.homeDir }
   const gate = createPolicyGate({
     workspaceRoots: config.workspaceRoots,
-    protectedPaths: [platform.appDataDir()],
+    protectedPaths: dataProtectedPaths(config.dataDir),
+    urlTools: { read_page: 'url' },
     env,
     realpath: deps.realpath ?? realpathSync,
     ...(config.rules === undefined ? {} : { rules: config.rules }),
@@ -170,7 +208,7 @@ function buildPolicy(config: SirusCoreConfig, platform: Platform, deps: SirusCor
       return Promise.resolve(lines.length === 0 ? decision : { ...decision, lines })
     },
   }
-  return policy
+  return withUrlProvenance(policy, provenance)
 }
 
 /** Build every part a turn needs, once. The data folder is created on first write, not here. */
@@ -191,8 +229,12 @@ export function assemble(config: SirusCoreConfig, deps: SirusCoreDeps = {}): Ass
     workspaceRoots: config.workspaceRoots,
     clock,
   })
+  // Pages are untrusted addresses: read them through a fetch pinned to a vetted public address.
+  // Tests that inject `fetch` get no DNS check, since nothing real is contacted.
+  const provenance = createUrlProvenance()
   const reader = createPageReader({
-    fetch,
+    fetch: deps.fetch === undefined ? createPinnedFetch() : fetch,
+    ...(deps.fetch === undefined ? { lookup: (host, opts) => dnsLookup(host, opts) } : {}),
     ...(deps.webClock === undefined ? {} : { clock: deps.webClock }),
   })
   const search = createSearchChain(searchProviders(config, fetch, platform.exec))
@@ -204,13 +246,14 @@ export function assemble(config: SirusCoreConfig, deps: SirusCoreDeps = {}): Ass
     trace: createJsonlTraceSink({ dir: dirs.traces, clock }),
     checkpoints,
     platform,
-    policy: buildPolicy(config, platform, deps),
+    policy: buildPolicy(config, platform, provenance, deps),
     kit: {
       getTime: createGetTimeTool(clock),
       coding,
-      web: createWebTools({ search, reader }),
+      web: observeSearchResults(createWebTools({ search, reader }), provenance),
     },
     reader,
+    provenance,
     dirs,
     runTurn: deps.runTurn ?? runTurn,
     totalMemBytes: deps.totalMemBytes ?? totalmem(),

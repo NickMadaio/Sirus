@@ -15,6 +15,7 @@
     "windows": [
       {
         "label": "home",
+        "create": false,
         "title": "SIRUS",
         "url": "index.html",
         "width": 920,

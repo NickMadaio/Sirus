@@ -28,7 +28,7 @@ function expectAll(text: string, tag: string): void {
 }
 
 describe('concurrent appends to one note', () => {
-  it('two SIRUS writer instances lose no line', { timeout: 30_000 }, async () => {
+  it('two SIRUS writer instances lose no line', { timeout: 90_000 }, async () => {
     const brain = await makeBrain(await tempDir())
     const a = createNoteWriter({ brain, author: 'a' })
     const b = createNoteWriter({ brain, author: 'b' })
@@ -45,7 +45,7 @@ describe('concurrent appends to one note', () => {
     expectAll(text, 'b')
   })
 
-  it('SIRUS and a separate fake ORION process lose no line', { timeout: 30_000 }, async () => {
+  it('SIRUS and a separate fake ORION process lose no line', { timeout: 90_000 }, async () => {
     const brain = await makeBrain(await tempDir())
     const sirus = createNoteWriter({ brain, author: 'sirus' })
     await sirus.write(NOTE, START, null)

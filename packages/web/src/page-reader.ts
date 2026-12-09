@@ -4,7 +4,7 @@ import { createRobotsChecker, type RobotsChecker } from './robots.js'
 import { verdictNote } from './classify.js'
 import { fetchPage, type UrlGuard } from './fetch-page.js'
 import { MAX_ESCALATIONS_PER_URL, readPage, type EscalateFn, type PageRead } from './read-page.js'
-import { isHttpUrl, isPrivateHost, normalizeUrl } from './url.js'
+import { checkHost, isHttpUrl, normalizeUrl, type LookupAll } from './url.js'
 import { isSirusError } from '@sirus/contracts'
 import type { FetchFn, WebClock } from './types.js'
 
@@ -20,6 +20,13 @@ export interface PageReaderOptions {
   readonly respectRobots?: boolean
   /** Allow localhost and private-network addresses. Default false, so a page cannot steer the reader at the user's own network. */
   readonly allowPrivateHosts?: boolean
+  /**
+   * Resolves names so a host that points at a private address is refused (every answer is
+   * checked) at the first request and at every redirect hop. Without it only the spelling of
+   * the host is judged; production pairs it with `createPinnedFetch`, which also pins the
+   * connection to the vetted address.
+   */
+  readonly lookup?: LookupAll
   readonly negativeCacheTtlMs?: number
   /** Reserved for the M5 rendered read. */
   readonly escalate?: EscalateFn
@@ -33,6 +40,8 @@ export interface PageReader {
     options?: { readonly signal?: AbortSignal; readonly maxChars?: number },
   ): Promise<PageRead>
 }
+
+const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)
 
 function refused(url: string, verdict: PageRead['verdict'], note: string): PageRead {
   return {
@@ -65,13 +74,15 @@ export function createPageReader(options: PageReaderOptions): PageReader {
     ...clockOption,
     ...(options.negativeCacheTtlMs === undefined ? {} : { ttlMs: options.negativeCacheTtlMs }),
   })
+  const hostReason = (target: string): Promise<string | undefined> =>
+    checkHost(new URL(target).hostname, options.lookup ?? (() => Promise.resolve([])))
   const guard: UrlGuard | undefined =
     options.allowPrivateHosts === true
       ? undefined
-      : (target) =>
-          !isHttpUrl(target) || isPrivateHost(new URL(target).hostname)
-            ? 'local and private-network addresses are not read by this tool'
-            : undefined
+      : async (target) =>
+          isHttpUrl(target)
+            ? await hostReason(target)
+            : 'local and private-network addresses are not read by this tool'
   const robots: RobotsChecker = createRobotsChecker({
     ...clockOption,
     enabled: options.respectRobots ?? true,
@@ -99,13 +110,8 @@ export function createPageReader(options: PageReaderOptions): PageReader {
   ): Promise<PageRead | undefined> {
     if (!isHttpUrl(url))
       return refused(url, 'not_html', 'Only http and https addresses can be read.')
-    if (options.allowPrivateHosts !== true && isPrivateHost(new URL(url).hostname)) {
-      return refused(
-        url,
-        'blocked',
-        'Local and private-network addresses are not read by this tool.',
-      )
-    }
+    const reason = options.allowPrivateHosts === true ? undefined : await hostReason(url)
+    if (reason !== undefined) return refused(url, 'blocked', `${capital(reason)}.`)
     const known = negatives.get(url)
     if (known !== undefined) {
       return refused(url, known, `${verdictNote(known)} (remembered from an earlier read)`)

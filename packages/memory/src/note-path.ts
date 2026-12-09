@@ -44,7 +44,12 @@ export async function resolveNotePath(
   const abs = path.resolve(root, input)
   if (!inside(root, abs) || abs === root) throw outside(input)
   const rel = path.relative(root, abs).split(path.sep).join('/')
-  if (!allowInternal && (rel === BRAIN_DIR || rel.startsWith(`${BRAIN_DIR}/`))) throw outside(input)
+  // Compared without regard to case: on a case-insensitive volume `.Brain/` is the same folder.
+  const lowered = rel.toLowerCase()
+  const brainDir = BRAIN_DIR.toLowerCase()
+  if (!allowInternal && (lowered === brainDir || lowered.startsWith(`${brainDir}/`))) {
+    throw outside(input)
+  }
   const realRoot = await fsp.realpath(root)
   if (!inside(realRoot, await realAncestor(abs))) throw outside(input)
   return { rel, abs }

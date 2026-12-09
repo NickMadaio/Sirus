@@ -200,6 +200,7 @@ describe('settings', () => {
     const response = await t.request(ROUTES.putSettings.path, {
       method: 'PUT',
       body: JSON.stringify({ ...DEFAULT_SETTINGS, shortcut: '' }),
+      headers: { 'Content-Type': 'application/json' },
     })
     expect(response.status).toBe(400)
     const body = (await response.json()) as { error: { code: string; message: string } }

@@ -11,7 +11,8 @@ import type { CommandContext } from './commands/args.js'
 import { classifyShell } from './classify-shell.js'
 import { explain } from './explain.js'
 import type { Env } from './expand.js'
-import { createPathPolicy, type PathPolicy } from './paths.js'
+import { createPathPolicy, type PathPolicy, type ProtectedPathSpec } from './paths.js'
+import { classifyUrlCall } from './url-call.js'
 import { classifyFileCall, type FileToolSpec } from './file-call.js'
 import { applyRules, NO_RULES, parseRuleLayers, type RuleLayers } from './rules.js'
 import { maxTier, type Effect, type Part } from './risk.js'
@@ -19,8 +20,8 @@ import { maxTier, type Effect, type Part } from './risk.js'
 export interface PolicyGateOptions {
   /** Folders SIRUS may work in freely. */
   readonly workspaceRoots: readonly string[]
-  /** Extra protected places (the brain folder, SIRUS's own policy files): absolute paths. */
-  readonly protectedPaths?: readonly string[]
+  /** Extra protected places (the brain folder, SIRUS's own data files): absolute paths or specs. */
+  readonly protectedPaths?: readonly (string | ProtectedPathSpec)[]
   /** The environment used to expand `~` and `$VAR`. Never read from the real process. */
   readonly env: Env
   /** Follow symlinks. May throw for paths that do not exist. */
@@ -31,6 +32,8 @@ export interface PolicyGateOptions {
   readonly shellTools?: Readonly<Record<string, string>>
   /** File tools: tool name -> the arguments that hold paths, and whether the tool writes. */
   readonly fileTools?: Readonly<Record<string, FileToolSpec>>
+  /** Tools that open an address: tool name -> the argument holding the URL. Long or encoded-looking addresses ask. */
+  readonly urlTools?: Readonly<Record<string, string>>
   /** What `sudo` and friends get. Default `deny`; `confirm` asks each time. */
   readonly sudo?: 'deny' | 'confirm'
   /** Let the project's own rules lift `confirm` to `auto`. Off by default. */
@@ -139,6 +142,16 @@ export function createPolicyGate(options: PolicyGateOptions): AssessingPolicyGat
         paths,
         tool,
       })
+      return toAssessment([lift(part)], 'allowed')
+    }
+    const urlArg = options.urlTools?.[call.name]
+    if (urlArg !== undefined) {
+      const finding = classifyUrlCall(call, urlArg)
+      const base = single(tool.tier, `${call.name} is a ${tool.tier} tool`)
+      const part: Part =
+        finding.tier === 'auto'
+          ? base
+          : { ...base, ...finding, tier: maxTier(tool.tier, finding.tier), text: call.name }
       return toAssessment([lift(part)], 'allowed')
     }
     return toAssessment(

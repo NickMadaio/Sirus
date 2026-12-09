@@ -4,7 +4,7 @@ import { promises as fsp } from 'node:fs'
 import { systemClock, toIsoTimestamp, type Clock } from '@sirus/contracts'
 import type { BrainHandle } from './brain-handle.js'
 import { detectConflictCopy } from './conflict-copies.js'
-import { atomicWriteFile, contentHash, readTextIfExists, sleep } from './fs-util.js'
+import { atomicWriteFile, contentHash, errorCode, readTextIfExists, sleep } from './fs-util.js'
 import { acquireLock, type LockOptions } from './locks.js'
 import { BRAIN_DIR } from './marker.js'
 import { resolveNotePath, type NotePath } from './note-path.js'
@@ -93,7 +93,14 @@ export function createNoteWriter(deps: NoteWriterDeps): NoteWriter {
     if (expected !== null && (current === null || contentHash(current) !== expected)) {
       return fail('conflict', `${target.rel} changed since it was read; nothing was written.`)
     }
-    await atomicWriteFile(target.abs, after)
+    try {
+      // A new note is created exclusively, so a file that appeared since the check above
+      // (Obsidian, a sync client) is never replaced.
+      await atomicWriteFile(target.abs, after, { exclusive: expected === null })
+    } catch (error) {
+      if (errorCode(error) === 'EEXIST') return fail('exists', `${target.rel} already exists.`)
+      throw error
+    }
     return { ok: true, path: target.rel, hash: contentHash(after), before: current, after }
   }
 

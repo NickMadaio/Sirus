@@ -60,20 +60,31 @@ function writeFinding(located: readonly (readonly Located[])[], tool: ToolDefini
 
 const call = (tool: ToolDefinition): string => tool.spec.name
 
+export const OUTSIDE_READ_LINE = 'Reads a file outside your workspace'
+
+/**
+ * Reads are free only inside the workspace roots. A secret place asks (as before); anywhere else
+ * asks too, so a hijacked turn cannot read the user's other files and then send them out.
+ */
 function readFinding(located: readonly (readonly Located[])[]): Finding {
   const secret = located.flat().find((l) => l.secret)
-  return secret
-    ? confirmFinding(`Reads ${secret.reason ?? 'a protected place'} (${secret.lexical})`, {
-        sensitive: true,
-        effects: [
-          {
-            kind: 'read-sensitive',
-            paths: [],
-            detail: `Reads ${secret.reason ?? 'a protected place'}`,
-          },
-        ],
-      })
-    : SAFE
+  if (secret) {
+    return confirmFinding(`Reads ${secret.reason ?? 'a protected place'} (${secret.lexical})`, {
+      sensitive: true,
+      effects: [
+        {
+          kind: 'read-sensitive',
+          paths: [],
+          detail: `Reads ${secret.reason ?? 'a protected place'}`,
+        },
+      ],
+    })
+  }
+  const outside = located.flat().find((l) => l.zone !== 'workspace' || l.unresolved)
+  if (outside === undefined) return SAFE
+  return confirmFinding(`${OUTSIDE_READ_LINE} (${outside.lexical})`, {
+    effects: [{ kind: 'read-sensitive', paths: [], detail: OUTSIDE_READ_LINE }],
+  })
 }
 
 /** Path rules for file tools: writes outside the project ask, writes to protected places are blocked. */

@@ -4,6 +4,7 @@
 
 mod commands;
 mod core_sidecar;
+mod guard;
 mod home;
 mod panels;
 mod position;
@@ -17,6 +18,7 @@ fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_nspanel::init())
         .plugin(tauri_plugin_shell::init())
+        .plugin(guard::plugin())
         .plugin(shortcut::plugin())
         .manage(core_sidecar::CoreState::new())
         .manage(shortcut::ShortcutStore::default())
@@ -33,6 +35,7 @@ fn main() {
             // A failed registration is recorded and shown in home, never swallowed.
             let _ = shortcut::apply(&handle, shortcut::DEFAULT_SHORTCUT);
             panels::create_panels(&handle)?;
+            home::create(&handle)?;
             home::hide_on_close(&handle);
             tray::create(&handle)?;
             core_sidecar::spawn(&handle);

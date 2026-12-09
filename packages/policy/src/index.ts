@@ -5,7 +5,8 @@ export {
   type PolicyAssessment,
   type PolicyGateOptions,
 } from './gate.js'
-export { type FileToolSpec } from './file-call.js'
+export { OUTSIDE_READ_LINE, type FileToolSpec } from './file-call.js'
+export { classifyUrlCall, MAX_ENCODED_RUN, MAX_URL_PART_CHARS } from './url-call.js'
 export { classifyShell, type ShellAssessment } from './classify-shell.js'
 export { type CommandContext } from './commands/args.js'
 export { parseShell, type ParseOptions } from './shell/parse.js'
@@ -21,6 +22,7 @@ export {
   type Located,
   type PathPolicy,
   type PathPolicyOptions,
+  type ProtectedPathSpec,
   type Zone,
 } from './paths.js'
 export { type Env } from './expand.js'

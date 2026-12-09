@@ -27,10 +27,20 @@ export interface Located {
   readonly viaLink: boolean
 }
 
+/** A protected place with its own reason, and whether even reading it needs a yes. */
+export interface ProtectedPathSpec {
+  readonly path: string
+  readonly reason?: string
+  readonly secret?: boolean
+}
+
 export interface PathPolicyOptions {
   readonly workspaceRoots: readonly string[]
-  /** Extra protected places (the brain folder, SIRUS's own policy files): absolute paths. */
-  readonly protectedPaths?: readonly string[]
+  /**
+   * Extra protected places (SIRUS's own data files, the brain folder): absolute paths, or a spec
+   * to make a place secret (reads ask too) or to give it a reason of its own.
+   */
+  readonly protectedPaths?: readonly (string | ProtectedPathSpec)[]
   readonly env: Env
   /** Follow symlinks. May throw for paths that do not exist. */
   readonly realpath: (path: string) => string
@@ -157,16 +167,19 @@ const parentOf = (path: string): string => (path === '/' ? '/' : posix.dirname(p
 
 function protectedForms(
   home: string | undefined,
-  extra: readonly string[],
+  extra: readonly (string | ProtectedPathSpec)[],
   tryReal: (path: string) => string | undefined,
 ): readonly ProtectedForm[] {
   const base = [
     ...defaultProtected(home),
-    ...extra.map((path) => ({
-      path: trimSlash(path),
-      reason: 'a protected folder',
-      secret: false,
-    })),
+    ...extra.map((item) => {
+      const spec = typeof item === 'string' ? { path: item } : item
+      return {
+        path: trimSlash(spec.path),
+        reason: spec.reason ?? 'a protected folder',
+        secret: spec.secret ?? false,
+      }
+    }),
   ]
   return base.flatMap((entry) => {
     const forms = [entry.path, tryReal(entry.path)].filter(isString)

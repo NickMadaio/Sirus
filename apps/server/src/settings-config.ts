@@ -19,11 +19,22 @@ export function defaultSettings(env: Env): Settings {
   }
 }
 
-/** The folder a turn works in when the user named none. */
-export const defaultWorkspace = (dataDir: string): string => join(dataDir, 'workspace')
+/**
+ * The folder a turn works in when the user named none: a visible folder in the home folder, not
+ * inside the data folder (which holds SIRUS's own protected files). Created on first use.
+ */
+export const defaultWorkspace = (home: string): string => join(home, 'SIRUS Workspace')
 
-/** Settings plus the environment (API keys never go in the settings file) as core config. */
-export function toCoreConfig(settings: Settings, dataDir: string, env: Env): SirusCoreConfigInput {
+/**
+ * Settings plus the environment (API keys never go in the settings file) as core config. `home`
+ * is the user's home folder, passed in so tests never touch the real one.
+ */
+export function toCoreConfig(
+  settings: Settings,
+  dataDir: string,
+  env: Env,
+  home: string,
+): SirusCoreConfigInput {
   const brave = present(env.SIRUS_BRAVE_API_KEY)
   const tavily = present(env.SIRUS_TAVILY_API_KEY)
   const apiKey = present(env.SIRUS_OPENAI_API_KEY)
@@ -36,7 +47,7 @@ export function toCoreConfig(settings: Settings, dataDir: string, env: Env): Sir
       ...(apiKey === undefined ? {} : { apiKey }),
     },
     dataDir,
-    workspaceRoots: roots.length > 0 ? roots : [defaultWorkspace(dataDir)],
+    workspaceRoots: roots.length > 0 ? roots : [defaultWorkspace(home)],
     ...(searxng === undefined ? {} : { searxngUrl: searxng }),
     ddgs: settings.search.ddgs,
     search: {
@@ -50,6 +61,11 @@ export function toCoreConfig(settings: Settings, dataDir: string, env: Env): Sir
 }
 
 /** Throws a Zod error (so a PUT answers 400) when the settings cannot make a core. */
-export function assertValidSettings(settings: Settings, dataDir: string, env: Env): void {
-  SirusCoreConfigSchema.parse(toCoreConfig(settings, dataDir, env))
+export function assertValidSettings(
+  settings: Settings,
+  dataDir: string,
+  env: Env,
+  home: string,
+): void {
+  SirusCoreConfigSchema.parse(toCoreConfig(settings, dataDir, env, home))
 }

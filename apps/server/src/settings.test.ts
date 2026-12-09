@@ -51,6 +51,22 @@ describe('file settings store', () => {
   })
 })
 
+describe('settings store guard', () => {
+  it('wraps the whole save, and a refusal writes nothing', async () => {
+    const path = join(dir, 'g.json')
+    const onSaved = vi.fn()
+    const store = createFileSettingsStore({
+      path,
+      defaults: DEFAULT_SETTINGS,
+      onSaved,
+      guard: () => Promise.reject(new Error('busy')),
+    })
+    await expect(store.save(DEFAULT_SETTINGS)).rejects.toThrow('busy')
+    await expect(readFile(path, 'utf8')).rejects.toThrow()
+    expect(onSaved).not.toHaveBeenCalled()
+  })
+})
+
 describe('settings to core config', () => {
   it('defaults from OLLAMA_HOST and SIRUS_SEARXNG_URL', () => {
     expect(defaultSettings({ OLLAMA_HOST: 'box' }).runtime.baseUrl).toBe('http://box:11434')
@@ -70,6 +86,7 @@ describe('settings to core config', () => {
       },
       '/data',
       { SIRUS_BRAVE_API_KEY: 'b', SIRUS_TAVILY_API_KEY: 't', SIRUS_OPENAI_API_KEY: 'k' },
+      '/home/u',
     )
     expect(config).toEqual({
       runtime: { kind: 'ollama', baseUrl: 'http://127.0.0.1:11434', apiKey: 'k' },
@@ -82,21 +99,28 @@ describe('settings to core config', () => {
     })
   })
 
-  it('uses a workspace inside the data folder when none is set, and rejects bad values', () => {
-    expect(toCoreConfig(DEFAULT_SETTINGS, '/data', {}).workspaceRoots).toEqual([
-      defaultWorkspace('/data'),
-    ])
+  it('uses ~/SIRUS Workspace, outside the data folder, when none is set', () => {
+    const roots = toCoreConfig(DEFAULT_SETTINGS, '/data', {}, '/home/u').workspaceRoots
+    expect(roots).toEqual(['/home/u/SIRUS Workspace'])
+    expect(defaultWorkspace('/home/u')).toBe('/home/u/SIRUS Workspace')
+    expect(roots[0]?.startsWith('/data')).toBe(false)
+    const own = toCoreConfig({ ...DEFAULT_SETTINGS, workspaceRoots: ['/mine'] }, '/data', {}, '/h')
+    expect(own.workspaceRoots).toEqual(['/mine'])
+  })
+
+  it('rejects bad values', () => {
     expect(() => {
-      assertValidSettings(DEFAULT_SETTINGS, '/data', {})
+      assertValidSettings(DEFAULT_SETTINGS, '/data', {}, '/home/u')
     }).not.toThrow()
     expect(() => {
-      assertValidSettings({ ...DEFAULT_SETTINGS, workspaceRoots: ['relative'] }, '/data', {})
+      assertValidSettings({ ...DEFAULT_SETTINGS, workspaceRoots: ['relative'] }, '/data', {}, '/h')
     }).toThrow()
     expect(() => {
       assertValidSettings(
         { ...DEFAULT_SETTINGS, runtime: { kind: 'ollama', baseUrl: 'nope' } },
         '/data',
         {},
+        '/h',
       )
     }).toThrow()
   })

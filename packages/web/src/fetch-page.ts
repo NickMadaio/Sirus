@@ -22,7 +22,7 @@ export interface FetchResult {
 }
 
 /** Returns why a URL must not be fetched (checked at every redirect hop), or undefined if it may be. */
-export type UrlGuard = (url: string) => string | undefined
+export type UrlGuard = (url: string) => string | undefined | Promise<string | undefined>
 
 export const MAX_REDIRECTS = 5
 
@@ -135,7 +135,7 @@ async function requestFollowing(
     }
     await response.body?.cancel().catch(() => undefined)
     const target = new URL(location, current).toString()
-    const reason = guard(target)
+    const reason = await guard(target)
     if (reason !== undefined) throw refuse(target, reason)
     current = target
   }

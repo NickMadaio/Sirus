@@ -20,7 +20,15 @@ export { createSearxngProvider, detectSearxng } from './searxng.js'
 export { createBraveProvider, createTavilyProvider } from './api-providers.js'
 export { createDdgsProvider, detectDdgs } from './ddgs.js'
 export { nodeExec } from './exec.js'
-export { normalizeUrl, dedupeResults, isPrivateHost } from './url.js'
+export {
+  normalizeUrl,
+  dedupeResults,
+  isPrivateHost,
+  isPrivateAddress,
+  checkHost,
+  type LookupAll,
+} from './url.js'
+export { createPinnedFetch, type PinnedFetchOptions } from './pinned-fetch.js'
 export { researchSystemPrompt, collectSources } from './research.js'
 export {
   SearchResultSchema,

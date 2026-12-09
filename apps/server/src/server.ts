@@ -5,7 +5,7 @@ import type { SirusCore } from '@sirus/runtime'
 import { HttpError, toHttpError } from './errors.js'
 import { toApiSession } from './mappers.js'
 import { createHandlers, type Handler } from './handlers.js'
-import { parseJson, readBody, sendError, sendJson } from './http.js'
+import { parseJson, readBody, requireJsonBody, sendError, sendJson } from './http.js'
 import { compileRoutes, resolveRoute, type RouteMatch } from './router.js'
 import {
   checkOrigin,
@@ -74,6 +74,7 @@ export function createAppServer(options: AppServerOptions): AppServer {
   async function runRoute(ctx: Context, match: RouteMatch): Promise<void> {
     const { route, name } = match.compiled
     const query = route.query?.parse(Object.fromEntries(ctx.url.searchParams)) ?? {}
+    requireJsonBody(ctx.request)
     const raw = await readBody(ctx.request)
     const body = route.body?.parse(parseJson(raw))
     const handler: Handler = handlers[name]

@@ -3,3 +3,6 @@ packages:
   - 'apps/*'
 minimumReleaseAgeExclude:
   - vite@8.4.2
+  - '@modelcontextprotocol/client@2.5.0'
+  - '@modelcontextprotocol/core@2.5.0'
+  - '@modelcontextprotocol/server@2.5.0'

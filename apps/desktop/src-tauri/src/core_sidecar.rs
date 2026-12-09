@@ -1,6 +1,6 @@
 // The SIRUS core server, run as a child process. Its stdout prints exactly one
 // line, `{"ready":true,"port":N,"token":"..."}`; we read it, keep `{coreUrl, token}`
-// for the webviews, and kill the child when the app quits.
+// for the `core_info` command, and kill the child when the app quits.
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Duration;
@@ -167,13 +167,7 @@ pub fn spawn(app: &AppHandle) {
 
 fn on_ready(app: &AppHandle, info: CoreInfo) {
     app.state::<CoreState>().ready.send_replace(Some(Ok(info.clone())));
-    // Also push it into every open webview (the `core_info` command is the reliable path).
-    let script = format!(
-        "window.__SIRUS__=Object.assign(window.__SIRUS__||{{}},{{core:{}}});",
-        serde_json::to_string(&info).unwrap_or_else(|_| "null".into())
-    );
-    for (_, window) in app.webview_windows() {
-        let _ = window.eval(&script);
-    }
+    // The token is never pushed into a page. Each webview asks for it with the `core_info`
+    // command, so no script string ever carries it.
     crate::shortcut::sync_from_settings(app, info);
 }

@@ -1,71 +1,69 @@
+import { SirusError } from '@sirus/contracts'
 import type { SirusCore } from '@sirus/runtime'
 
 type Listener = Parameters<SirusCore['subscribe']>[0]
 
 export interface CoreSwitch extends SirusCore {
-  /** New turns use `next`; turns already running finish on the core that started them. */
+  /** Swap in a new core. Only legal while no turn runs (see `whileIdle`). */
   replace(next: SirusCore): void
+  /** True while any turn is starting or running. */
+  busy(): boolean
+  /**
+   * Run `work` (a settings change that ends in `replace`) only when no turn is running, and keep
+   * new turns out until it finishes. Two cores never overlap, so two turns can never write one
+   * session's history at once. Fails with a 409-style conflict otherwise.
+   */
+  whileIdle<T>(work: () => Promise<T>): Promise<T>
 }
+
+const conflict = (message: string): SirusError =>
+  new SirusError('validation', message, { details: { conflict: true } })
 
 /**
  * One `SirusCore` that can be swapped under the server when settings change. Sessions live on
- * disk, so a new core sees them all. A turn's later calls (answer, cancel, steer) go to the core
- * that started it, and a replaced core closes once its last turn ends.
+ * disk, so a new core sees them all. A change is refused while a turn runs rather than letting
+ * the old core finish beside the new one: both would then write the same session files with no
+ * shared write queue.
  */
 export function createCoreSwitch(initial: SirusCore): CoreSwitch {
   let current = initial
-  let owners: ReadonlyMap<string, SirusCore> = new Map()
-  let running: ReadonlyMap<SirusCore, number> = new Map()
-  let retired: ReadonlySet<SirusCore> = new Set()
+  let running = 0
+  let changing = false
   let listeners: readonly Listener[] = []
-  let detach: ReadonlyMap<SirusCore, () => void> = new Map()
-
   const forward: Listener = (event) => {
     for (const listener of listeners) listener(event)
   }
-  const watch = (core: SirusCore): void => {
-    detach = new Map([...detach, [core, core.subscribe(forward)]])
-  }
-  const count = (core: SirusCore): number => running.get(core) ?? 0
-  const setCount = (core: SirusCore, value: number): void => {
-    running = new Map([...running, [core, value]])
-  }
-  const ownerOf = (turnId: string): SirusCore => owners.get(turnId) ?? current
-
-  const release = async (core: SirusCore): Promise<void> => {
-    setCount(core, count(core) - 1)
-    if (retired.has(core) && count(core) === 0) {
-      detach.get(core)?.()
-      await core.close()
-    }
-  }
-
-  watch(initial)
+  let detach = initial.subscribe(forward)
 
   return {
     get sessions() {
       return current.sessions
     },
     async startTurn(sessionId, options) {
-      const core = current
-      const started = await core.startTurn(sessionId, options)
-      owners = new Map([...owners, [started.turnId, core]])
-      setCount(core, count(core) + 1)
-      void started.done.then(() => {
-        owners = new Map([...owners].filter(([id]) => id !== started.turnId))
-        return release(core)
-      })
-      return started
+      if (changing) {
+        throw conflict('Settings are being saved. Try again in a moment.')
+      }
+      running += 1
+      try {
+        const started = await current.startTurn(sessionId, options)
+        void started.done.then(() => {
+          running -= 1
+        })
+        return started
+      } catch (error) {
+        running -= 1
+        throw error
+      }
     },
-    answer: (turnId, payload) => ownerOf(turnId).answer(turnId, payload),
-    pendingAsk: (turnId) => ownerOf(turnId).pendingAsk(turnId),
+    answer: (turnId, payload) => current.answer(turnId, payload),
+    pendingAsk: (turnId) => current.pendingAsk(turnId),
     cancel: (turnId) => {
-      ownerOf(turnId).cancel(turnId)
+      current.cancel(turnId)
     },
     steer: (turnId, text) => {
-      ownerOf(turnId).steer(turnId, text)
+      current.steer(turnId, text)
     },
-    undo: (turnId) => (turnId === undefined ? current : ownerOf(turnId)).undo(turnId),
+    undo: (turnId) => current.undo(turnId),
     models: () => current.models(),
     health: () => current.health(),
     subscribe(listener) {
@@ -74,20 +72,32 @@ export function createCoreSwitch(initial: SirusCore): CoreSwitch {
         listeners = listeners.filter((entry) => entry !== listener)
       }
     },
-    replace(next) {
-      const previous = current
-      current = next
-      watch(next)
-      if (count(previous) === 0) {
-        detach.get(previous)?.()
-        void previous.close()
-      } else {
-        retired = new Set([...retired, previous])
+    busy: () => running > 0,
+    async whileIdle(work) {
+      if (running > 0) {
+        throw conflict(
+          'Settings cannot change while a reply is running. Wait for it to finish or stop it, then save again.',
+        )
+      }
+      if (changing) throw conflict('Settings are already being saved.')
+      changing = true
+      try {
+        return await work()
+      } finally {
+        changing = false
       }
     },
+    replace(next) {
+      if (running > 0) throw conflict('Cannot swap the core while a turn is running.')
+      const previous = current
+      detach()
+      current = next
+      detach = next.subscribe(forward)
+      void previous.close()
+    },
     async close() {
-      const all = new Set([current, ...retired])
-      await Promise.all([...all].map((core) => core.close()))
+      detach()
+      await current.close()
     },
   }
 }

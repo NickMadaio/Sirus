@@ -59,6 +59,7 @@ fn default_bubble_position(app: &AppHandle) -> PhysicalPosition<i32> {
 
 pub fn create_panels(app: &AppHandle) -> tauri::Result<()> {
     let at = crate::position::load(app).unwrap_or_else(|| default_bubble_position(app));
+    let guard_handle = app.clone();
     let bubble = PanelBuilder::<_, BubblePanel>::new(app, BUBBLE)
         .url(WebviewUrl::App("bubble.html".into()))
         .title("SIRUS bubble")
@@ -69,8 +70,9 @@ pub fn create_panels(app: &AppHandle) -> tauri::Result<()> {
         .has_shadow(false)
         .style_mask(StyleMask::empty().borderless().nonactivating_panel())
         .collection_behavior(overlay_behavior())
-        .with_window(|w| {
-            w.decorations(false)
+        .with_window(move |w| {
+            w.on_new_window(crate::guard::deny_new_window(guard_handle))
+                .decorations(false)
                 .transparent(true)
                 .always_on_top(true)
                 .skip_taskbar(true)
@@ -82,6 +84,7 @@ pub fn create_panels(app: &AppHandle) -> tauri::Result<()> {
     remember_bubble_moves(app);
 
     let (cx, cy) = chatbar_origin(app);
+    let guard_handle = app.clone();
     PanelBuilder::<_, ChatBarPanel>::new(app, CHATBAR)
         .url(WebviewUrl::App("chatbar.html".into()))
         .title("SIRUS chat bar")
@@ -92,8 +95,9 @@ pub fn create_panels(app: &AppHandle) -> tauri::Result<()> {
         .has_shadow(true)
         .style_mask(StyleMask::empty().borderless().nonactivating_panel())
         .collection_behavior(overlay_behavior())
-        .with_window(|w| {
-            w.decorations(false)
+        .with_window(move |w| {
+            w.on_new_window(crate::guard::deny_new_window(guard_handle))
+                .decorations(false)
                 .transparent(true)
                 .always_on_top(true)
                 .skip_taskbar(true)

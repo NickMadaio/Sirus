@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { CoreEvent } from '@sirus/runtime'
 import { createCoreSwitch } from './core-switch.js'
 import { createFakeCore } from './testing/fake-core.js'
@@ -36,24 +36,58 @@ describe('createCoreSwitch', () => {
     expect(await first.sessions.list()).toHaveLength(0)
   })
 
-  it('lets a running turn finish on its own core, then closes that core', async () => {
+  it('refuses a settings change while a turn runs, and lets turns start again after', async () => {
     const first = createFakeCore()
-    const second = createFakeCore()
     const core = createCoreSwitch(first)
-    const heard: CoreEvent[] = []
-    core.subscribe((event) => heard.push(event))
     const session = await core.sessions.create({})
     const { turnId } = await core.startTurn(session.id, { text: 'go' })
-    core.replace(second)
-    expect(first.closed()).toBe(false)
-    core.steer(turnId, 'still reaches the first core')
-    expect(first.calls().at(-1)?.method).toBe('steer')
+    const work = vi.fn(() => Promise.resolve('saved'))
+    await expect(core.whileIdle(work)).rejects.toMatchObject({
+      code: 'validation',
+      details: { conflict: true },
+      message: expect.stringMatching(/while a reply is running/) as unknown,
+    })
+    expect(work).not.toHaveBeenCalled()
+    expect(() => {
+      core.replace(createFakeCore())
+    }).toThrow(/running/)
     core.cancel(turnId)
-    await until(() => first.closed())
-    expect(second.closed()).toBe(false)
-    second.emit({ type: 'session', session: (await first.sessions.get(session.id)).session })
-    expect(heard.length).toBeGreaterThan(0)
-    await core.close()
-    expect(second.closed()).toBe(true)
+    await until(() => !core.busy())
+    expect(await core.whileIdle(work)).toBe('saved')
+    expect(work).toHaveBeenCalledOnce()
+  })
+
+  it('holds new turns off while a settings change is in flight', async () => {
+    const core = createCoreSwitch(createFakeCore())
+    const session = await core.sessions.create({})
+    let release: () => void = () => undefined
+    const change = core.whileIdle(
+      () =>
+        new Promise<void>((resolve) => {
+          release = resolve
+        }),
+    )
+    await expect(core.startTurn(session.id, { text: 'now' })).rejects.toMatchObject({
+      details: { conflict: true },
+    })
+    release()
+    await change
+    const { turnId } = await core.startTurn(session.id, { text: 'later' })
+    core.cancel(turnId)
+  })
+
+  it('counts a turn as running from the moment it starts, so no change slips in', async () => {
+    const core = createCoreSwitch(createFakeCore())
+    const session = await core.sessions.create({})
+    const starting = core.startTurn(session.id, { text: 'go' })
+    expect(core.busy()).toBe(true)
+    const { turnId } = await starting
+    core.cancel(turnId)
+  })
+
+  it('does not count a turn that failed to start', async () => {
+    const core = createCoreSwitch(createFakeCore())
+    await expect(core.startTurn('missing', { text: 'x' })).rejects.toThrow()
+    expect(core.busy()).toBe(false)
   })
 })

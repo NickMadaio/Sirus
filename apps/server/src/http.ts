@@ -29,6 +29,24 @@ export function readBody(request: IncomingMessage, limit = MAX_BODY_BYTES): Prom
   })
 }
 
+const BODY_METHODS = new Set(['POST', 'PATCH', 'PUT'])
+
+/**
+ * A request that carries a body must say it is JSON (415 otherwise). Other types are what a web
+ * page can send cross-origin without a preflight, so refusing them closes that door.
+ */
+export function requireJsonBody(request: IncomingMessage): void {
+  if (!BODY_METHODS.has(request.method ?? '')) return
+  const length = request.headers['content-length']
+  const hasBody =
+    request.headers['transfer-encoding'] !== undefined || (length !== undefined && length !== '0')
+  if (!hasBody) return
+  const type = request.headers['content-type']?.split(';')[0]?.trim().toLowerCase()
+  if (type !== 'application/json') {
+    throw new HttpError(415, 'unsupported_media_type', 'Send the request body as application/json.')
+  }
+}
+
 /** Parse a JSON body; an empty body is `undefined` so the schema decides. */
 export function parseJson(text: string): unknown {
   if (text.trim() === '') return undefined

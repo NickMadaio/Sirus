@@ -11,6 +11,13 @@ export interface TurnFrame {
 export const HEARTBEAT_MS = 15_000
 /** A client that falls this far behind is dropped; its EventSource reconnects. */
 const MAX_QUEUED_FRAMES = 2_000
+/** ...or this many bytes behind: a few huge frames can be worse than many small ones. */
+export const MAX_QUEUED_BYTES = 8 * 1024 * 1024
+
+export interface SseLimits {
+  readonly maxFrames?: number
+  readonly maxQueuedBytes?: number
+}
 
 export interface SseConnection {
   turn(envelope: TurnFrame): void
@@ -39,7 +46,10 @@ export function openSse(
   headers: Readonly<Record<string, string>>,
   heartbeatMs: number,
   onClose: () => void,
+  limits: SseLimits = {},
 ): SseConnection {
+  const maxFrames = limits.maxFrames ?? MAX_QUEUED_FRAMES
+  const maxBytes = limits.maxQueuedBytes ?? MAX_QUEUED_BYTES
   response.writeHead(200, {
     ...headers,
     'Content-Type': 'text/event-stream; charset=utf-8',
@@ -48,6 +58,7 @@ export function openSse(
     'X-Accel-Buffering': 'no',
   })
   let queue: readonly string[] = []
+  let queuedBytes = 0
   let blocked = false
   let closed = false
 
@@ -56,23 +67,27 @@ export function openSse(
     closed = true
     clearInterval(timer)
     queue = []
+    queuedBytes = 0
     onClose()
   }
   const flush = (): void => {
     while (!closed && !blocked && queue.length > 0) {
       const [next, ...rest] = queue
       queue = rest
+      queuedBytes -= Buffer.byteLength(next ?? '')
       if (!response.write(next)) blocked = true
     }
   }
   const send = (frame: string): void => {
     if (closed) return
-    if (queue.length >= MAX_QUEUED_FRAMES) {
+    const bytes = Buffer.byteLength(frame)
+    if (queue.length >= maxFrames || queuedBytes + bytes > maxBytes) {
       response.destroy()
       finish()
       return
     }
     queue = [...queue, frame]
+    queuedBytes += bytes
     flush()
   }
   const timer = setInterval(() => {

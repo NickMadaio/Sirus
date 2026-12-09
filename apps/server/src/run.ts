@@ -1,3 +1,4 @@
+import { mkdirSync } from 'node:fs'
 import { mkdir, rm, writeFile, chmod } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -27,6 +28,8 @@ export interface RunOptions {
   readonly env: Env
   readonly version: string
   readonly logger: Logger
+  /** The user's home folder, where the default workspace goes. Default: the real one. */
+  readonly home?: string
 }
 
 /** Where the dev proxy finds the port and token. */
@@ -45,9 +48,15 @@ export async function startServer(options: RunOptions): Promise<RunningServer> {
   const dataDir =
     args.dataDir ?? resolveSirusHome({ vars: env, platform: process.platform, homeDir: homedir() })
   await mkdir(dataDir, { recursive: true })
-  await mkdir(defaultWorkspace(dataDir), { recursive: true })
-  const build = (settings: Parameters<typeof toCoreConfig>[0]) =>
-    createSirusCore(toCoreConfig(settings, dataDir, env))
+  const home = options.home ?? homedir()
+  const build = (settings: Parameters<typeof toCoreConfig>[0]) => {
+    const config = toCoreConfig(settings, dataDir, env, home)
+    // The default workspace is made the first time a core needs it.
+    if (settings.workspaceRoots.every((root) => root === '')) {
+      mkdirSync(defaultWorkspace(home), { recursive: true })
+    }
+    return createSirusCore(config)
+  }
 
   const defaults = defaultSettings(env)
   const holder: { current?: ReturnType<typeof createCoreSwitch> } = {}
@@ -55,8 +64,10 @@ export async function startServer(options: RunOptions): Promise<RunningServer> {
     path: join(dataDir, 'settings.json'),
     defaults,
     validate: (settings) => {
-      assertValidSettings(settings, dataDir, env)
+      assertValidSettings(settings, dataDir, env, home)
     },
+    // A change waits for the running reply instead of racing it (see `createCoreSwitch`).
+    guard: (work) => (holder.current === undefined ? work() : holder.current.whileIdle(work)),
     onSaved: (settings) => {
       holder.current?.replace(build(settings))
     },
