@@ -14,6 +14,7 @@ import { toolItems } from '../ui/progress.js'
 import { Thinking } from '../ui/Thinking.js'
 import { ToolProgress } from '../ui/ToolProgress.js'
 import { useBarMotion } from './use-bar-motion.js'
+import { isStreaming } from '../ui/streaming.js'
 
 function hideShell(): void {
   bridge().hide?.()
@@ -26,7 +27,8 @@ function isWaiting(turn: TurnView): boolean {
     turn.pending === null &&
     turn.plan === null &&
     turn.timeline.length === 0 &&
-    turn.answer === null
+    turn.answer === null &&
+    turn.draft === ''
   )
 }
 
@@ -139,6 +141,11 @@ export function ChatBar({
           </div>
           {turn.pending !== null && (
             <AskCard ask={turn.pending} onAnswer={(body) => void store.answer(turn.turnId, body)} />
+          )}
+          {isStreaming(turn) && (
+            <div class="bar-result answer-streaming" aria-busy="true">
+              <Markdown source={turn.draft} />
+            </div>
           )}
           {turn.answer !== null && (
             <div class="bar-result">

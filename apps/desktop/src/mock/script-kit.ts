@@ -32,3 +32,28 @@ export function modelRef(name: string): { readonly provider: string; readonly na
 export function callId(turnId: string, n: number): string {
   return `${turnId}_call_${String(n)}`
 }
+
+/** Time between pieces of a streamed answer: about the pace of a small local model. */
+const DELTA_MS = 35
+
+/** The answer in pieces of two words (and the spaces after them), joined back exactly. */
+function pieces(text: string): readonly string[] {
+  const words = text.match(/\s*\S+\s*/g) ?? []
+  return Array.from({ length: Math.ceil(words.length / 2) }, (_, i) =>
+    words.slice(i * 2, i * 2 + 2).join(''),
+  )
+}
+
+/** Stream `text` as `answer.delta` events the way the core does before its `final`. */
+export async function* streamAnswer(
+  ctx: Pick<ScriptContext, 'pause'>,
+  text: string,
+): AsyncGenerator<Extract<TurnEventPayload, { type: 'answer.delta' }>, void> {
+  const all = pieces(text)
+  for (const [index, piece] of all.entries()) {
+    if (index > 0) await ctx.pause(DELTA_MS)
+    yield index === 0
+      ? { type: 'answer.delta', text: piece, reset: true }
+      : { type: 'answer.delta', text: piece }
+  }
+}

@@ -8,6 +8,7 @@ import { ErrorNote } from '../ui/ErrorNote.js'
 import { Thinking } from '../ui/Thinking.js'
 import { PlanStrip } from './PlanStrip.js'
 import { Timeline } from './Timeline.js'
+import { isStreaming } from '../ui/streaming.js'
 
 function host(location: string): string {
   try {
@@ -98,13 +99,20 @@ export function TurnBlock({ view, onAnswer }: Props) {
           }}
         />
       )}
-      {running && <Thinking label={nothingYet(view) ? 'Thinking' : 'Working'} />}
+      {running && !isStreaming(view) && (
+        <Thinking label={nothingYet(view) ? 'Thinking' : 'Working'} />
+      )}
       {view.error !== null && (
         <ErrorNote
           message={view.error.message}
           code={view.error.code}
           recoverable={view.error.recoverable}
         />
+      )}
+      {isStreaming(view) && (
+        <div class="answer answer-streaming" aria-busy="true">
+          <Markdown source={view.draft} />
+        </div>
       )}
       {view.answer !== null && (
         <div class={`answer answer-${view.ending ?? 'answered'}`}>

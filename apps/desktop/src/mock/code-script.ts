@@ -1,5 +1,5 @@
 import type { TurnEventPayload } from '@sirus/contracts'
-import { callId, modelRef, type Script, type ScriptContext } from './script-kit.js'
+import { callId, modelRef, streamAnswer, type Script, type ScriptContext } from './script-kit.js'
 
 const STEPS = [
   { id: 's1', title: 'Read the failing test' },
@@ -96,6 +96,9 @@ const CALLS = {
   },
 } as const satisfies Record<string, Call>
 
+const CODE_SUMMARY =
+  'Fixed the flaky retry test. The back-off grew **linearly** instead of doubling, so the third attempt fired too early. `retry()` now waits `BASE_DELAY * 2 ** attempt`, and all 6 tests pass.'
+
 export const codeScript: Script = async function* (ctx) {
   yield {
     type: 'turn.started',
@@ -151,11 +154,11 @@ export const codeScript: Script = async function* (ctx) {
   }
   yield* run(ctx, { ...CALLS.c4, n: 5 })
   yield { type: 'step.finished', stepId: 's4', status: 'done' }
+  yield* streamAnswer(ctx, CODE_SUMMARY)
   yield {
     type: 'final',
     result: {
-      summary:
-        'Fixed the flaky retry test. The back-off grew **linearly** instead of doubling, so the third attempt fired too early. `retry()` now waits `BASE_DELAY * 2 ** attempt`, and all 6 tests pass.',
+      summary: CODE_SUMMARY,
       artifactIds: ['art_1'],
       sources: [{ n: 1, title: 'src/retry.ts#L16', location: 'src/retry.ts#L16', kind: 'file' }],
       assumptions: [],

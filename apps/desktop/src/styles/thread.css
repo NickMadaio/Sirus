@@ -598,3 +598,24 @@ a.source:hover {
   color: var(--text-dim);
   background: linear-gradient(90deg, rgba(255, 255, 255, 0.1), transparent) top / 100% 1px no-repeat;
 }
+
+/* The answer while its words are still arriving (home and chat bar): a soft accent caret
+   after the last line. The global reduced-motion rule stops the blink, so it holds still. */
+.answer-streaming .md > :last-child:not(ul, ol)::after,
+.answer-streaming .md > :is(ul, ol):last-child > li:last-child::after {
+  content: '';
+  display: inline-block;
+  width: 0.5ch;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -0.15em;
+  border-radius: 1px;
+  background: rgb(var(--accent-rgb) / 0.75);
+  animation: caret-blink 1.05s steps(1) infinite;
+}
+
+@keyframes caret-blink {
+  50% {
+    opacity: 0;
+  }
+}

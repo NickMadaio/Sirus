@@ -130,6 +130,25 @@ describe('TurnBlock', () => {
     })
   })
 
+  it('draws the streaming draft with a caret instead of Thinking, then the final answer', () => {
+    const start = [
+      { type: 'turn.started', mode: 'chat', model: MODEL, text: 'q' },
+      { type: 'turn.state', state: 'running' },
+      { type: 'answer.delta', text: 'Hello', reset: true },
+      { type: 'answer.delta', text: ' there' },
+    ] as const
+    const draftView = replayTurn(stamp('t', start))
+    if (draftView === null) throw new Error('no view')
+    const onAnswer = vi.fn()
+    const { container, rerender } = render(h(TurnBlock, { view: draftView, onAnswer }))
+    expect(screen.getByText('Hello there')).toBeTruthy()
+    expect(container.querySelector('.answer-streaming')).not.toBeNull()
+    expect(screen.queryByText('Thinking')).toBeNull()
+    expect(screen.queryByText('Working')).toBeNull()
+    rerender(h(TurnBlock, { view: view(), onAnswer }))
+    expect(container.querySelector('.answer-streaming')).toBeNull()
+  })
+
   it('does not link file sources or unsafe URLs', () => {
     const events = stamp('t', [
       { type: 'turn.started', mode: 'chat', model: MODEL, text: 'q' },
