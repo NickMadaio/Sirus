@@ -1,0 +1,1 @@
+<!DOCTYPE html><html><body><script>var ytInitialPlayerResponse = {"videoDetails":{"title":"Silent demo of tool calling","author":"Quiet","viewCount":"900"}};</script></body></html>
