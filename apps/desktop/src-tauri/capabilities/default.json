@@ -3,9 +3,5 @@
   "identifier": "default",
   "description": "What the three SIRUS windows may do. The bubble and chat bar are created in Rust and share this set.",
   "windows": ["home", "bubble", "chatbar"],
-  "permissions": [
-    "core:default",
-    "core:window:allow-hide",
-    "core:event:default"
-  ]
+  "permissions": ["core:default", "core:window:allow-hide", "core:event:default"]
 }
