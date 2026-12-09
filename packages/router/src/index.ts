@@ -89,4 +89,10 @@ export {
   type SubTaskRequest,
   type SubtaskBus,
 } from './delegate.js'
-export { runRouted, type Attempt, type Offer, type RoutedPlan } from './routed-run.js'
+export {
+  runRouted,
+  type Attempt,
+  type EscalationContext,
+  type Offer,
+  type RoutedPlan,
+} from './routed-run.js'

@@ -181,6 +181,17 @@ describe('orchestrator on: the cold-model question', () => {
     expect(modelsCalled(t)).toEqual(['big:27b'])
   })
 
+  it('names the model that runs after a yes, and the delegate sub-agent follows it', async () => {
+    const reply = call('d1', 'delegate', { task: 'look it up' })
+    const { t, events } = await run(
+      { script: [reply, say('sub result'), say('done')] },
+      { ...research, ask: answerWith('load') },
+    )
+    const notes = events.flatMap((e) => (e.type === 'progress.note' ? [e.text] : []))
+    expect(notes).toContain('Using big:27b.')
+    expect(modelsCalled(t)).toEqual(['big:27b', 'big:27b', 'big:27b'])
+  })
+
   it('uses a model the user assigned to the role', async () => {
     const { t } = await run(
       {
@@ -218,6 +229,7 @@ describe('orchestrator on: escalation', () => {
     expect(question?.kind === 'question' && question.question.prompt).toContain(
       'm:4b struggled with this. Retry with big:27b?',
     )
+    expect(question?.kind === 'question' && question.question.prompt).toContain('starts over')
     expect(names(events, 'final')).toHaveLength(1)
     expect(finalOf(events)).toMatchObject({ summary: 'the big model did it', ending: 'answered' })
     expect(checkTurnStream(events)).toEqual([])

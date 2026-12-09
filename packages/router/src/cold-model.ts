@@ -30,23 +30,16 @@ const seconds = (ms: number | undefined): string =>
 
 const gigabytes = (bytes: number): string => `${(bytes / GB).toFixed(1)} GB`
 
-function evictionDetail(plan: LoadPlan): string | undefined {
-  return plan.wouldEvict.length === 0
-    ? undefined
-    : `This would unload ${plan.wouldEvict.join(', ')}, which SIRUS loaded earlier.`
-}
-
 /** The question the user sees; its text carries the estimate (time and memory). */
 export function coldQuestion(input: ColdInput): Question {
   const { model, plan, fallback } = input
-  const detail = evictionDetail(plan)
   return {
     id: input.questionId,
     prompt:
       `Use ${model}? It isn't loaded; loading takes ${seconds(plan.estimateMs)} ` +
       `and uses about ${gigabytes(input.usesBytes)}.`,
     choices: [
-      { id: LOAD_CHOICE_ID, label: 'Load it', ...(detail === undefined ? {} : { detail }) },
+      { id: LOAD_CHOICE_ID, label: 'Load it' },
       { id: KEEP_CHOICE_ID, label: `Use ${fallback} instead` },
     ],
     defaultChoiceId: KEEP_CHOICE_ID,
@@ -82,6 +75,8 @@ export interface RetryInput {
   readonly questionId: string
   /** The cost of loading the larger model; absent when it is already loaded. */
   readonly cold?: { readonly estimateMs: number | undefined; readonly usesBytes: number }
+  /** Calls the first attempt made that change things (files, shell); a retry may repeat them. */
+  readonly sideEffectCalls?: number
 }
 
 /** A retry offer for a bigger model: the load estimate when it is cold, a plain offer if loaded. */
@@ -91,9 +86,15 @@ export function retryQuestion(input: RetryInput): Question {
     cold === undefined
       ? 'It is already loaded.'
       : `It isn't loaded; loading takes ${seconds(cold.estimateMs)} and uses about ${gigabytes(cold.usesBytes)}.`
+  const repeats = input.sideEffectCalls ?? 0
+  const made =
+    repeats > 0
+      ? ` ${fallback} already made ${String(repeats)} ${repeats === 1 ? 'call' : 'calls'} that change${repeats === 1 ? 's' : ''} things.`
+      : ''
+  const warning = `The retry starts over and may repeat actions already taken.${made}`
   return {
     id: input.questionId,
-    prompt: `${fallback} struggled with this. Retry with ${model}? ${cost}`,
+    prompt: `${fallback} struggled with this. Retry with ${model}? ${cost} ${warning}`,
     choices: [
       { id: LOAD_CHOICE_ID, label: `Retry with ${model}` },
       { id: KEEP_CHOICE_ID, label: `Keep ${fallback}'s answer` },

@@ -36,7 +36,8 @@ export interface DelegationSpec {
   readonly roles: Parameters<typeof pickModel>[0]['settingsRoles']
   /** The turn that is delegating. */
   readonly parent: Pick<TurnInput, 'turnId' | 'cwd' | 'text'>
-  readonly parentTarget: TurnTarget
+  /** The target the turn runs on now; it changes if the user accepts another model. */
+  readonly parentTarget: () => TurnTarget
 }
 
 /** A sub-agent cannot ask the user anything: an ask that arrives is refused. */
@@ -47,7 +48,8 @@ const STATE_OF = { answered: 'done', cancelled: 'cancelled' } as const
 
 /** A loaded model for the role, else the parent's own model. Never loads one. */
 async function targetFor(spec: DelegationSpec, role: SubTaskRequest['role']): Promise<TurnTarget> {
-  const { view, parentTarget } = spec
+  const { view } = spec
+  const parentTarget = spec.parentTarget()
   if (role === undefined || view === undefined) return parentTarget
   const pick = pickModel({
     role,

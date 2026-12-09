@@ -36,13 +36,10 @@ describe('decideCold', () => {
     expect(decision.question.defaultChoiceId).toBe('keep')
   })
 
-  it('asks for a quick load too, and says what it would unload', () => {
-    const decision = decideCold(
-      input({ action: 'load', estimateMs: 4_000, wouldEvict: ['old:9b'] }),
-    )
+  it('asks for a quick load too', () => {
+    const decision = decideCold(input({ action: 'load', estimateMs: 4_000 }))
     if (decision.kind !== 'ask') throw new Error('expected a question')
     expect(decision.question.prompt).toContain('about 4 s')
-    expect(decision.question.choices?.[0]?.detail).toContain('old:9b')
   })
 
   it('says "a while" when there is no estimate', () => {
@@ -79,6 +76,18 @@ describe('decideCold', () => {
 })
 
 describe('retryQuestion', () => {
+  it('warns that a retry starts over and may repeat actions, with a count when known', () => {
+    const base = { model: 'big:27b', fallback: 'small:4b', questionId: 'question_4' }
+    expect(retryQuestion(base).prompt).toContain('starts over')
+    expect(retryQuestion({ ...base, sideEffectCalls: 2 }).prompt).toContain(
+      'small:4b already made 2 calls that change things',
+    )
+    expect(retryQuestion({ ...base, sideEffectCalls: 1 }).prompt).toContain(
+      '1 call that changes things',
+    )
+    expect(retryQuestion({ ...base, sideEffectCalls: 0 }).prompt).not.toContain('already made')
+  })
+
   it('offers a retry with the bigger model, with the estimate when cold', () => {
     const cold = retryQuestion({
       model: 'big:27b',

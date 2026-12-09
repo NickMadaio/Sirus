@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { z } from 'zod'
 import {
   SirusError,
+  createToolRegistry,
+  defineTool,
+  toolOk,
+  type TurnEventPayload,
   checkTurnStream,
   createEventSequencer,
   type RunTurn,
@@ -102,6 +107,12 @@ describe('the cold-model question', () => {
     const events = await collect(runRouted(coldPlan(choose('load')), run))
     expect(checkTurnStream(events)).toEqual([])
     expect(modelsRun(calls())).toEqual(['big:27b'])
+  })
+
+  it('names the model that runs after a yes', async () => {
+    const { run } = scriptedRun([ending('answered')])
+    const events = await collect(runRouted(coldPlan(choose('load')), run))
+    expect(events.some((e) => e.type === 'progress.note' && e.text === 'Using big:27b.')).toBe(true)
   })
 
   it('treats an answer by "pick for me", or a broken answer, as a no', async () => {
@@ -236,7 +247,7 @@ describe('escalation', () => {
     expect(types(events)).not.toContain('question')
   })
 
-  it('ends as cancelled when the user cancels the retry question', async () => {
+  it('keeps the finished answer when the user cancels the retry question', async () => {
     const controller = new AbortController()
     const cancelAsk: AnswerScript = () => {
       controller.abort()
@@ -246,8 +257,69 @@ describe('escalation', () => {
     const first = attemptOf('small:4b', cancelAsk, controller.signal)
     const escalate = () => Promise.resolve(offerTo('big:27b', 'retry'))
     const events = await collect(runRouted(plan({ first, escalate }), run))
+    expect(checkTurnStream(events)).toEqual([])
     expect(events.filter((e) => e.type === 'final')).toHaveLength(1)
-    expect(events.at(-1)).toMatchObject({ type: 'turn.state', state: 'cancelled' })
+    expect(events.find((e) => e.type === 'final')).toMatchObject({
+      result: { ending: 'loop_detected', summary: 'Stopped: same call.' },
+    })
+    expect(events.at(-1)).toMatchObject({ type: 'turn.state', state: 'failed' })
+  })
+
+  it('tells the retry offer how many side-effecting calls the first attempt made', async () => {
+    const tool = (name: string, sideEffects: 'none' | 'local') =>
+      defineTool({
+        name,
+        description: name,
+        inputSchema: z.object({}),
+        tier: 'auto',
+        sideEffects,
+        run: () => Promise.resolve(toolOk('ok')),
+      })
+    const call = (id: string, name: string): readonly TurnEventPayload[] => [
+      { type: 'tool.call', callId: id, name, label: name, args: {} },
+      {
+        type: 'tool.result',
+        callId: id,
+        status: 'ok',
+        summary: 'ok',
+        untrusted: false,
+        durationMs: 1,
+      },
+    ]
+    const { run } = scriptedRun([
+      [
+        ...call('c1', 'write_file'),
+        ...call('c2', 'read_file'),
+        ...call('c3', 'write_file'),
+        ...ending('loop_detected'),
+      ],
+    ])
+    const base = attemptOf('small:4b', choose('keep'))
+    const tools = createToolRegistry([tool('write_file', 'local'), tool('read_file', 'none')])
+    const first = { ...base, deps: { ...base.deps, tools } }
+    let seen: unknown
+    const escalate: RoutedPlan['escalate'] = (_verdict, _attempt, context) => {
+      seen = context
+      return Promise.resolve(undefined)
+    }
+    await collect(runRouted(plan({ first, escalate }), run))
+    expect(seen).toEqual({ sideEffectCalls: 2 })
+  })
+
+  it('sums the stats of both runs after a retry', async () => {
+    const withStats = (steps: number, kind: 'loop_detected' | 'answered') =>
+      ending(kind).map((p) =>
+        p.type === 'final'
+          ? { ...p, result: { ...p.result, stats: { ...p.result.stats, steps, toolCalls: steps } } }
+          : p,
+      )
+    const { run } = scriptedRun([withStats(3, 'loop_detected'), withStats(2, 'answered')])
+    const first = attemptOf('small:4b', choose('load'))
+    const escalate = () => Promise.resolve(offerTo('big:27b', 'retry'))
+    const events = await collect(runRouted(plan({ first, escalate }), run))
+    expect(events.find((e) => e.type === 'final')).toMatchObject({
+      result: { stats: { steps: 5, toolCalls: 5 } },
+    })
   })
 })
 

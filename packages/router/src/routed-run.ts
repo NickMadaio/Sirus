@@ -10,6 +10,7 @@ import {
   type TurnEvent,
   type TurnEventPayload,
   type TurnInput,
+  type TurnStats,
 } from '@sirus/contracts'
 import { LOAD_CHOICE_ID } from './cold-model.js'
 import {
@@ -40,12 +41,24 @@ export interface RoutedPlan {
   readonly notes?: readonly string[]
   /** Asked before the first run, when the chosen model is not loaded. */
   readonly cold?: Offer
-  /** Asked after a run that struggled; absent means no suggestion beyond a note. */
-  /** Given why, and the attempt that struggled, the offer of a larger model (if there is one). */
-  readonly escalate?: (verdict: EscalationVerdict, struggled: Attempt) => Promise<Offer | undefined>
+  /**
+   * Asked after a run that struggled: given why, the attempt that struggled and what it did, the
+   * offer of a larger model (if there is one). Absent means no suggestion beyond a note.
+   */
+  readonly escalate?: (
+    verdict: EscalationVerdict,
+    struggled: Attempt,
+    context: EscalationContext,
+  ) => Promise<Offer | undefined>
   readonly stepCap: number
   /** Where `delegate` puts its subtask events. */
   readonly bus: SubtaskBus
+}
+
+/** What the struggling attempt did, for the retry offer's warning. */
+export interface EscalationContext {
+  /** Calls that change things (files, shell) made by the attempt; a retry may repeat them. */
+  readonly sideEffectCalls: number
 }
 
 interface Ctx {
@@ -72,21 +85,55 @@ const isEnding = (event: TurnEvent): boolean =>
 
 const note = (ctx: Ctx, text: string): TurnEvent => ctx.stamp({ type: 'progress.note', text })
 
+/** Sum two runs' stats: a retried turn reports the work of both. */
+function addStats(a: TurnStats, b: TurnStats): TurnStats {
+  return {
+    steps: a.steps + b.steps,
+    toolCalls: a.toolCalls + b.toolCalls,
+    repairs: a.repairs + b.repairs,
+    promptTokens: a.promptTokens + b.promptTokens,
+    evalTokens: a.evalTokens + b.evalTokens,
+    durationMs: a.durationMs + b.durationMs,
+  }
+}
+
+interface RelayOptions {
+  /** Drop the loop's own `turn.started` and first `working` state (already sent). */
+  readonly skipStart: boolean
+  /** Keep the `final` and terminal state back for the caller to decide. */
+  readonly hold: boolean
+  /** Stats of an earlier run to add into this run's `final`. */
+  readonly carry?: TurnStats
+}
+
+function finalWithCarry(event: TurnEvent, carry: TurnStats | undefined): TurnEventPayload {
+  const payload = payloadOf(event)
+  if (carry === undefined || payload.type !== 'final') return payload
+  return { ...payload, result: { ...payload.result, stats: addStats(carry, payload.result.stats) } }
+}
+
 /** Pass the loop's events on, restamped, with `delegate`'s subtask events in their place. */
 async function* relay(
   ctx: Ctx,
   attempt: Attempt,
-  options: { readonly skipStart: boolean; readonly hold: boolean },
+  options: RelayOptions,
 ): AsyncGenerator<TurnEvent, Relayed> {
   let seen: readonly TurnEvent[] = []
   let held: readonly TurnEvent[] = []
+  let skipped = { started: !options.skipStart, working: !options.skipStart }
   for await (const event of ctx.run(attempt.input, attempt.deps)) {
-    const index = seen.length
     seen = [...seen, event]
     for (const queued of ctx.plan.bus.drain()) yield ctx.stamp(queued)
-    if (options.skipStart && index < 2) continue
+    if (!skipped.started && event.type === 'turn.started') {
+      skipped = { ...skipped, started: true }
+      continue
+    }
+    if (!skipped.working && event.type === 'turn.state' && event.state === 'working') {
+      skipped = { ...skipped, working: true }
+      continue
+    }
     if (options.hold && isEnding(event)) held = [...held, event]
-    else yield ctx.stamp(payloadOf(event))
+    else yield ctx.stamp(finalWithCarry(event, options.carry))
   }
   for (const queued of ctx.plan.bus.drain()) yield ctx.stamp(queued)
   return { seen, held }
@@ -154,18 +201,38 @@ function* opening(ctx: Ctx): Generator<TurnEvent> {
   for (const text of ctx.plan.notes ?? []) yield note(ctx, text)
 }
 
+/** How many of an attempt's calls changed things, by the side effects its tools declare. */
+function countSideEffectCalls(attempt: Attempt, events: readonly TurnEvent[]): number {
+  return events.filter(
+    (event) =>
+      event.type === 'tool.call' &&
+      (attempt.deps.tools.get(event.name)?.sideEffects ?? 'none') !== 'none',
+  ).length
+}
+
+type RetryChoice = Attempt | 'cancelled' | undefined
+
 /** After a run that struggled: say so, and offer a retry with a larger model if there is one. */
-async function* suggestRetry(ctx: Ctx, attempt: Attempt, relayed: Relayed) {
+async function* suggestRetry(
+  ctx: Ctx,
+  attempt: Attempt,
+  relayed: Relayed,
+): AsyncGenerator<TurnEvent, RetryChoice> {
   const stats = statsFromEvents(relayed.seen, ctx.plan.stepCap)
   if (stats === undefined || attempt.deps.signal.aborted) return undefined
   const verdict = shouldEscalate(stats)
   if (!verdict.escalate) return undefined
   yield note(ctx, escalationNote(attempt.input.model.name, verdict.reasons))
-  const offer = await ctx.plan.escalate?.(verdict, attempt)
+  const context = { sideEffectCalls: countSideEffectCalls(attempt, relayed.seen) }
+  const offer = await ctx.plan.escalate?.(verdict, attempt, context)
   if (offer === undefined) return undefined
   const result = yield* putOffer(ctx, attempt, offer)
-  if (result.cancelled) return 'cancelled' as const
-  return result.attempt
+  return result.cancelled ? 'cancelled' : result.attempt
+}
+
+function finalStats(events: readonly TurnEvent[]): TurnStats | undefined {
+  const final = events.find((event) => event.type === 'final')
+  return final?.type === 'final' ? final.result.stats : undefined
 }
 
 /**
@@ -190,21 +257,26 @@ export async function* runRouted(plan: RoutedPlan, run: RunTurn): AsyncGenerator
       yield* cancelledEnd(ctx)
       return
     }
-    attempt = result.attempt ?? attempt
+    if (result.attempt !== undefined) {
+      attempt = result.attempt
+      yield note(ctx, `Using ${attempt.input.model.name}.`)
+    }
   }
   const relayed = yield* relay(ctx, attempt, {
     skipStart: opened,
     hold: plan.escalate !== undefined,
   })
   const retry = yield* suggestRetry(ctx, attempt, relayed)
-  if (retry === 'cancelled') {
-    yield* cancelledEnd(ctx)
-    return
-  }
-  if (retry !== undefined) {
+  if (retry !== undefined && retry !== 'cancelled') {
     yield note(ctx, `Retrying with ${retry.input.model.name}.`)
-    yield* relay(ctx, retry, { skipStart: true, hold: false })
+    const carry = finalStats(relayed.held)
+    yield* relay(ctx, retry, {
+      skipStart: true,
+      hold: false,
+      ...(carry === undefined ? {} : { carry }),
+    })
     return
   }
+  // Declined, or cancelled while asking: the first run's answer stands.
   for (const event of relayed.held) yield ctx.stamp(payloadOf(event))
 }

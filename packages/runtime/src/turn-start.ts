@@ -1,4 +1,5 @@
 import {
+  SirusError,
   createToolRegistry,
   parseContract,
   toIsoTimestamp,
@@ -64,11 +65,19 @@ function systemPrompt(ctx: StartContext, skill: Parameters<typeof promptForSkill
 }
 
 /** The attempt a yes would run: a failure to set it up means the turn carries on as it was. */
-function offerFrom(offer: ColdOffer | undefined, attemptFor: (t: TurnTarget) => Attempt) {
+function offerFrom(
+  offer: ColdOffer | undefined,
+  attemptFor: (t: TurnTarget) => Attempt,
+  onTarget: (t: TurnTarget) => void,
+) {
   if (offer === undefined) return undefined
+  const switchTo = (target: TurnTarget): Attempt => {
+    onTarget(target)
+    return attemptFor(target)
+  }
   return {
     question: offer.question,
-    accept: () => offer.accept().then(attemptFor, () => undefined),
+    accept: () => offer.accept().then(switchTo, () => undefined),
   } satisfies Offer
 }
 
@@ -87,6 +96,16 @@ function setupAttempts(
 ): TurnSetup {
   const { assembly } = ctx
   const bus = createSubtaskBus()
+  // The model the turn runs on now; it changes when the user accepts another one.
+  let current = selection.target
+  const onTarget = (target: TurnTarget): void => {
+    current = target
+    ctx.active.setModel(
+      spec.turnId,
+      { provider: assembly.provider.id, name: target.info.name },
+      { provider: assembly.provider, model: target.info.name, numCtx: target.numCtx },
+    )
+  }
   const base: readonly ToolDefinition[] =
     ctx.deps.tools ?? toolsForSkill(spec.skill, assembly.kit).list()
   const delegate =
@@ -99,31 +118,38 @@ function setupAttempts(
             view: select.routed.view,
             roles: ctx.routing.roles,
             parent: { turnId: spec.turnId, cwd: spec.cwd, text: spec.text },
-            parentTarget: selection.target,
+            parentTarget: () => current,
           }),
         ]
       : []
   const tools = createToolRegistry([...base, ...delegate])
   const attemptFor = (target: TurnTarget): Attempt => buildAttempt({ ...spec, tools }, target)
   const first = attemptFor(selection.target)
-  const cold = offerFrom(selection.cold, attemptFor)
+  const cold = offerFrom(selection.cold, attemptFor, onTarget)
   const coldPart = cold === undefined ? {} : { cold }
   if (!orchestrator) return { plan: undefined, first }
   const plan: RoutedPlan = {
     first,
-    notes: selection.notes,
+    notes: [
+      ...(ctx.routing.warning === undefined ? [] : [ctx.routing.warning]),
+      ...selection.notes,
+    ],
     stepCap: TIER_DEFAULTS[selection.target.profile.tier].stepCap,
     bus,
     ...coldPart,
-    escalate: async (verdict, struggled) => {
+    escalate: async (verdict, struggled, context) => {
       assembly.trace.write({
         ts: toIsoTimestamp(assembly.clock.now()),
         turnId: spec.turnId,
         kind: 'escalation',
         data: { model: struggled.input.model.name, reasons: [...verdict.reasons] },
       })
-      const offer = await escalationOffer(select, struggled.input.model.name).catch(() => undefined)
-      return offerFrom(offer, attemptFor)
+      const offer = await escalationOffer(
+        select,
+        struggled.input.model.name,
+        context.sideEffectCalls,
+      ).catch(() => undefined)
+      return offerFrom(offer, attemptFor, onTarget)
     },
   }
   return { plan, first }
@@ -188,6 +214,7 @@ function traceRoute(ctx: StartContext, turnId: string, chosen: Chosen, orchestra
     kind: 'guard',
     data: {
       kind: 'route',
+      ...(ctx.routing.warning === undefined ? {} : { policyWarning: ctx.routing.warning }),
       skill: decision.skill,
       role: decision.role,
       source: decision.source,
@@ -214,14 +241,10 @@ interface Launch {
 function launch(ctx: StartContext, job: Launch) {
   const { assembly, active } = ctx
   const { turnId } = job.first.input
-  active.add({
-    turnId,
-    sessionId: job.sessionId,
-    model: job.first.input.model,
-    controller: job.controller,
-    reader: { provider: assembly.provider, model: job.target.info.name, numCtx: job.target.numCtx },
-    state: 'working',
-    inbox: [],
+  active.setModel(turnId, job.first.input.model, {
+    provider: assembly.provider,
+    model: job.target.info.name,
+    numCtx: job.target.numCtx,
   })
   assembly.provenance.begin(turnId, job.text)
   const feed = createEventFeed<TurnEvent>()
@@ -252,41 +275,72 @@ function launch(ctx: StartContext, job: Launch) {
   return { feed, done }
 }
 
-/** Start one turn: route it, pick its model, and run it into the session. */
+/** Route the request and set up the turn; the turn is already registered, so cancel works. */
+async function prepare(
+  ctx: StartContext,
+  options: ParsedOptions,
+  turnId: string,
+  session: SessionRecord,
+  extra: { readonly ask: Ask | undefined; readonly signal: AbortSignal },
+) {
+  const orchestrator = options.orchestrator === true
+  const chosen = await choose(ctx, options, extra.signal, orchestrator)
+  if (extra.signal.aborted) throw new SirusError('cancelled', 'Cancelled')
+  const { skill } = chosen.routed.decision
+  const spec = {
+    assembly: ctx.assembly,
+    turnId,
+    projectId: session.projectId,
+    cwd: ctx.config.workspaceRoots[0] ?? '/',
+    history: session.history,
+    text: options.text,
+    skill,
+    callMode: options.callMode,
+    systemPrompt: systemPrompt(ctx, skill, orchestrator),
+    ask: extra.ask === undefined ? ctx.pending.askFor(turnId) : settled(extra.ask),
+    signal: extra.signal,
+    drain: { drain: () => ctx.active.drain(turnId) },
+  }
+  const setup = setupAttempts(ctx, spec, chosen.select, chosen.selection, orchestrator)
+  traceRoute(ctx, turnId, chosen, orchestrator)
+  return { chosen, skill, orchestrator, ...setup }
+}
+
+/** Start one turn: register it, route it, pick its model, and run it into the session. */
 export async function beginTurn(
   ctx: StartContext,
   rawOptions: StartTurnOptions,
   sessionId: string,
   release: () => void,
 ): Promise<StartedTurn> {
-  const { assembly, config } = ctx
+  const { assembly, active } = ctx
   const { ask: customAsk, signal: outer, ...rest } = rawOptions
   const options = parseContract(StartTurnOptionsSchema, rest, 'turn options')
   const session = await ctx.store.read(sessionId)
   const controller = new AbortController()
   const signal =
     outer === undefined ? controller.signal : AbortSignal.any([controller.signal, outer])
-  const orchestrator = options.orchestrator === true
-  const chosen = await choose(ctx, options, signal, orchestrator)
-  const { skill } = chosen.routed.decision
   const turnId = assembly.idGen.next('turn')
-  const spec = {
-    assembly,
+  // Registered before routing, which can take a while (a model call), so it can be cancelled.
+  const provisional = { provider: assembly.provider.id, name: options.model ?? '(choosing)' }
+  active.add({
     turnId,
-    projectId: session.projectId,
-    cwd: config.workspaceRoots[0] ?? '/',
-    history: session.history,
-    text: options.text,
-    skill,
-    callMode: options.callMode,
-    systemPrompt: systemPrompt(ctx, skill, orchestrator),
-    ask: customAsk === undefined ? ctx.pending.askFor(turnId) : settled(customAsk),
-    signal,
-    drain: { drain: () => ctx.active.drain(turnId) },
+    sessionId,
+    model: provisional,
+    controller,
+    reader: { provider: assembly.provider, model: provisional.name, numCtx: 0 },
+    state: 'working',
+    inbox: [],
+  })
+  let prepared: Awaited<ReturnType<typeof prepare>>
+  try {
+    prepared = await prepare(ctx, options, turnId, session, { ask: customAsk, signal })
+  } catch (error) {
+    active.remove(turnId)
+    throw error
   }
-  const { plan, first } = setupAttempts(ctx, spec, chosen.select, chosen.selection, orchestrator)
+  const { chosen, skill, orchestrator, plan, first } = prepared
   const { target } = chosen.selection
-  traceRoute(ctx, turnId, chosen, orchestrator)
   const { feed, done } = launch(ctx, {
     sessionId, session, first, plan, controller, skill, target, text: options.text, release,
   }) // prettier-ignore

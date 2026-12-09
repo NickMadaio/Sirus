@@ -22,6 +22,8 @@ export interface ActiveTurns {
   /** Take the queued commands, leaving none. */
   drain(turnId: string): readonly TurnCommand[]
   enqueue(turnId: string, command: TurnCommand): void
+  /** Change the model a running turn is on (the router picks it after the turn is registered). */
+  setModel(turnId: string, model: ModelRef, reader: VerdictReader): void
   observe(turnId: string, event: TurnEvent): void
 }
 
@@ -47,6 +49,9 @@ export function createActiveTurns(): ActiveTurns {
     },
     enqueue: (turnId, command) => {
       replace(turnId, (turn) => ({ ...turn, inbox: [...turn.inbox, command] }))
+    },
+    setModel: (turnId, model, reader) => {
+      replace(turnId, (turn) => ({ ...turn, model, reader }))
     },
     observe: (turnId, event) => {
       if (event.type === 'turn.state') replace(turnId, (turn) => ({ ...turn, state: event.state }))

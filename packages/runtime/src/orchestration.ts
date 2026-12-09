@@ -155,6 +155,7 @@ export function largerPick(
 export async function escalationOffer(
   input: SelectInput,
   current: string,
+  sideEffectCalls: number,
 ): Promise<ColdOffer | undefined> {
   const view = input.routed.view
   const info = view?.roster.find((model) => model.name === current)
@@ -162,7 +163,7 @@ export async function escalationOffer(
   const pick = largerPick(view, info, input.routing.roles)
   if (pick === undefined) return undefined
   const questionId = input.assembly.idGen.next('question')
-  const base = { model: pick.name, fallback: current, questionId }
+  const base = { model: pick.name, fallback: current, questionId, sideEffectCalls }
   if (pick.isLoaded) {
     return {
       question: retryQuestion(base),

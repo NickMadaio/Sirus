@@ -59,19 +59,23 @@ export function isGitRepo(dir: string): boolean {
 export interface Routing {
   readonly table: PolicyTable
   readonly roles: RoleAssignments | undefined
-  view(): Promise<ModelView>
+  /** Set when the user's policy was invalid and the shipped table is used instead. */
+  readonly warning: string | undefined
+  view(signal?: AbortSignal): Promise<ModelView>
   decide(input: DecideInput): Promise<Routed>
 }
 
 /** Models that chat; an embedding model is never a candidate. Remembered by digest. */
-function chatFilter(provider: ModelProvider): (info: ModelInfo) => Promise<boolean> {
+function chatFilter(
+  provider: ModelProvider,
+): (info: ModelInfo, signal?: AbortSignal) => Promise<boolean> {
   let known: ReadonlyMap<string, boolean> = new Map()
-  return async (info) => {
+  return async (info, signal) => {
     const key = `${info.name}@${info.digest}`
     const cached = known.get(key)
     if (cached !== undefined) return cached
     const chats = await provider
-      .showModel(info.name)
+      .showModel(info.name, signal)
       .then((details) => !details.capabilities.embedding)
       .catch(() => true)
     known = new Map([...known, [key, chats]])
@@ -103,14 +107,28 @@ function routerModelFrom(view: ModelView, deps: RoutingDeps): RouterModel | unde
   return { provider: deps.provider, model: pick.name, numCtx: hit.contextLength, keepAlive, think }
 }
 
+function loadPolicy(raw: unknown): { table: PolicyTable; warning: string | undefined } {
+  if (raw === undefined) return { table: DEFAULT_POLICY, warning: undefined }
+  try {
+    return { table: resolvePolicy(raw), warning: undefined }
+  } catch (error) {
+    const why = error instanceof Error ? error.message.split('\n')[0] : 'invalid'
+    const warning = `Your router policy was not used (${why}); using the shipped one.`
+    return { table: DEFAULT_POLICY, warning }
+  }
+}
+
 /** The router's view of this machine: its policy, its models, and the routing decision. */
 export function createRouting(deps: RoutingDeps): Routing {
-  const table = deps.policy === undefined ? DEFAULT_POLICY : resolvePolicy(deps.policy)
+  const { table, warning } = loadPolicy(deps.policy)
   const isChat = chatFilter(deps.provider)
-  async function view(): Promise<ModelView> {
+  async function view(signal?: AbortSignal): Promise<ModelView> {
     const { provider } = deps
-    const [all, resident] = await Promise.all([provider.listModels(), provider.loadedModels()])
-    const flags = await Promise.all(all.map(isChat))
+    const [all, resident] = await Promise.all([
+      provider.listModels(signal),
+      provider.loadedModels(signal),
+    ])
+    const flags = await Promise.all(all.map((info) => isChat(info, signal)))
     const roster = all.filter((_, index) => flags[index] === true)
     const entries = await Promise.all(
       roster.map(async (info) => {
@@ -134,10 +152,10 @@ export function createRouting(deps: RoutingDeps): Routing {
       explicitSkill: explicit,
     })
     if (!input.orchestrator) return { decision: await route({ features, table }), view: undefined }
-    const models = await view().catch(() => undefined)
+    const models = await view(input.signal).catch(() => undefined)
     const router = models === undefined ? undefined : routerModelFrom(models, deps)
     const decision = await route({ features, table, router, signal: input.signal })
     return { decision, view: models }
   }
-  return { table, roles: deps.roles, view, decide }
+  return { table, roles: deps.roles, warning, view, decide }
 }

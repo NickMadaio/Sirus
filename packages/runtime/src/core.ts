@@ -1,9 +1,4 @@
-import {
-  SirusError,
-  parseContract,
-  toIsoTimestamp,
-  type AskRequest,
-} from '@sirus/contracts'
+import { SirusError, parseContract, toIsoTimestamp, type AskRequest } from '@sirus/contracts'
 import type { UndoResult } from '@sirus/tools'
 import { createActiveTurns } from './active-turns.js'
 import type { AnswerResult } from './answers.js'
