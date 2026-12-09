@@ -14,8 +14,7 @@ body {
   font: 400 13px/1.5 var(--font-sans);
   color: var(--text);
   background:
-    radial-gradient(900px 600px at 18% -10%, rgb(var(--accent-rgb) / 0.09), transparent 60%),
-    radial-gradient(800px 600px at 105% 110%, rgb(var(--violet-rgb) / 0.07), transparent 60%),
+    radial-gradient(900px 560px at 50% -12%, rgb(var(--star-rgb) / 0.05), transparent 62%),
     var(--bg);
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
@@ -46,7 +45,7 @@ button:disabled {
 }
 
 :focus-visible {
-  outline: 2px solid rgb(var(--accent-rgb) / 0.75);
+  outline: 2px solid rgb(var(--star-rgb) / 0.6);
   outline-offset: 2px;
   border-radius: var(--r-xs);
 }

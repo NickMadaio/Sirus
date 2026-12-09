@@ -1,11 +1,11 @@
-/* The plate: ink at partial alpha, a white top sheen, a gradient hairline in the hue. */
+/* The plate: graphite glass, a faint top sheen, a still hairline. No coloured rims. */
 .card {
   --hue: var(--accent-rgb);
   position: relative;
   border-radius: var(--r-card);
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.008)), var(--plate);
-  box-shadow: 0 12px 28px rgb(var(--hue) / 0.06);
+    linear-gradient(180deg, rgba(235, 240, 255, 0.04), rgba(235, 240, 255, 0.006)), var(--plate);
+  box-shadow: var(--shadow-float);
   backdrop-filter: var(--blur-glass);
 }
 .card::before {
@@ -16,9 +16,9 @@
   border-radius: inherit;
   background: linear-gradient(
     135deg,
-    rgb(var(--hue) / 0.4),
-    rgba(255, 255, 255, 0.09) 50%,
-    rgb(var(--hue) / 0.16)
+    var(--glass-border-hi),
+    var(--hairline) 50%,
+    var(--glass-border)
   );
   -webkit-mask:
     linear-gradient(#000 0 0) content-box,
@@ -39,7 +39,7 @@
   font: 600 12px/1 var(--font-sans);
   color: var(--text);
   background: rgb(var(--hue) / 0.07);
-  border: 1px solid rgb(var(--hue) / 0.5);
+  border: 1px solid rgb(var(--hue) / 0.4);
   transition: all var(--t-fast) var(--ease);
 }
 .pill small {
@@ -49,10 +49,10 @@
 .pill:hover:not(:disabled) {
   background: rgb(var(--hue) / 0.16);
   border-color: rgb(var(--hue) / 0.9);
-  box-shadow: 0 0 18px rgb(var(--hue) / 0.35);
+  box-shadow: 0 0 18px rgb(var(--hue) / 0.2);
 }
 .pill-accent {
-  box-shadow: 0 0 12px rgb(var(--hue) / 0.28);
+  box-shadow: 0 0 12px rgb(var(--hue) / 0.16);
 }
 .pill-red {
   --hue: var(--red-rgb);
@@ -106,7 +106,7 @@
   text-transform: uppercase;
   color: var(--tint);
   background: color-mix(in srgb, var(--tint) 8%, transparent);
-  border: 0.8px solid color-mix(in srgb, var(--tint) 45%, transparent);
+  border: 1px solid color-mix(in srgb, var(--tint) 45%, transparent);
   white-space: nowrap;
 }
 .chip-dot {
@@ -150,14 +150,14 @@
   box-shadow: 0 0 8px rgb(var(--violet-rgb) / 0.8);
 }
 
-/* The orb mark (brand, empty state). */
+/* The star mark (brand, empty state). */
 .orb-ring {
   display: inline-grid;
   place-items: center;
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  border: 1px solid rgb(var(--accent-rgb) / 0.35);
+  border: 1px solid rgb(var(--star-rgb) / 0.35);
 }
 .orb-ring-lg {
   width: 44px;
@@ -172,5 +172,5 @@
   height: 12px;
   border-radius: 50%;
   background: radial-gradient(circle, #fff 0%, var(--accent) 55%, rgb(var(--accent-rgb) / 0) 100%);
-  box-shadow: 0 0 12px rgb(var(--accent-rgb) / 0.85);
+  box-shadow: 0 0 12px rgb(var(--star-rgb) / 0.5);
 }

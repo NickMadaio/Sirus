@@ -1,37 +1,50 @@
-/* ORION's palette, converted from docs/orion-ui-reference. Dark only. */
+/* Starlight: graphite glass, a pale gold accent, a still white star glow. Dark only. */
 :root {
   color-scheme: dark;
 
-  --ink: #04060b;
-  --bg: #04060b;
+  --ink: #0a0b10;
+  --bg: #0a0b10;
+  --ink-rgb: 10 11 16;
 
-  --accent: #2ed4ff;
-  --chat: #4fb8ff;
-  --green: #5ceb99;
-  --orange: #ff9433;
-  --red: #ff6161;
-  --violet: #b385ff;
-  --lavender: #949eff;
-  --deep: #336bff;
+  --accent: #f3e7c4;
+  --chat: #ebf0ff;
+  --green: #9fe0b4;
+  --orange: #f5c86b;
+  --red: #ff8a8a;
+  --violet: #d6c4ff;
+  --lavender: #c9cdd8;
+  --deep: #8a8f9c;
 
   /* r g b triples, for rgb(var(--x) / alpha) */
-  --accent-rgb: 46 212 255;
-  --chat-rgb: 79 184 255;
-  --green-rgb: 92 235 153;
-  --orange-rgb: 255 148 51;
-  --red-rgb: 255 97 97;
-  --violet-rgb: 179 133 255;
+  --accent-rgb: 243 231 196;
+  --chat-rgb: 235 240 255;
+  --star-rgb: 235 240 255;
+  --green-rgb: 159 224 180;
+  --orange-rgb: 245 200 107;
+  --red-rgb: 255 138 138;
+  --violet-rgb: 214 196 255;
 
-  --text: rgba(255, 255, 255, 0.94);
-  --text-soft: rgba(255, 255, 255, 0.62);
-  --text-dim: rgba(255, 255, 255, 0.38);
-  --line: rgba(255, 255, 255, 0.09);
-  --hairline: rgba(255, 255, 255, 0.08);
+  /* Per-skill tints; the composer maps data-skill onto --skill-rgb. */
+  --skill-rgb: 235 240 255;
+  --skill-auto-rgb: 235 240 255;
+  --skill-chat-rgb: 235 240 255;
+  --skill-code-rgb: 243 231 196;
+  --skill-research-rgb: 185 228 201;
+  --skill-computer-rgb: 246 193 168;
+
+  --text: #eef1f8;
+  --text-soft: #c9cdd8;
+  --text-dim: #8a8f9c;
+  --line: rgba(235, 240, 255, 0.12);
+  --hairline: rgba(235, 240, 255, 0.08);
+  --glass: rgba(14, 15, 20, 0.74);
+  --glass-border: rgba(235, 240, 255, 0.16);
+  --glass-border-hi: rgba(235, 240, 255, 0.28);
 
   --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, monospace;
-  --font-display: ui-rounded, 'SF Pro Rounded', -apple-system, system-ui, sans-serif;
-  --font-serif: ui-serif, 'New York', 'Iowan Old Style', Georgia, serif;
+  --font-display: var(--font-sans);
+  --font-serif: var(--font-sans);
 
   /* Type scale (ORION: meta 10, small 12, body 13, prose 14, title 15). */
   --fs-meta: 10px;
@@ -51,9 +64,10 @@
   --r-l: 12px;
   --r-approval: 14px;
   --r-xl: 16px;
-  --r-card: 20px;
-  --r-palette: 26px;
+  --r-card: 14px;
+  --r-palette: 18px;
   --r-pill: 999px;
+  --r-menu: 12px;
 
   /* Glass: white veils for fills and hairlines, ink plates for panels. */
   --w03: rgba(255, 255, 255, 0.03);
@@ -63,11 +77,11 @@
   --w08: rgba(255, 255, 255, 0.08);
   --w12: rgba(255, 255, 255, 0.12);
   --w20: rgba(255, 255, 255, 0.2);
-  --plate: rgba(4, 6, 11, 0.62);
-  --plate-strong: rgba(4, 6, 11, 0.84);
-  --plate-solid: rgba(4, 6, 11, 0.94);
+  --plate: rgba(14, 15, 20, 0.74);
+  --plate-strong: rgba(14, 15, 20, 0.88);
+  --plate-solid: rgba(14, 15, 20, 0.96);
   --blur-glass: blur(24px) saturate(1.4);
-  --shadow-float: 0 24px 60px rgba(0, 0, 0, 0.45);
+  --shadow-float: 0 18px 48px rgba(0, 0, 0, 0.45);
 
   /* Motion: things settle, they do not bounce. 120-220 ms for UI, longer only for the hero. */
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
