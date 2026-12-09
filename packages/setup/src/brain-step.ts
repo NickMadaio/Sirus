@@ -15,11 +15,13 @@ import {
   locateBrain,
   locatorFilePath,
   nodeBrainFs,
+  readMarker,
   type BrainFs,
   type BrainHandle,
   type BrainSetupResult,
   type FindBrainResult,
 } from '@sirus/memory'
+import { brainDisplayName, toCandidates } from './brain-candidates.js'
 import type { SetupDeps } from './types.js'
 
 const SYNC_MARKERS: readonly (readonly [RegExp, string])[] = [
@@ -57,6 +59,7 @@ function infoOf(handle: BrainHandle): BrainInfo {
     id: handle.marker.id,
     mode: handle.marker.mode,
     readOnly: handle.readOnly,
+    name: brainDisplayName(handle.marker.createdBy, handle.root),
   }
 }
 
@@ -72,17 +75,18 @@ async function syncNoteFor(deps: SetupDeps): Promise<string | undefined> {
 function toFind(result: FindBrainResult): Omit<SetupBrainFind, 'defaultPath' | 'scanned'> {
   switch (result.status) {
     case 'found':
-      return { status: 'found', reason: result.reason, brain: infoOf(result.brain), candidates: [] }
+      return {
+        status: 'found',
+        reason: result.reason,
+        brain: infoOf(result.brain),
+        source: result.source,
+        candidates: [],
+      }
     case 'choose':
       return {
         status: 'choose',
         reason: result.reason,
-        candidates: result.candidates.map((candidate) => ({
-          path: candidate.root,
-          id: candidate.marker.id,
-          noteCount: candidate.noteCount,
-          lastModifiedMs: candidate.lastModifiedMs,
-        })),
+        candidates: toCandidates(result.candidates, result.folders),
       }
     case 'unavailable':
       return {
@@ -260,12 +264,17 @@ async function assertAdoptable(
   target: string,
 ): Promise<void> {
   if (body.action !== 'adopt' || body.confirmEmpty === true) return
+  if (await hasMarker(deps, target)) return
   if (await hasNotes(deps.brainFs ?? nodeBrainFs, target)) return
   throw new SirusError(
     'validation',
     'That folder has no notes (.md files) in it. Confirm to use it as a brain anyway.',
     { details: { needsConfirm: 'empty-folder' } },
   )
+}
+
+async function hasMarker(deps: SetupDeps, target: string): Promise<boolean> {
+  return (await readMarker(deps.brainFs ?? nodeBrainFs, target)).kind === 'ok'
 }
 
 async function run(
@@ -279,7 +288,10 @@ async function run(
     ...(deps.brainFs === undefined ? {} : { fs: deps.brainFs }),
   }
   if (body.action === 'create') return createBrain(target, options)
-  if (body.action === 'adopt') return adoptBrain(target, options)
+  if (body.action === 'adopt' && !(await hasMarker(deps, target))) {
+    return adoptBrain(target, options)
+  }
+  // A folder the user chose that is already a brain is used as it is.
   return locateBrain(target, options)
 }
 

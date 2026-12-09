@@ -1,10 +1,11 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "home",
-  "description": "What only the home window may do: open the brain folder, and show or ask about notifications. The chat bar never gets these.",
+  "description": "What only the home window may do: open the brain folder, choose a folder, and show or ask about notifications. The chat bar never gets these.",
   "windows": ["home"],
   "permissions": [
     "allow-open-brain-folder",
+    "allow-pick-folder",
     "allow-notify-permission",
     "allow-notify-request-permission",
     "allow-notify-show",

@@ -119,44 +119,21 @@ describe('SetupFlow', () => {
     ).not.toHaveLength(0)
   })
 
-  it('creates a brain from the default folder', async () => {
+  it('creates a brain at the default folder', async () => {
     const { client } = await draw()
     next()
     await screen.findByRole('heading', { level: 2, name: 'Brain' })
-    const input = await screen.findByDisplayValue('~/Documents/Brain')
-    fireEvent.input(input, { target: { value: '~/Notes/My Brain' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Create brain' }))
-    expect(await screen.findByText(/Brain ready at/)).toBeTruthy()
-    expect((await client.setup.brain()).brain?.path).toBe('~/Notes/My Brain')
-  })
-
-  async function adoptWith(tick: boolean) {
-    const { client } = await draw()
-    const apply = vi.spyOn(client.setup, 'applyBrain')
-    next()
-    await screen.findByRole('heading', { level: 2, name: 'Brain' })
-    fireEvent.click(await screen.findByLabelText(/folder of notes/i))
-    if (tick) fireEvent.click(screen.getByRole('checkbox', { name: /no notes/i }))
-    fireEvent.click(screen.getByRole('button', { name: 'Use this folder' }))
-    await waitFor(() => {
-      expect(apply).toHaveBeenCalledTimes(1)
+    fireEvent.click(await screen.findByRole('button', { name: 'Create a new brain' }))
+    await waitFor(async () => {
+      expect((await client.setup.brain()).brain?.path).toBe('~/Documents/Brain')
     })
-    return apply.mock.calls[0]?.[0]
-  }
-
-  it('does not say yes to an empty folder unless the box is ticked', async () => {
-    expect(await adoptWith(false)).not.toHaveProperty('confirmEmpty')
   })
 
-  it('sends the yes for an empty folder when the box is ticked', async () => {
-    expect(await adoptWith(true)).toMatchObject({ action: 'adopt', confirmEmpty: true })
-  })
-
-  it('offers to look in Documents only on request, and explains why first', async () => {
+  it('searches without being asked, and explains the Documents prompt', async () => {
     await draw()
     next()
-    expect(await screen.findByText(/it only looks when you press the button/)).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Look in Documents' })).toBeTruthy()
+    expect(await screen.findByText('No brain found')).toBeTruthy()
+    expect(screen.getByText(/macOS may ask SIRUS for access to your Documents folder/)).toBeTruthy()
   })
 
   it('saves the search choice and says keys are coming soon', async () => {

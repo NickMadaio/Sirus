@@ -57,6 +57,14 @@ async function readCore(deps: TauriDeps): Promise<CoreInfo | undefined> {
   }
 }
 
+/** The folder dialog's answer: a path, or null for a cancel. Anything else is refused. */
+async function askForFolder(deps: TauriDeps): Promise<string | null> {
+  const answer = await deps.invoke<unknown>('pick_folder')
+  if (answer === null || answer === undefined) return null
+  if (typeof answer === 'string' && answer.trim() !== '') return answer
+  throw new Error('The folder dialog gave an answer SIRUS could not read.')
+}
+
 function buildNotify(deps: TauriDeps): NotifyHooks {
   return {
     permission: () => deps.invoke<PermissionState>('notify_permission'),
@@ -97,6 +105,7 @@ export function buildBridge(deps: TauriDeps, core: CoreInfo | undefined): SirusB
       }
     },
     openBrainFolder: () => deps.invoke<undefined>('open_brain_folder'),
+    pickFolder: () => askForFolder(deps),
     notify: buildNotify(deps),
   }
 }

@@ -120,12 +120,18 @@ export const BrainInfoSchema = z.object({
   id: z.string().min(1),
   mode: z.enum(['created', 'adopted']),
   readOnly: z.boolean(),
+  /** What to call it: "<Creator>'s brain" for a marked brain, else the folder's name. */
+  name: z.string().min(1).optional(),
 })
 export type BrainInfo = z.infer<typeof BrainInfoSchema>
 
 export const BrainCandidateSchema = z.object({
   path: z.string().min(1),
-  id: z.string().min(1),
+  /** A marked brain has an id; an unmarked folder has none until the user adopts it. */
+  id: z.string().min(1).optional(),
+  /** `brain` has a marker and is used as it is; `folder` is a notes folder SIRUS would adopt. */
+  kind: z.enum(['brain', 'folder']),
+  name: z.string().min(1),
   noteCount: z.number().int().nonnegative(),
   lastModifiedMs: z.number().nonnegative(),
 })
@@ -136,6 +142,8 @@ export const SetupBrainFindSchema = z.object({
   status: z.enum(['found', 'choose', 'unavailable', 'none']),
   reason: z.string(),
   brain: BrainInfoSchema.optional(),
+  /** Where a found brain came from. Only one found by the scan still has to be saved. */
+  source: z.enum(['settings', 'locator', 'scan']).optional(),
   candidates: z.array(BrainCandidateSchema),
   unavailablePath: z.string().optional(),
   /** Where "Create" puts a new brain unless the user picks a folder. */
