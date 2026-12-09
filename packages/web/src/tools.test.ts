@@ -1,0 +1,268 @@
+import { describe, expect, it } from 'vitest'
+import {
+  createFixedClock,
+  createMemoryTraceSink,
+  SirusError,
+  type ToolContext,
+  type TurnEvent,
+} from '@sirus/contracts'
+import { createPageReader } from './page-reader.js'
+import { collectSources, researchSystemPrompt } from './research.js'
+import { createSearchChain } from './search-chain.js'
+import { createWebTools } from './tools.js'
+import { nodeExec } from './exec.js'
+import { ARTICLE_HTML, CLOUDFLARE_HTML, JS_SHELL_HTML, ROBOTS_TXT } from './__fixtures__/pages.js'
+import { fakeClock, fakeFetch, type FakeRoute } from './__fixtures__/fake-fetch.js'
+import type { SearchProvider } from './types.js'
+
+const PAGE = 'https://docs.test/docs/caching'
+const ctx = (): ToolContext => ({
+  signal: new AbortController().signal,
+  turnId: 't1',
+  callId: 'c1',
+  cwd: '/',
+  trace: createMemoryTraceSink(),
+})
+
+function setup(
+  routes: Record<string, FakeRoute | Error> = {},
+  providers: SearchProvider[] = [],
+  extra = {},
+) {
+  const fake = fakeFetch({ [PAGE]: { body: ARTICLE_HTML }, ...routes })
+  const reader = createPageReader({ fetch: fake.fetch, clock: fakeClock(), ...extra })
+  const [search, read] = createWebTools({ search: createSearchChain(providers), reader })
+  if (search === undefined || read === undefined) throw new Error('tools missing')
+  return { search, read, reader, fake }
+}
+
+const answering: SearchProvider = {
+  id: 'fake',
+  search: () =>
+    Promise.resolve([
+      { title: 'Caching', url: 'https://docs.test/docs/caching#x', snippet: 'About   caching' },
+      { title: 'Other', url: 'https://docs.test/other', snippet: '' },
+    ]),
+}
+
+describe('tool definitions', () => {
+  it('are auto-tier, external, with generated schemas', () => {
+    const { search, read } = setup()
+    for (const tool of [search, read]) {
+      expect(tool.tier).toBe('auto')
+      expect(tool.sideEffects).toBe('external')
+    }
+    expect(search.spec.name).toBe('web_search')
+    expect(read.spec.name).toBe('read_page')
+    expect(search.inputSchema.safeParse({ query: 'x', limit: 11 }).success).toBe(false)
+    expect(search.inputSchema.parse({ query: 'x' })).toMatchObject({ limit: 5 })
+    expect(read.inputSchema.safeParse({ url: 'ftp://x.com' }).success).toBe(false)
+  })
+})
+
+describe('web_search', () => {
+  it('returns numbered, untrusted results with the provider', async () => {
+    const { search } = setup({}, [answering])
+    const result = await search.run({ query: 'caching', limit: 5, timeRange: 'week' }, ctx())
+    expect(result).toMatchObject({ ok: true, untrusted: true })
+    expect(result.content).toContain(
+      '[1] Caching\n    https://docs.test/docs/caching\n    About caching',
+    )
+    expect(result.content).toContain('[2] Other')
+    expect(result.content).toContain('via fake')
+  })
+
+  it('errors when nothing is configured, results are empty, or providers fail', async () => {
+    const none = await setup().search.run({ query: 'q', limit: 5 }, ctx())
+    expect(none).toMatchObject({ ok: false, error: { code: 'unsupported' } })
+    const empty: SearchProvider = { id: 'e', search: () => Promise.resolve([]) }
+    const noHits = await setup({}, [empty]).search.run({ query: 'q', limit: 5 }, ctx())
+    expect(noHits).toMatchObject({ ok: false, untrusted: true })
+    expect(noHits.content).toContain('No results')
+    const down: SearchProvider = {
+      id: 'd',
+      search: () => Promise.reject(new SirusError('timeout', 'slow')),
+    }
+    const failed = await setup({}, [down]).search.run({ query: 'q', limit: 5 }, ctx())
+    expect(failed.content).toContain('d: slow')
+  })
+})
+
+describe('read_page', () => {
+  it('returns a header and the best chunks for the query', async () => {
+    const { read } = setup()
+    const result = await read.run({ url: PAGE, query: 'Vary header', maxChars: 2000 }, ctx())
+    expect(result).toMatchObject({ ok: true, untrusted: true })
+    expect(result.content).toMatch(/^# Caching Headers Explained/)
+    expect(result.content).toContain('URL: https://docs.test/docs/caching')
+    expect(result.content).toContain('By: Ada Example | Published: 2026-03-04')
+    expect(result.content).toContain('Vary')
+  })
+
+  it('notes omitted sections when the budget is small', async () => {
+    const { read } = setup()
+    const cut = await read.run({ url: PAGE, maxChars: 500 }, ctx())
+    expect(cut.content).toContain('[cut:')
+    const section = (n: number) =>
+      `<h2>Part ${n}</h2><p>${`word${n} filler text. `.repeat(400)}</p>`
+    const big = `<html><body><article><h1>Big</h1>${[1, 2, 3, 4].map(section).join('')}</article></body></html>`
+    const { read: bigRead } = setup({ 'https://docs.test/big': { body: big } })
+    const result = await bigRead.run(
+      { url: 'https://docs.test/big', query: 'word3', maxChars: 5500 },
+      ctx(),
+    )
+    expect(result.content).toContain('more section(s) not shown')
+    expect(result.content).toContain('word3')
+  })
+
+  it('reports the verdict when the page is not ok', async () => {
+    const { read } = setup({
+      'https://docs.test/shell': { body: JS_SHELL_HTML },
+      'https://docs.test/cf': { body: CLOUDFLARE_HTML },
+    })
+    const shell = await read.run({ url: 'https://docs.test/shell', maxChars: 2000 }, ctx())
+    expect(shell).toMatchObject({ ok: false, untrusted: true })
+    expect(shell.content).toContain('js_shell')
+    const cf = await read.run({ url: 'https://docs.test/cf', maxChars: 2000 }, ctx())
+    expect(cf.content).toContain('challenge')
+  })
+})
+
+describe('page reader politeness', () => {
+  it('refuses private hosts, non-http URLs and robots-disallowed paths', async () => {
+    const { reader, fake } = setup({
+      'https://docs.test/robots.txt': { body: ROBOTS_TXT, contentType: 'text/plain' },
+      'https://docs.test/private/page': { body: ARTICLE_HTML },
+    })
+    expect((await reader.read('http://127.0.0.1:8080/admin')).note).toMatch(/private-network/)
+    expect((await reader.read('file:///etc/passwd')).verdict).toBe('not_html')
+    const blocked = await reader.read('https://docs.test/private/page')
+    expect(blocked).toMatchObject({ verdict: 'blocked' })
+    expect(blocked.note).toMatch(/robots/)
+    expect(fake.calls).toEqual(['https://docs.test/robots.txt'])
+    const allowed = await createPageReader({
+      fetch: fake.fetch,
+      clock: fakeClock(),
+      allowPrivateHosts: true,
+    }).read('http://127.0.0.1:1/')
+    expect(allowed.status).toBe(404)
+  })
+
+  it('can skip robots.txt, spaces requests per host and remembers bad pages', async () => {
+    const clock = fakeClock()
+    const fake = fakeFetch({
+      [PAGE]: { body: ARTICLE_HTML },
+      'https://docs.test/shell': { body: JS_SHELL_HTML },
+    })
+    const reader = createPageReader({ fetch: fake.fetch, clock, respectRobots: false })
+    await reader.read(PAGE)
+    await reader.read('https://docs.test/shell')
+    expect(clock.sleeps).toEqual([1000])
+    const again = await reader.read('https://docs.test/shell')
+    expect(again.note).toMatch(/remembered/)
+    expect(fake.calls).toEqual([PAGE, 'https://docs.test/shell'])
+    expect(reader.titleOf(`${PAGE}#frag`)).toContain('Caching Headers')
+  })
+
+  it('caps escalations at two per URL', async () => {
+    let escalated = 0
+    const escalate = () => {
+      escalated += 1
+      return Promise.resolve(JS_SHELL_HTML)
+    }
+    const url = 'https://docs.test/spa'
+    const clock = fakeClock()
+    const reader = createPageReader({
+      fetch: fakeFetch({ [url]: { body: JS_SHELL_HTML } }).fetch,
+      clock,
+      respectRobots: false,
+      negativeCacheTtlMs: 1,
+      escalate,
+    })
+    for (let i = 0; i < 4; i += 1) {
+      await reader.read(url)
+      void clock.sleep(10)
+    }
+    expect(escalated).toBe(2)
+  })
+})
+
+describe('research helpers', () => {
+  const base = { turnId: 't', ts: '2026-01-01T00:00:00.000Z' }
+  const call = (
+    seq: number,
+    callId: string,
+    name: string,
+    args: Record<string, string>,
+  ): TurnEvent => ({ ...base, seq, type: 'tool.call', callId, name, label: 'x', args })
+  const result = (seq: number, callId: string, status: 'ok' | 'error'): TurnEvent => ({
+    ...base,
+    seq,
+    type: 'tool.result',
+    callId,
+    status,
+    summary: 's',
+    untrusted: true,
+    durationMs: 1,
+  })
+
+  it('collects only URLs that read_page returned ok, deduped and numbered', () => {
+    const events = [
+      call(1, 'a', 'read_page', { url: 'https://a.com/x?utm_source=q' }),
+      result(2, 'a', 'ok'),
+      call(3, 'b', 'read_page', { url: 'https://b.com/paywalled' }),
+      result(4, 'b', 'error'),
+      call(5, 'c', 'web_search', { query: 'q' }),
+      result(6, 'c', 'ok'),
+      call(7, 'd', 'read_page', { url: 'https://a.com/x#again' }),
+      result(8, 'd', 'ok'),
+      call(9, 'e', 'read_page', { url: 'https://e.com/y' }),
+      result(10, 'e', 'ok'),
+      call(11, 'f', 'read_page', {}),
+      result(12, 'f', 'ok'),
+    ]
+    const sources = collectSources(events, {
+      titleFor: (u) => (u.includes('e.com') ? 'E page' : undefined),
+    })
+    expect(sources).toEqual([
+      { n: 1, title: 'a.com', location: 'https://a.com/x?utm_source=q', kind: 'web', callId: 'a' },
+      { n: 2, title: 'E page', location: 'https://e.com/y', kind: 'web', callId: 'e' },
+    ])
+  })
+
+  it('has a prompt that asks for citations and read-only sources', () => {
+    const prompt = researchSystemPrompt()
+    expect(prompt).toContain('read_page')
+    expect(prompt).toContain('[1]')
+    expect(prompt).toContain('Sources')
+    expect(createFixedClock(0).now()).toBe(0)
+  })
+})
+
+describe('nodeExec', () => {
+  it('runs a program with stdin, reports exits, missing programs, timeouts and cancels', async () => {
+    const echo = await nodeExec(process.execPath, ['-e', 'process.stdin.pipe(process.stdout)'], {
+      input: 'hi',
+    })
+    expect(echo).toMatchObject({ code: 0, stdout: 'hi' })
+    const exit = await nodeExec(process.execPath, ['-e', 'process.exit(3)'])
+    expect(exit.code).toBe(3)
+    await expect(nodeExec('sirus-no-such-program', [])).rejects.toMatchObject({
+      code: 'unsupported',
+    })
+    await expect(
+      nodeExec(process.execPath, ['-e', 'setTimeout(()=>{},5000)'], { timeoutMs: 50 }),
+    ).rejects.toMatchObject({ code: 'timeout' })
+    const controller = new AbortController()
+    const pending = nodeExec(process.execPath, ['-e', 'setTimeout(()=>{},5000)'], {
+      signal: controller.signal,
+    })
+    setTimeout(() => {
+      controller.abort()
+    }, 30)
+    await expect(pending).rejects.toMatchObject({ code: 'cancelled' })
+    await expect(nodeExec('x', [], { signal: AbortSignal.abort() })).rejects.toMatchObject({
+      code: 'cancelled',
+    })
+  })
+})

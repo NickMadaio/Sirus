@@ -1,0 +1,139 @@
+import { createNegativeCache, type NegativeCache } from './negative-cache.js'
+import { createHostLimiter, type HostLimiter } from './host-limiter.js'
+import { createRobotsChecker, type RobotsChecker } from './robots.js'
+import { verdictNote } from './classify.js'
+import { fetchPage } from './fetch-page.js'
+import { MAX_ESCALATIONS_PER_URL, readPage, type EscalateFn, type PageRead } from './read-page.js'
+import { isHttpUrl, isPrivateHost, normalizeUrl } from './url.js'
+import type { FetchFn, WebClock } from './types.js'
+
+export interface PageReaderOptions {
+  readonly fetch: FetchFn
+  readonly clock?: WebClock
+  /** Minimum gap between requests to one host. Default 1000 ms. */
+  readonly minIntervalMs?: number
+  /**
+   * Respect robots.txt (the `*` rules). Default true. Set false only for sites the user owns or
+   * has permission to read.
+   */
+  readonly respectRobots?: boolean
+  /** Allow localhost and private-network addresses. Default false, so a page cannot steer the reader at the user's own network. */
+  readonly allowPrivateHosts?: boolean
+  readonly negativeCacheTtlMs?: number
+  /** Reserved for the M5 rendered read. */
+  readonly escalate?: EscalateFn
+}
+
+export interface PageReader {
+  /** The title of a page this reader read successfully, for source lists. */
+  titleOf(url: string): string | undefined
+  read(
+    url: string,
+    options?: { readonly signal?: AbortSignal; readonly maxChars?: number },
+  ): Promise<PageRead>
+}
+
+function refused(url: string, verdict: PageRead['verdict'], note: string): PageRead {
+  return {
+    url,
+    finalUrl: url,
+    status: 0,
+    verdict,
+    note,
+    title: undefined,
+    byline: undefined,
+    publishedAt: undefined,
+    canonicalUrl: undefined,
+    markdown: '',
+    layer: 'fetch',
+    escalations: 0,
+  }
+}
+
+/**
+ * The reader the tools use: `readPage` plus politeness (per-host rate limit, one request in
+ * flight per host, robots.txt), a negative cache and the two-escalation cap per URL.
+ */
+export function createPageReader(options: PageReaderOptions): PageReader {
+  const clockOption = options.clock === undefined ? {} : { clock: options.clock }
+  const limiter: HostLimiter = createHostLimiter({
+    ...clockOption,
+    ...(options.minIntervalMs === undefined ? {} : { minIntervalMs: options.minIntervalMs }),
+  })
+  const negatives: NegativeCache = createNegativeCache({
+    ...clockOption,
+    ...(options.negativeCacheTtlMs === undefined ? {} : { ttlMs: options.negativeCacheTtlMs }),
+  })
+  const robots: RobotsChecker = createRobotsChecker({
+    ...clockOption,
+    enabled: options.respectRobots ?? true,
+    fetchRobots: async (url, signal) => {
+      const result = await limiter.run(
+        new URL(url).host,
+        () =>
+          fetchPage(url, {
+            fetch: options.fetch,
+            ...(signal === undefined ? {} : { signal }),
+            maxBytes: 512 * 1024,
+          }),
+        signal,
+      )
+      return { status: result.status, text: result.body }
+    },
+  })
+  const escalations = new Map<string, number>()
+  const titles = new Map<string, string>()
+
+  async function precheck(
+    url: string,
+    signal: AbortSignal | undefined,
+  ): Promise<PageRead | undefined> {
+    if (!isHttpUrl(url))
+      return refused(url, 'not_html', 'Only http and https addresses can be read.')
+    if (options.allowPrivateHosts !== true && isPrivateHost(new URL(url).hostname)) {
+      return refused(
+        url,
+        'blocked',
+        'Local and private-network addresses are not read by this tool.',
+      )
+    }
+    const known = negatives.get(url)
+    if (known !== undefined) {
+      return refused(url, known, `${verdictNote(known)} (remembered from an earlier read)`)
+    }
+    if (!(await robots.allowed(url, signal))) {
+      return refused(
+        url,
+        'blocked',
+        "The site's robots.txt asks automated readers to stay away from this page.",
+      )
+    }
+    return undefined
+  }
+
+  return {
+    titleOf: (url) => titles.get(normalizeUrl(url) ?? url),
+    async read(url, call = {}) {
+      const refusal = await precheck(url, call.signal)
+      if (refusal !== undefined) return refusal
+      const key = normalizeUrl(url) ?? url
+      const used = escalations.get(key) ?? 0
+      const result = await limiter.run(
+        new URL(url).host,
+        () =>
+          readPage(url, {
+            fetch: options.fetch,
+            ...(call.signal === undefined ? {} : { signal: call.signal }),
+            ...(call.maxChars === undefined ? {} : { maxChars: call.maxChars }),
+            ...(options.escalate === undefined ? {} : { escalate: options.escalate }),
+            escalationsLeft: MAX_ESCALATIONS_PER_URL - used,
+          }),
+        call.signal,
+      )
+      if (result.escalations > 0) escalations.set(key, used + result.escalations)
+      negatives.set(url, result.verdict)
+      if (result.verdict === 'ok' && result.title !== undefined) titles.set(key, result.title)
+      return result
+    },
+  }
+}
