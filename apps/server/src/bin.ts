@@ -3,7 +3,11 @@ import { readFileSync } from 'node:fs'
 import { parseArgs } from './args.js'
 import { startServer } from './run.js'
 
+// Set by the sidecar bundler (apps/desktop/scripts/build-sidecar.mjs); absent when run from dist/.
+declare const __SIRUS_SERVER_VERSION__: string | undefined
+
 function readVersion(): string {
+  if (typeof __SIRUS_SERVER_VERSION__ === 'string') return __SIRUS_SERVER_VERSION__
   try {
     const url = new URL('../package.json', import.meta.url)
     return (JSON.parse(readFileSync(url, 'utf8')) as { version?: string }).version ?? '0.0.0'

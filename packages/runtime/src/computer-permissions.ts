@@ -1,8 +1,6 @@
 import { existsSync } from 'node:fs'
-import { dirname } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { createHelperClient, spawnHelperTransport, type HelperClient } from '@sirus/computer'
-import type { ExecFn } from '@sirus/platform'
+import { moduleDirOf, type ExecFn } from '@sirus/platform'
 import { computerAvailability } from './computer-availability.js'
 import { HELPER_MISSING_MESSAGE, discoverHelper } from './helper-discovery.js'
 import { checkHelperTrust, realTrustDeps, type Trust } from './helper-trust.js'
@@ -40,7 +38,7 @@ function locate(lookup: PermissionsLookup): string | undefined {
     explicit: lookup.helperPath,
     env: lookup.env,
     dataDir: lookup.dataDir,
-    moduleDir: lookup.moduleDir ?? dirname(fileURLToPath(import.meta.url)),
+    moduleDir: lookup.moduleDir ?? moduleDirOf(import.meta.url),
     exists: lookup.exists ?? existsSync,
   })
 }

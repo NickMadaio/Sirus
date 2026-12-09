@@ -1,8 +1,7 @@
 import { realpathSync } from 'node:fs'
 import { lookup as dnsLookup } from 'node:dns/promises'
 import { totalmem } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
 import {
   SirusError,
   randomIdGen,
@@ -16,7 +15,14 @@ import {
 } from '@sirus/contracts'
 import { runTurn } from '@sirus/loop'
 import { createProfileStore, type Ownership, type ProfileStore } from '@sirus/models'
-import { createPlatform, type Env, type ExecFn, type OsInfo, type Platform } from '@sirus/platform'
+import {
+  createPlatform,
+  moduleDirOf,
+  type Env,
+  type ExecFn,
+  type OsInfo,
+  type Platform,
+} from '@sirus/platform'
 import { createPolicyGate, type ProtectedPathSpec } from '@sirus/policy'
 import {
   createOllamaProvider,
@@ -287,7 +293,7 @@ export function assemble(config: SirusCoreConfig, deps: SirusCoreDeps = {}): Ass
     dataDir: config.dataDir,
     helperPath: config.computer?.helperPath,
     env: platform.env,
-    moduleDir: dirname(fileURLToPath(import.meta.url)),
+    moduleDir: moduleDirOf(import.meta.url),
     clock,
     exec: platform.exec,
     platform: platform.os.platform,

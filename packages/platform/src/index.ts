@@ -1,6 +1,8 @@
 export { createPlatform } from './platform.js'
 export { resolveAppDataDir } from './data-dir.js'
 export { nodeExec } from './exec.js'
+export { moduleDirOf } from './module-dir.js'
+export type { ModuleDirEnv } from './module-dir.js'
 export type {
   Clipboard,
   Env,
