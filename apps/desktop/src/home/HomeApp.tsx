@@ -1,16 +1,18 @@
 import type { SetupStep, StartTurnBody } from '@sirus/app-api'
 import { useEffect, useState } from 'preact/hooks'
-import { chipFor } from '../state/selectors.js'
+import { chipFor, sessionRunning } from '../state/selectors.js'
 import type { Store } from '../state/store.js'
 import { isRunning } from '../state/turn-view.js'
 import { latestTurn } from '../state/thread.js'
 import { BrainView } from '../brain/BrainView.js'
 import { SetupFlow } from '../setup/SetupFlow.js'
 import { StatusChip } from '../ui/StatusChip.js'
+import { HeaderChatActions } from './chat-actions-menu.js'
 import { Composer } from './Composer.js'
 import { ContinueCard, mostRecentSession } from './continue-card.js'
 import { NeedsView } from './NeedsView.js'
-import { SettingsSheet } from './SettingsSheet.js'
+import { originOf, type SettingsOrigin } from './settings-motion.js'
+import { SettingsPage } from './settings-page.js'
 import { Sidebar, type SidebarView } from './Sidebar.js'
 import { Thread } from './Thread.js'
 
@@ -31,6 +33,7 @@ export function HomeApp({
 }) {
   const [view, setView] = useState<SidebarView>('projects')
   const [sheet, setSheet] = useState(false)
+  const [settingsOrigin, setSettingsOrigin] = useState<SettingsOrigin | null>(null)
   const [rerunSetup, setRerunSetup] = useState(false)
   const [setupAt, setSetupAt] = useState<SetupStep | undefined>(undefined)
   const [brainOpen, setBrainOpen] = useState(false)
@@ -123,7 +126,9 @@ export function HomeApp({
           setBrainOpen((open) => !open)
         }}
         onMove={(id, projectId) => void store.moveSession(id, projectId)}
-        onSettings={() => {
+        onDelete={(id, stop) => store.deleteSession(id, { stop })}
+        onSettings={(event) => {
+          setSettingsOrigin(originOf(event.currentTarget))
           setSheet(true)
         }}
       />
@@ -132,6 +137,15 @@ export function HomeApp({
         <header class="topbar">
           <h1 class="topbar-title">{title}</h1>
           {!brainOpen && !needsOpen && chip !== null && <StatusChip chip={chip} />}
+          {!brainOpen && !needsOpen && session !== undefined && (
+            <HeaderChatActions
+              title={session.title}
+              running={sessionRunning(session.state)}
+              onDelete={() =>
+                store.deleteSession(session.id, { stop: sessionRunning(session.state) })
+              }
+            />
+          )}
           {store.connection.value === 'reconnecting' && <span class="offline">Reconnecting</span>}
         </header>
         <div class="view" key={needsOpen ? 'needs' : brainOpen ? 'brain' : 'chat'}>
@@ -179,8 +193,13 @@ export function HomeApp({
         </div>
       </main>
       {sheet && settings !== null && (
-        <SettingsSheet
+        <SettingsPage
           settings={settings}
+          origin={settingsOrigin}
+          onOpenBrain={() => {
+            setView('projects')
+            setBrainOpen(true)
+          }}
           models={store.models.value}
           onSave={(next) => void store.saveSettings(next)}
           onRunSetup={() => {

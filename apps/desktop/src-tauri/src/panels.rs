@@ -160,19 +160,21 @@ fn apply_frame(app: &AppHandle, anchor: Anchor, height: f64) {
     placement().applied = frame.height;
 }
 
-/// A fresh show starts at the base height: the page re-measures and asks for more if needed.
+/// A show places the window at the page's last reported height (the page reports only when its
+/// size changes, so a fixed base height would leave the card hanging off the bottom until the
+/// next resize made it jump).
 fn place_for_show(app: &AppHandle) {
     let Some(area) = visible_area(app) else {
         eprintln!("sirus chatbar: no monitor found, leaving the bar where it was");
         return;
     };
     let anchor = geometry::anchor(area);
-    {
+    let height = {
         let mut state = placement();
         state.anchor = Some(anchor);
-        state.height = geometry::MIN_HEIGHT;
-    }
-    apply_frame(app, anchor, geometry::MIN_HEIGHT);
+        geometry::show_height(state.height)
+    };
+    apply_frame(app, anchor, height);
 }
 
 /// AppKit calls must run on the main thread; these are safe to call from any thread.

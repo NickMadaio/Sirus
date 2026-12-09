@@ -39,6 +39,7 @@ function draw(view: 'projects' | 'needs' = 'projects') {
     onSelect: vi.fn(),
     onNew: vi.fn(),
     onMove: vi.fn(),
+    onDelete: vi.fn(() => Promise.resolve(true)),
     onSettings: vi.fn(),
     onBrain: vi.fn(),
   }

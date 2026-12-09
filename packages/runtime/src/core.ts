@@ -11,7 +11,12 @@ import { trackOwnership } from './owned-provider.js'
 import { createRosterCache, forgetMissing } from './roster-cache.js'
 import { createRouting } from './routing.js'
 import { createSessionNotes } from './session-memory.js'
-import { createSessionStore, type SessionPatch, type SessionStore } from './session-store.js'
+import {
+  createSessionStore,
+  SessionRecordSchema,
+  type SessionPatch,
+  type SessionStore,
+} from './session-store.js'
 import { beginTurn, type StartContext } from './turn-start.js'
 import {
   StartTurnOptionsSchema,
@@ -32,6 +37,11 @@ export interface SirusCoreSessions {
     events: Awaited<ReturnType<SessionStore['get']>>['events']
   }>
   update(id: string, patch: SessionPatch): Promise<SessionSummary>
+  /**
+   * Move a session to SIRUS's trash folder (`<dataDir>/trash/sessions/`); nothing is erased.
+   * Refused (a `validation` error marked as a conflict) while a turn is running or waiting.
+   */
+  delete(id: string): Promise<void>
   listProjects(): ReturnType<SessionStore['listProjects']>
 }
 
@@ -93,6 +103,7 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
   const assembly = { ...assembled, provider: forgetMissing(tracked, roster) }
   const store = createSessionStore({
     dir: assembly.dirs.sessions,
+    trashDir: assembly.dirs.trash,
     clock: assembly.clock,
     idGen: assembly.idGen,
   })
@@ -161,6 +172,19 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
       update: async (id, patch) => {
         await store.update(id, patch)
         return summaryOf(id)
+      },
+      delete: async (rawId) => {
+        const id = parseContract(SessionRecordSchema.shape.id, rawId, 'session id')
+        if (claimed.has(id) || active.bySession(id) !== undefined) {
+          throw conflict('This chat is still running. Stop it first, then delete it.')
+        }
+        claimed = new Set([...claimed, id])
+        try {
+          await store.remove(id)
+        } finally {
+          claimed = new Set([...claimed].filter((entry) => entry !== id))
+        }
+        emit({ type: 'session.removed', sessionId: id })
       },
       listProjects: () => store.listProjects(),
     },

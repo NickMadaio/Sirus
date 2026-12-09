@@ -72,6 +72,7 @@ export interface SessionSummary extends Omit<SessionRecord, 'history'> {
 export type CoreEvent =
   | { readonly type: 'turn'; readonly sessionId: string; readonly event: TurnEvent }
   | { readonly type: 'session'; readonly session: SessionSummary }
+  | { readonly type: 'session.removed'; readonly sessionId: string }
 
 export interface Health {
   readonly ok: boolean

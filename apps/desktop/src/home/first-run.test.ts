@@ -64,6 +64,7 @@ describe('first run in the home window', () => {
   it('Settings has "Run setup again", which reopens the flow and can be closed', async () => {
     draw('done')
     fireEvent.click(await screen.findByLabelText('Settings'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Setup' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Run setup again' }))
     expect(await screen.findByRole('heading', { level: 2, name: 'Models' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))

@@ -5,6 +5,10 @@ import { ArrowUpIcon, CrossIcon, StopIcon } from '../ui/icons.js'
 import { ModelPicker } from './ModelPicker.js'
 import { PlusMenu } from './plus-menu.js'
 import { SKILL_META, SkillIcon } from './skill-meta.js'
+import { fitHeight, watchWidth } from './composer-grow.js'
+
+/** The field grows with its text up to this height, then scrolls. */
+const MAX_FIELD_HEIGHT = 180
 
 interface Props {
   readonly running: boolean
@@ -49,11 +53,16 @@ export function Composer({
   const canSend = text.trim() !== '' && !running
 
   useEffect(() => {
-    const element = field.current
-    if (element === null) return
-    element.style.height = 'auto'
-    element.style.height = `${String(Math.min(element.scrollHeight, 180))}px`
+    if (field.current !== null) fitHeight(field.current, MAX_FIELD_HEIGHT)
   }, [text])
+
+  useEffect(() => {
+    const element = field.current
+    if (element === null) return undefined
+    return watchWidth(element, () => {
+      fitHeight(element, MAX_FIELD_HEIGHT)
+    })
+  }, [])
 
   const send = (): void => {
     if (!canSend || sending.current) return

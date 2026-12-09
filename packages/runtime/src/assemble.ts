@@ -105,6 +105,8 @@ export interface DataDirs {
   readonly profiles: string
   readonly traces: string
   readonly sessions: string
+  /** Deleted sessions wait here. */
+  readonly trash: string
   readonly checkpoints: string
 }
 
@@ -131,6 +133,7 @@ export function dataDirs(dataDir: string): DataDirs {
     profiles: join(dataDir, 'profiles'),
     traces: join(dataDir, 'traces'),
     sessions: join(dataDir, 'sessions'),
+    trash: join(dataDir, 'trash', 'sessions'),
     checkpoints: join(dataDir, 'checkpoints'),
   }
 }

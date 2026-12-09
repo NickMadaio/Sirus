@@ -18,7 +18,7 @@ import {
 
 export const DEFAULT_PROJECT = 'Inbox'
 
-const SAFE_ID = /^[A-Za-z0-9_.-]+$/
+const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/
 
 /** The size of the last prompt the runtime counted, and how many history messages it held. */
 export const LastPromptSchema = z.strictObject({
@@ -27,7 +27,7 @@ export const LastPromptSchema = z.strictObject({
 })
 
 export const SessionRecordSchema = z.strictObject({
-  id: IdSchema.regex(SAFE_ID, 'letters, digits, _ . - only'),
+  id: IdSchema.regex(SAFE_ID, 'letters, digits, _ . - only, starting with a letter or digit'),
   title: z.string().min(1).max(200),
   projectId: IdSchema,
   createdAt: IsoTimestampSchema,
@@ -79,6 +79,11 @@ export interface SessionStore {
   read(id: string): Promise<SessionRecord>
   get(id: string): Promise<SessionWithEvents>
   update(id: string, patch: SessionPatch): Promise<SessionRecord>
+  /**
+   * Move the session's files into `trash/sessions/<timestamp>-<id>/` beside the sessions folder,
+   * so the owner can restore them by hand. Throws `validation` for an unknown id.
+   */
+  remove(id: string): Promise<SessionRecord>
   listProjects(): Promise<readonly ProjectSummary[]>
   /** Add events to the session's log (one JSON line each). */
   appendEvents(id: string, events: readonly TurnEvent[]): Promise<void>
@@ -99,6 +104,10 @@ export interface SessionStoreOptions {
   readonly dir: string
   readonly clock: Clock
   readonly idGen: IdGen
+  /** Where deleted sessions go (`dataDirs(...).trash`). */
+  readonly trashDir: string
+  /** File moves; replaceable so a test can make one fail. */
+  readonly move?: (from: string, to: string) => Promise<void>
 }
 
 const eventsFile = (dir: string, id: string): string => join(dir, `${id}.events.jsonl`)
@@ -126,6 +135,19 @@ async function writeAtomic(path: string, text: string): Promise<void> {
   }
 }
 
+type Move = (from: string, to: string) => Promise<void>
+
+/** Move a file; false when there was nothing to move. */
+async function moveIfPresent(move: Move, from: string, to: string): Promise<boolean> {
+  try {
+    await move(from, to)
+    return true
+  } catch (error) {
+    if (isMissing(error)) return false
+    throw error
+  }
+}
+
 async function readEvents(path: string): Promise<readonly TurnEvent[]> {
   const text = await readFile(path, 'utf8').catch((error: unknown) => {
     if (isMissing(error)) return ''
@@ -146,7 +168,8 @@ async function readEvents(path: string): Promise<readonly TurnEvent[]> {
 
 /** Sessions on disk: `<id>.json` (atomic writes) and `<id>.events.jsonl` (appended). */
 export function createSessionStore(options: SessionStoreOptions): SessionStore {
-  const { dir, clock, idGen } = options
+  const { dir, clock, idGen, trashDir } = options
+  const move: Move = options.move ?? rename
   let queue: Promise<unknown> = Promise.resolve()
   /** Changes to one store run one at a time, so a read-modify-write never loses an update. */
   const serial = <T>(work: () => Promise<T>): Promise<T> => {
@@ -215,6 +238,24 @@ export function createSessionStore(options: SessionStoreOptions): SessionStore {
           updatedAt: now(),
         }
         return save(parseContract(SessionRecordSchema, next, 'session update'))
+      }),
+    remove: (id) =>
+      serial(async () => {
+        const record = await read(id)
+        const stamp = new Date(clock.now()).toISOString().replace(/[:.]/g, '-')
+        const target = join(trashDir, `${stamp}-${id}`)
+        await mkdir(target, { recursive: true })
+        // Record first, then events; if the events fail to move, put the record back so the
+        // session is whole in one place, never split between the two.
+        const trashed = join(target, `${id}.json`)
+        await move(recordFile(dir, id), trashed)
+        try {
+          await moveIfPresent(move, eventsFile(dir, id), join(target, `${id}.events.jsonl`))
+        } catch (error) {
+          await move(trashed, recordFile(dir, id))
+          throw error
+        }
+        return record
       }),
     async listProjects() {
       const counts = new Map<string, number>([[DEFAULT_PROJECT, 0]])

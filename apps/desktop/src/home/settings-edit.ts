@@ -1,0 +1,52 @@
+import { type ModelRole, type Settings } from '@sirus/app-api'
+
+export type QuitChoice = NonNullable<Settings['unloadOnQuit']>
+
+export const ROLE_LABELS: Readonly<Record<ModelRole, string>> = {
+  small: 'Small (quick answers)',
+  standard: 'Standard',
+  large: 'Large (hard problems)',
+  coder: 'Coder',
+  vision: 'Vision (images)',
+}
+
+/** Pure: the settings a form edit produces (roots are one per line). */
+export function withRoots(settings: Settings, text: string): Settings {
+  return {
+    ...settings,
+    workspaceRoots: text
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line !== ''),
+  }
+}
+
+/** Pure: pick the model for a router role, or clear it (blank) so SIRUS chooses. */
+export function withRole(settings: Settings, role: ModelRole, model: string): Settings {
+  const kept = Object.entries(settings.roles ?? {}).filter(([name]) => name !== role)
+  const next: [string, string][] = model === '' ? kept : [...kept, [role, model]]
+  const rest = Object.fromEntries(Object.entries(settings).filter(([name]) => name !== 'roles'))
+  return (next.length === 0 ? rest : { ...rest, roles: Object.fromEntries(next) }) as Settings
+}
+
+/** Set an optional text field, or drop the key entirely when the text is blank. */
+export function optionalText<T extends object>(base: T, key: string, value: string): T {
+  const rest = Object.fromEntries(Object.entries(base).filter(([name]) => name !== key))
+  const text = value.trim()
+  return (text === '' ? rest : { ...rest, [key]: text }) as T
+}
+
+/** True when the draft plus the folder text differ from what is saved. */
+export function isDirty(saved: Settings, draft: Settings, rootsText: string): boolean {
+  return JSON.stringify(withRoots(draft, rootsText)) !== JSON.stringify(saved)
+}
+
+/** True when a runtime URL points at this machine. */
+export function isLocalUrl(url: string): boolean {
+  try {
+    const host = new URL(url).hostname
+    return host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1'
+  } catch {
+    return false
+  }
+}

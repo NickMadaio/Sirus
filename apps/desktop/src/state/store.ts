@@ -15,6 +15,7 @@ import {
 import type { TurnEvent, TurnEventOf } from '@sirus/contracts'
 import { frameScheduler, mergeDeltas, type Scheduler } from './frame-batch.js'
 import { needsYou } from './selectors.js'
+import { deleteWhenStopped } from './delete-session.js'
 import { applyToThread, replayThread, type Thread } from './thread.js'
 
 export type Threads = ReadonlyMap<string, Thread>
@@ -47,6 +48,12 @@ export interface Store {
   answer(turnId: string, body: AnswerBody): Promise<void>
   cancel(turnId: string): Promise<void>
   moveSession(id: string, projectId: string): Promise<void>
+  /**
+   * Move a chat to SIRUS's trash folder and drop it from the lists. A running chat is refused
+   * unless `stop` is set, which cancels its turn first. Resolves true when it is gone; false (with
+   * `error` set) when it is not.
+   */
+  deleteSession(id: string, options?: { readonly stop?: boolean }): Promise<boolean>
   saveSettings(next: Settings): Promise<void>
   refreshSetup(): Promise<void>
   connect(): () => void
@@ -88,6 +95,8 @@ export function deriveProjects(
 export interface StoreOptions {
   /** When a burst of streamed words is drawn; default the next animation frame. */
   readonly schedule?: Scheduler
+  /** Pause between tries while a stopped chat winds down; default a real timer. */
+  readonly wait?: (ms: number) => Promise<void>
 }
 
 export function createStore(client: AppClient, options: StoreOptions = {}): Store {
@@ -102,6 +111,8 @@ export function createStore(client: AppClient, options: StoreOptions = {}): Stor
   const draftProjectId = signal<string | null>(null)
   const connection = signal<StreamStatus>('connecting')
   const error = signal<string | null>(null)
+  /** Chats deleted here: a late update for one must not bring it back. */
+  const deleted = new Set<string>()
   /** Live events that arrive while a session's history is still loading. */
   const loading = new Map<string, readonly TurnEvent[]>()
 
@@ -177,6 +188,7 @@ export function createStore(client: AppClient, options: StoreOptions = {}): Stor
   }
 
   const onSession = (session: SessionSummary): void => {
+    if (deleted.has(session.id)) return
     sessions.value = upsertSession(sessions.value, session)
     if (!projects.value.some((project) => project.id === session.projectId)) {
       void client
@@ -184,6 +196,20 @@ export function createStore(client: AppClient, options: StoreOptions = {}): Stor
         .then((next) => (projects.value = next))
         .catch(() => undefined)
     }
+  }
+
+  /** A chat is gone, deleted here or in another window: drop everything held for it. */
+  const forget = (id: string): void => {
+    deleted.add(id)
+    sessions.value = sessions.value.filter((session) => session.id !== id)
+    threads.value = new Map([...threads.value].filter(([key]) => key !== id))
+    waiting = new Map([...waiting].filter(([key]) => key !== id))
+    if (selectedId.value === id) store.startDraft()
+    // Projects are made from their chats, so one left empty is gone from the core's list.
+    void client
+      .projects()
+      .then((next) => (projects.value = next))
+      .catch(() => undefined)
   }
 
   const store: Store = {
@@ -285,6 +311,18 @@ export function createStore(client: AppClient, options: StoreOptions = {}): Stor
         sessions.value = upsertSession(sessions.value, moved)
       }),
 
+    deleteSession: (id, deleteOptions = {}) =>
+      guardOk(async () => {
+        await deleteWhenStopped({
+          client,
+          id,
+          stop: deleteOptions.stop === true,
+          thread: threads.value.get(id),
+          wait: options.wait,
+        })
+        forget(id)
+      }),
+
     saveSettings: (next) =>
       guard(async () => {
         settings.value = await client.putSettings(next)
@@ -297,6 +335,7 @@ export function createStore(client: AppClient, options: StoreOptions = {}): Stor
     connect: () => {
       let wasDown = false
       const close = client.stream(onTurn, onSession, {
+        onSessionRemoved: forget,
         onStatus: (status) => {
           connection.value = status
           if (status === 'reconnecting') wasDown = true

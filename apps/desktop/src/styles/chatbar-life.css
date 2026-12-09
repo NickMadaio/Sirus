@@ -1,0 +1,174 @@
+/* The chat bar's motion: a starlight rim, a breathing bloom, a twinkling star, rise and sink.
+   Everything is opacity, transform or a gradient: no filter blur on big elements (that paints a
+   box on the transparent window), and every glow fades to nothing before its own edge. */
+
+@property --angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+/* The rim: a conic of white to pale gold to clear, turning once per 24s. A 1px bright stroke
+   and a 6px faint one, both cut out of the card's border with a mask. */
+.cbar::before,
+.cbar::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: conic-gradient(
+    from var(--angle),
+    transparent 0deg,
+    rgb(var(--skill-rgb) / 0.95) 60deg,
+    rgb(var(--accent-rgb) / 0.8) 130deg,
+    transparent 210deg,
+    transparent 360deg
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  animation: bar-rim 24s linear infinite;
+  transition: opacity var(--t-slow) var(--ease);
+}
+.cbar::before {
+  padding: 1px;
+  opacity: 0.55;
+}
+.cbar::after {
+  padding: 6px;
+  opacity: 0.1;
+}
+.cbar:focus-within::before {
+  opacity: 1;
+}
+.cbar:focus-within::after {
+  opacity: 0.2;
+}
+@keyframes bar-rim {
+  to {
+    --angle: 360deg;
+  }
+}
+
+/* The bloom: a warm-white glow under the card, offset down, breathing slowly; quicker while
+   SIRUS is working. A radial gradient, so it fades out well inside the window's margin. */
+.bar-bloom {
+  --bloom-rgb: 255 244 220;
+  position: absolute;
+  left: 50%;
+  bottom: -40px;
+  z-index: 0;
+  width: 600px;
+  max-width: 100%;
+  height: 150px;
+  transform: translateX(-50%);
+  background: radial-gradient(closest-side, rgb(var(--bloom-rgb) / 0.32), transparent);
+  pointer-events: none;
+  animation: bar-breathe 6s ease-in-out infinite;
+}
+.bar-stack:not([data-skill='auto']) .bar-bloom {
+  --bloom-rgb: var(--skill-rgb);
+}
+.bar-stack[data-working] .bar-bloom {
+  animation-duration: 2.4s;
+}
+@keyframes bar-breathe {
+  0%,
+  100% {
+    opacity: 0.6;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* The star mark: steady when idle, twinkling while working. */
+.bar-star {
+  align-self: flex-end;
+  flex: none;
+  width: 18px;
+  margin-bottom: 3px;
+  text-align: center;
+  font-size: 15px;
+  line-height: 24px;
+  color: rgb(var(--accent-rgb));
+  opacity: 0.85;
+  user-select: none;
+}
+.bar-stack[data-working] .bar-star {
+  animation: bar-twinkle 1.6s ease-in-out infinite;
+}
+@keyframes bar-twinkle {
+  0%,
+  100% {
+    opacity: 0.4;
+    transform: scale(0.85);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+}
+
+/* Two identical entrances, swapped each time the window is shown, so it replays without a
+   remount. The stack rises from 12px below and fades in; on hide it sinks and fades out. */
+.cbar-in-0 {
+  animation: bar-in-a 220ms ease-out;
+}
+.cbar-in-1 {
+  animation: bar-in-b 220ms ease-out;
+}
+.cbar-out {
+  animation: bar-out var(--t-exit) var(--ease-in) forwards;
+}
+@keyframes bar-in-a {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@keyframes bar-in-b {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@keyframes bar-out {
+  to {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* New answer text eases in. */
+.bar-answer-scroll > * {
+  animation: bar-fade 220ms ease-out;
+}
+@keyframes bar-fade {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cbar::before,
+  .cbar::after,
+  .bar-bloom,
+  .bar-stack[data-working] .bar-star,
+  .bar-answer-scroll > * {
+    animation: none;
+  }
+  .cbar-in-0,
+  .cbar-in-1 {
+    animation: none;
+  }
+  .bar-bloom {
+    opacity: 0.8;
+  }
+}

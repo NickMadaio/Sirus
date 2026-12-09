@@ -22,6 +22,7 @@ export interface SseLimits {
 export interface SseConnection {
   turn(envelope: TurnFrame): void
   session(session: SessionSummary): void
+  sessionRemoved(sessionId: string): void
   /** The server is shutting down: finish the response. */
   end(): void
 }
@@ -34,6 +35,10 @@ export function turnFrame(envelope: TurnFrame): string {
 
 export function sessionFrame(session: SessionSummary): string {
   return `event: session\ndata: ${JSON.stringify(session)}\n\n`
+}
+
+export function sessionRemovedFrame(sessionId: string): string {
+  return `event: session-removed\ndata: ${JSON.stringify({ sessionId })}\n\n`
 }
 
 /**
@@ -108,6 +113,9 @@ export function openSse(
     },
     session: (session) => {
       send(sessionFrame(session))
+    },
+    sessionRemoved: (sessionId) => {
+      send(sessionRemovedFrame(sessionId))
     },
     end: () => {
       if (!closed) response.end()

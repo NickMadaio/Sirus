@@ -112,6 +112,10 @@ export function createHandlers(deps: HandlerDeps): Record<RouteName, Handler> {
           input.body as { title?: string; projectId?: string },
         ),
       ),
+    deleteSession: async (input) => {
+      await core.sessions.delete(param(input, 'id'))
+      return { accepted: true }
+    },
     startTurn: async (input) => {
       const body = input.body as StartTurnBody
       const orchestrator = body.orchestrator ?? (await settingsStore.load()).orchestrator

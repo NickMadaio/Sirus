@@ -43,6 +43,7 @@ export interface AppClientOptions {
 
 export interface StreamHandlers {
   readonly onStatus?: (status: StreamStatus) => void
+  readonly onSessionRemoved?: (sessionId: string) => void
 }
 
 type Out<Name extends RouteName> = z.output<(typeof ROUTES)[Name]['response']>
@@ -83,6 +84,8 @@ export interface AppClient {
   createSession(body?: CreateSessionBody): Promise<SessionSummary>
   session(id: string): Promise<Out<'session'>>
   patchSession(id: string, body: PatchSessionBody): Promise<SessionSummary>
+  /** Move a chat to SIRUS's trash folder; rejects with 409 while a turn in it is running. */
+  deleteSession(id: string): Promise<void>
   startTurn(sessionId: string, body: StartTurnBody): Promise<Out<'startTurn'>>
   answer(turnId: string, body: AnswerBody): Promise<Out<'answer'>>
   cancel(turnId: string): Promise<Out<'cancel'>>
@@ -182,6 +185,9 @@ export function createAppClient(options: AppClientOptions): AppClient {
     createSession: (body = {}) => call('createSession', { body }),
     session: (id) => call('session', { params: { id } }),
     patchSession: (id, body) => call('patchSession', { params: { id }, body }),
+    deleteSession: async (id) => {
+      await call('deleteSession', { params: { id } })
+    },
     startTurn: (id, body) => call('startTurn', { params: { id }, body }),
     answer: (turnId, body) => call('answer', { params: { turnId }, body }),
     cancel: (turnId) => call('cancel', { params: { turnId } }),
@@ -224,6 +230,7 @@ export function createAppClient(options: AppClientOptions): AppClient {
         onEvent,
         onSession,
         onStatus: handlers.onStatus,
+        onSessionRemoved: handlers.onSessionRemoved,
       }),
   }
 }

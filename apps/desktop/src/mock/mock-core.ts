@@ -11,6 +11,7 @@ import {
   type TurnEnvelope,
 } from '@sirus/app-api'
 import type { TurnEvent, TurnEventPayload } from '@sirus/contracts'
+import { sessionRunning } from '../state/selectors.js'
 import { codeScript } from './code-script.js'
 import { researchScript } from './research-script.js'
 import { INBOX_ID, SEED_MODELS, SEED_PROJECTS, SEED_SETTINGS } from './seed.js'
@@ -317,12 +318,21 @@ export function createMockCore(options: MockOptions = {}): AppClient {
           ...(body.projectId === undefined ? {} : { projectId: body.projectId }),
         }),
       ),
+    deleteSession: (id) =>
+      run(() => {
+        const found = sessions.get(id)
+        if (found === undefined) throw new AppApiError('not_found', `No session ${id}`, 404)
+        if (sessionRunning(found.summary.state)) {
+          throw new AppApiError('conflict', 'This chat is still running. Stop it first.', 409)
+        }
+        sessions = new Map([...sessions].filter(([key]) => key !== id))
+      }),
     startTurn: (sessionId, body) =>
       run(() => {
         const session = sessions.get(sessionId)
         if (session === undefined)
           throw new AppApiError('not_found', `No session ${sessionId}`, 404)
-        if (['working', 'waiting_approval', 'waiting_input'].includes(session.summary.state)) {
+        if (sessionRunning(session.summary.state)) {
           throw new AppApiError('turn_running', 'A turn is already running in this chat', 409)
         }
         const turnId = nextId('turn')
