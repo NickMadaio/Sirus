@@ -185,6 +185,13 @@ describe('the confined gate', () => {
     expect((await decide(name, args)).action).toBe('block')
   })
 
+  it('does not block output thrown away to /dev/null', async () => {
+    const { decide } = gateFor(true)
+    expect((await decide('run_shell', { command: 'npm test > /dev/null 2>&1' })).action).not.toBe(
+      'block',
+    )
+  })
+
   it('leaves commands with no changing effects to the gate', async () => {
     const { decide } = gateFor(true)
     expect((await decide('run_shell', { command: 'npm test' })).action).not.toBe('block')
