@@ -309,9 +309,18 @@ importers:
       '@sirus/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@sirus/models':
+        specifier: workspace:*
+        version: link:../../packages/models
+      '@sirus/platform':
+        specifier: workspace:*
+        version: link:../../packages/platform
       '@sirus/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime
+      '@sirus/setup':
+        specifier: workspace:*
+        version: link:../../packages/setup
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -444,6 +453,39 @@ importers:
       '@sirus/trace':
         specifier: workspace:*
         version: link:../trace
+      '@sirus/web':
+        specifier: workspace:*
+        version: link:../web
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
+  packages/setup:
+    dependencies:
+      '@sirus/app-api':
+        specifier: workspace:*
+        version: link:../app-api
+      '@sirus/computer':
+        specifier: workspace:*
+        version: link:../computer
+      '@sirus/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@sirus/memory':
+        specifier: workspace:*
+        version: link:../memory
+      '@sirus/models':
+        specifier: workspace:*
+        version: link:../models
+      '@sirus/platform':
+        specifier: workspace:*
+        version: link:../platform
+      '@sirus/provider':
+        specifier: workspace:*
+        version: link:../provider
+      '@sirus/runtime':
+        specifier: workspace:*
+        version: link:../runtime
       '@sirus/web':
         specifier: workspace:*
         version: link:../web

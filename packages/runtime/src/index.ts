@@ -60,3 +60,11 @@ export {
   resolveSirusHome,
   type PathEnv,
 } from './env-defaults.js'
+export {
+  checkComputerPermissions,
+  isHelperInstalled,
+  permissionsUnavailable,
+  type PermissionsDeps,
+  type PermissionsLookup,
+  type PermissionsReport,
+} from './computer-permissions.js'

@@ -1,8 +1,12 @@
 import { mkdirSync } from 'node:fs'
 import { mkdir, rm, writeFile, chmod } from 'node:fs/promises'
-import { homedir } from 'node:os'
+import { homedir, totalmem } from 'node:os'
 import { join } from 'node:path'
+import { systemClock } from '@sirus/contracts'
+import { probeModel } from '@sirus/models'
+import { nodeExec } from '@sirus/platform'
 import { createSirusCore, resolveSirusHome } from '@sirus/runtime'
+import { createSetupService, type SetupDeps } from '@sirus/setup'
 import { APP_ORIGINS, type ServerArgs } from './args.js'
 import { createCoreSwitch } from './core-switch.js'
 import { createAppServer, type Logger } from './server.js'
@@ -30,6 +34,8 @@ export interface RunOptions {
   readonly logger: Logger
   /** The user's home folder, where the default workspace goes. Default: the real one. */
   readonly home?: string
+  /** Replace parts of what first-run setup uses (tests pass a fake `fetch` and `probe`). */
+  readonly setup?: Partial<SetupDeps>
 }
 
 /** Where the dev proxy finds the port and token. */
@@ -66,6 +72,10 @@ export async function startServer(options: RunOptions): Promise<RunningServer> {
     validate: (settings) => {
       assertValidSettings(settings, dataDir, env, home)
     },
+    // First-run progress and the brain's path do not touch the running core: save them at once.
+    affectsCore: (previous, next) =>
+      JSON.stringify(toCoreConfig(previous, dataDir, env, home)) !==
+      JSON.stringify(toCoreConfig(next, dataDir, env, home)),
     // A change waits for the running reply instead of racing it (see `createCoreSwitch`).
     guard: (work) => (holder.current === undefined ? work() : holder.current.whileIdle(work)),
     onSaved: (settings) => {
@@ -75,9 +85,23 @@ export async function startServer(options: RunOptions): Promise<RunningServer> {
   const core = createCoreSwitch(build(await store.load()))
   holder.current = core
 
+  const setup = createSetupService({
+    settings: store,
+    fetch: (url, init) => fetch(url, init),
+    env,
+    platform: process.platform,
+    homeDir: home,
+    dataDir,
+    totalMemBytes: totalmem(),
+    clock: systemClock,
+    exec: nodeExec,
+    probe: probeModel,
+    ...options.setup,
+  })
   const server = createAppServer({
     core,
     settingsStore: store,
+    setup,
     version: options.version,
     allowedOrigins: [...APP_ORIGINS, ...args.devOrigins],
     logger: options.logger,

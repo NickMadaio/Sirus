@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net'
 import { STREAM_PATH } from '@sirus/app-api'
 import type { SirusCore } from '@sirus/runtime'
+import type { SetupService } from '@sirus/setup'
 import { HttpError, toHttpError } from './errors.js'
 import { toApiSession } from './mappers.js'
 import { createHandlers, type Handler } from './handlers.js'
@@ -27,6 +28,7 @@ export interface Logger {
 export interface AppServerOptions {
   readonly core: SirusCore
   readonly settingsStore: SettingsStore
+  readonly setup: SetupService
   readonly version: string
   /** Origins that may call the API besides callers that send none. */
   readonly allowedOrigins: readonly string[]

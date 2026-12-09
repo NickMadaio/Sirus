@@ -53,6 +53,35 @@ describe('file settings store', () => {
   })
 })
 
+describe('settings that do not reach the core', () => {
+  it('are saved at once, without the guard or a core rebuild', async () => {
+    const guarded = vi.fn()
+    const guard = <T>(work: () => Promise<T>): Promise<T> => {
+      guarded()
+      return work()
+    }
+    const onSaved = vi.fn()
+    const store = createFileSettingsStore({
+      path: join(dir, 'q.json'),
+      defaults: DEFAULT_SETTINGS,
+      guard,
+      onSaved,
+      affectsCore: (previous, next) => previous.shortcut !== next.shortcut,
+    })
+    await store.save({
+      ...DEFAULT_SETTINGS,
+      brainPath: '/somewhere',
+      setup: { completedSteps: ['models'] },
+    })
+    expect(guarded).not.toHaveBeenCalled()
+    expect(onSaved).not.toHaveBeenCalled()
+    expect((await store.load()).setup?.completedSteps).toEqual(['models'])
+    await store.save({ ...DEFAULT_SETTINGS, shortcut: 'Control+K' })
+    expect(guarded).toHaveBeenCalledOnce()
+    expect(onSaved).toHaveBeenCalledOnce()
+  })
+})
+
 describe('settings store guard', () => {
   it('wraps the whole save, and a refusal writes nothing', async () => {
     const path = join(dir, 'g.json')

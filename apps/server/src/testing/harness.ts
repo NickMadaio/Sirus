@@ -10,9 +10,11 @@ import {
   type EventSourceLike,
   type Settings,
 } from '@sirus/app-api'
+import type { SetupDeps, SetupService } from '@sirus/setup'
 import { createAppServer, type AppServer } from '../server.js'
 import { createFileSettingsStore, type SettingsStore } from '../settings-store.js'
 import { createFakeCore, type FakeCore } from './fake-core.js'
+import { createTestSetup } from './setup-fakes.js'
 
 export const DEV_ORIGIN = 'http://localhost:5173'
 
@@ -32,6 +34,7 @@ export interface TestServer {
   readonly client: AppClient
   readonly settingsPath: string
   readonly store: SettingsStore
+  readonly setup: SetupService
   /** A request with the right token unless `headers` replaces it. */
   request(path: string, init?: RequestInit): Promise<Response>
   stop(): Promise<void>
@@ -41,6 +44,8 @@ export interface TestServerOptions {
   readonly heartbeatMs?: number
   readonly validate?: (settings: Settings) => void
   readonly onSaved?: (settings: Settings) => void
+  /** Replace parts of what first-run setup uses. */
+  readonly setup?: Partial<SetupDeps>
 }
 
 /** `EventSource` over `fetch`, enough for the client's stream (Node has none). */
@@ -109,9 +114,11 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
     ...(options.validate === undefined ? {} : { validate: options.validate }),
     ...(options.onSaved === undefined ? {} : { onSaved: options.onSaved }),
   })
+  const { setup } = await createTestSetup(store, options.setup)
   const server = createAppServer({
     core,
     settingsStore: store,
+    setup,
     version: '1.2.3',
     allowedOrigins: ['tauri://localhost', 'http://tauri.localhost', DEV_ORIGIN],
     ...(options.heartbeatMs === undefined ? {} : { heartbeatMs: options.heartbeatMs }),
@@ -127,6 +134,7 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
     client,
     settingsPath,
     store,
+    setup,
     request: (path, init = {}) =>
       fetch(`${base}${path}`, {
         ...init,

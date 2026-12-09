@@ -1,23 +1,15 @@
 import { join } from 'node:path'
-import { DEFAULT_SHORTCUT, type Settings } from '@sirus/app-api'
-import { SirusCoreConfigSchema, ollamaUrlFromEnv, type SirusCoreConfigInput } from '@sirus/runtime'
+import type { Settings } from '@sirus/app-api'
+import { SirusCoreConfigSchema, type SirusCoreConfigInput } from '@sirus/runtime'
+import { defaultSettings } from '@sirus/setup'
 
 export type Env = Readonly<Record<string, string | undefined>>
 
 const present = (value: string | undefined): string | undefined =>
   value === undefined || value === '' ? undefined : value
 
-/** What the app starts with before the user changes anything. */
-export function defaultSettings(env: Env): Settings {
-  const searxngUrl = present(env.SIRUS_SEARXNG_URL)
-  return {
-    runtime: { kind: 'ollama', baseUrl: ollamaUrlFromEnv(env) },
-    orchestrator: false,
-    search: { ...(searxngUrl === undefined ? {} : { searxngUrl }), ddgs: true },
-    shortcut: DEFAULT_SHORTCUT,
-    workspaceRoots: [],
-  }
-}
+/** What the app starts with before the user changes anything (shared with `sirus setup`). */
+export { defaultSettings }
 
 /**
  * The folder a turn works in when the user named none: a visible folder in the home folder, not

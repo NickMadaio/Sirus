@@ -13,6 +13,10 @@ export default defineConfig({
         find: /^@sirus\/contracts\/testing$/,
         replacement: `${packagesDir}contracts/src/testing.ts`,
       },
+      {
+        find: /^@sirus\/setup\/testing$/,
+        replacement: `${packagesDir}setup/src/testing.ts`,
+      },
       { find: /^@sirus\/([a-z-]+)$/, replacement: `${packagesDir}$1/src/index.ts` },
     ],
   },

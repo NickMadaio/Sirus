@@ -1,0 +1,40 @@
+{
+  "name": "@sirus/setup",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "First-run setup, shared by the desktop app and `sirus setup`: finding a runtime, models, the brain, search and permissions.",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./testing": {
+      "source": "./src/testing.ts",
+      "types": "./dist/testing.d.ts",
+      "default": "./dist/testing.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@sirus/app-api": "workspace:*",
+    "@sirus/computer": "workspace:*",
+    "@sirus/contracts": "workspace:*",
+    "@sirus/memory": "workspace:*",
+    "@sirus/models": "workspace:*",
+    "@sirus/platform": "workspace:*",
+    "@sirus/provider": "workspace:*",
+    "@sirus/runtime": "workspace:*",
+    "@sirus/web": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}

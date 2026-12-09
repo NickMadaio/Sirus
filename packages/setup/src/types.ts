@@ -1,0 +1,37 @@
+import type { Settings } from '@sirus/app-api'
+import type { Clock, ModelProvider } from '@sirus/contracts'
+import type { BrainFs } from '@sirus/memory'
+import type { probeModel } from '@sirus/models'
+import type { ExecFn } from '@sirus/platform'
+import type { FetchLike } from '@sirus/provider'
+import type { PermissionsDeps } from '@sirus/runtime'
+
+/** Where setup reads and saves the app settings. The server and the CLI each pass their own. */
+export interface SettingsPort {
+  load(): Promise<Settings>
+  save(next: Settings): Promise<Settings>
+}
+
+export type Env = Readonly<Record<string, string | undefined>>
+
+/** Everything setup needs from the machine. Tests pass fakes for all of it. */
+export interface SetupDeps {
+  readonly settings: SettingsPort
+  readonly fetch: FetchLike
+  readonly env: Env
+  readonly platform: NodeJS.Platform
+  readonly homeDir: string
+  /** SIRUS's data folder (profiles, helper, settings). */
+  readonly dataDir: string
+  readonly totalMemBytes: number
+  readonly clock: Clock
+  /** Runs programs without a shell. Used only to look for `uv`. */
+  readonly exec: ExecFn
+  readonly probe: typeof probeModel
+  /** The model provider for the saved runtime. Default: the real adapters. */
+  readonly createProvider?: (runtime: Settings['runtime'], fetch: FetchLike) => ModelProvider
+  /** The brain's file system (tests pass a fake). */
+  readonly brainFs?: BrainFs
+  /** Replaces file checks and the helper start-up for the permissions check (tests). */
+  readonly permissions?: Pick<PermissionsDeps, 'connect' | 'trust' | 'exists' | 'moduleDir'>
+}

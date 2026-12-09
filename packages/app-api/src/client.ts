@@ -9,6 +9,14 @@ import type {
   StartTurnBody,
   TurnEnvelope,
 } from './schemas.js'
+import type {
+  RuntimeChoice,
+  SetupAccountsBody,
+  SetupBrainBody,
+  SetupProbeBody,
+  SetupSearchBody,
+  SetupStep,
+} from './setup-schemas.js'
 import { ROUTES, buildPath, type Route, type RouteName } from './routes.js'
 import { openStream, type EventSourceCtor, type StreamStatus } from './stream.js'
 
@@ -38,6 +46,24 @@ export interface StreamHandlers {
 
 type Out<Name extends RouteName> = z.output<(typeof ROUTES)[Name]['response']>
 
+/** The first-run setup calls, grouped so the rest of the client stays small. */
+export interface SetupClient {
+  status(): Promise<Out<'setupStatus'>>
+  completeStep(step: SetupStep): Promise<Out<'setupCompleteStep'>>
+  finish(): Promise<Out<'setupFinish'>>
+  models(): Promise<Out<'setupModels'>>
+  useRuntime(runtime: RuntimeChoice): Promise<Out<'setupRuntime'>>
+  probe(body?: SetupProbeBody): Promise<Out<'setupProbe'>>
+  brain(scan?: boolean): Promise<Out<'setupBrain'>>
+  applyBrain(body: SetupBrainBody): Promise<Out<'setupBrainApply'>>
+  search(url?: string): Promise<Out<'setupSearch'>>
+  applySearch(body: SetupSearchBody): Promise<Out<'setupSearchApply'>>
+  accounts(): Promise<Out<'setupAccounts'>>
+  applyAccounts(body: SetupAccountsBody): Promise<Out<'setupAccountsApply'>>
+  permissions(): Promise<Out<'setupPermissions'>>
+  checkPermissions(): Promise<Out<'setupPermissionsCheck'>>
+}
+
 /** One method per endpoint; the UI codes against this, so a mock can stand in. */
 export interface AppClient {
   health(): Promise<Out<'health'>>
@@ -53,6 +79,7 @@ export interface AppClient {
   steer(turnId: string, text: string): Promise<Out<'steer'>>
   settings(): Promise<Settings>
   putSettings(settings: Settings): Promise<Settings>
+  readonly setup: SetupClient
   stream(
     onEvent: (envelope: TurnEnvelope) => void,
     onSession: (session: SessionSummary) => void,
@@ -149,6 +176,22 @@ export function createAppClient(options: AppClientOptions): AppClient {
     steer: (turnId, text) => call('steer', { params: { turnId }, body: { text } }),
     settings: () => call('settings'),
     putSettings: (settings) => call('putSettings', { body: settings }),
+    setup: {
+      status: () => call('setupStatus'),
+      completeStep: (step) => call('setupCompleteStep', { params: { step } }),
+      finish: () => call('setupFinish'),
+      models: () => call('setupModels'),
+      useRuntime: (runtime) => call('setupRuntime', { body: { runtime } }),
+      probe: (body = {}) => call('setupProbe', { body }),
+      brain: (scan = false) => call('setupBrain', { query: { scan: scan ? '1' : '0' } }),
+      applyBrain: (body) => call('setupBrainApply', { body }),
+      search: (url) => call('setupSearch', { query: { url } }),
+      applySearch: (body) => call('setupSearchApply', { body }),
+      accounts: () => call('setupAccounts'),
+      applyAccounts: (body) => call('setupAccountsApply', { body }),
+      permissions: () => call('setupPermissions'),
+      checkPermissions: () => call('setupPermissionsCheck'),
+    },
     stream: (onEvent, onSession, handlers = {}) =>
       openStream({
         baseUrl: options.baseUrl,

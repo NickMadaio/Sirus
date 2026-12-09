@@ -1,7 +1,9 @@
 import type { AnswerBody, RouteName, Settings, StartTurnBody } from '@sirus/app-api'
 import type { AnswerPayload, SirusCore, StartTurnOptions } from '@sirus/runtime'
+import type { SetupService } from '@sirus/setup'
 import { HttpError } from './errors.js'
 import { toApiHealth, toApiModels, toApiProjects, toApiSession } from './mappers.js'
+import { createSetupHandlers } from './setup-handlers.js'
 import type { SettingsStore } from './settings-store.js'
 
 export interface RouteInput {
@@ -16,6 +18,8 @@ export interface HandlerDeps {
   readonly core: SirusCore
   readonly settingsStore: SettingsStore
   readonly version: string
+  /** First-run setup (also what `sirus setup` runs). */
+  readonly setup: SetupService
 }
 
 const param = (input: RouteInput, name: string): string => input.params[name] ?? ''
@@ -69,6 +73,7 @@ async function answerTurn(core: SirusCore, turnId: string, body: AnswerBody): Pr
 export function createHandlers(deps: HandlerDeps): Record<RouteName, Handler> {
   const { core, settingsStore, version } = deps
   return {
+    ...createSetupHandlers(deps.setup),
     health: async () => toApiHealth(await core.health(), version),
     models: async () => toApiModels(await core.models()),
     projects: async () => {

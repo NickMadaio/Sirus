@@ -6,6 +6,7 @@ import {
   TurnStateSchema,
 } from '@sirus/contracts'
 import { z } from 'zod'
+import { SetupRecordSchema } from './setup-schemas.js'
 
 const Id = z.string().min(1).max(128)
 const Count = z.number().int().nonnegative()
@@ -109,6 +110,8 @@ export const SettingsSchema = z.object({
   roles: z.partialRecord(ModelRoleSchema, z.string().min(1)).optional(),
   /** The user's changes to the router's policy table. A bad one is ignored with a notice. */
   routerPolicy: z.record(z.string(), z.unknown()).optional(),
+  /** First-run setup progress. Never holds a secret. */
+  setup: SetupRecordSchema.optional(),
 })
 export type Settings = z.infer<typeof SettingsSchema>
 

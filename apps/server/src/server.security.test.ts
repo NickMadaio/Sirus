@@ -29,6 +29,7 @@ async function withCore(
   const server = createAppServer({
     core: { ...createFakeCore(), ...override },
     settingsStore: t.store,
+    setup: t.setup,
     version: 'x',
     allowedOrigins: [],
     token: 'k',
@@ -68,6 +69,7 @@ describe('authentication', () => {
     const other = createAppServer({
       core: createFakeCore(),
       settingsStore: t.store,
+      setup: t.setup,
       version: 'x',
       allowedOrigins: [],
     })
@@ -136,6 +138,7 @@ describe('origin and host', () => {
     const server = createAppServer({
       core: createFakeCore(),
       settingsStore: t.store,
+      setup: t.setup,
       version: 'x',
       allowedOrigins: [],
     })

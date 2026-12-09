@@ -14,6 +14,7 @@ import {
   StartTurnResponseSchema,
   SteerBodySchema,
 } from './schemas.js'
+import { SETUP_ROUTES } from './setup-routes.js'
 
 export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'PUT'
 
@@ -78,6 +79,7 @@ export const ROUTES = {
     body: SettingsSchema,
     response: SettingsSchema,
   },
+  ...SETUP_ROUTES,
 } as const satisfies Record<string, Route>
 
 export type RouteName = keyof typeof ROUTES

@@ -25,6 +25,20 @@ const start = (devOrigins: readonly string[] = []): Promise<RunningServer> =>
     home: join(dir, 'home'),
   })
 
+describe('startServer setup routes', () => {
+  it('serves first-run status from the real wiring', async () => {
+    running = await start()
+    const client = createAppClient({
+      baseUrl: `http://127.0.0.1:${String(running.port)}`,
+      token: running.token,
+    })
+    expect((await client.setup.status()).firstRunNeeded).toBe(true)
+    await client.setup.completeStep('search')
+    expect((await client.setup.status()).completedSteps).toEqual(['search'])
+    expect((await client.settings()).setup?.completedSteps).toEqual(['search'])
+  })
+})
+
 describe('startServer', () => {
   it('serves the real core on loopback and writes server.json (0600)', async () => {
     running = await start()
