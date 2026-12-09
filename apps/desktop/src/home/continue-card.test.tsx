@@ -45,3 +45,15 @@ describe('ContinueCard', () => {
     expect(container.innerHTML).toBe('')
   })
 })
+
+describe('ContinueCard markdown', () => {
+  it('shows the note as plain text', () => {
+    render(
+      h(ContinueCard, {
+        session: make('a', '2026-12-09T10:00:00.000Z', 'Fixed **the** `bug` in [docs](x)'),
+        onOpen: vi.fn(),
+      }),
+    )
+    expect(screen.getByText('Fixed the bug in docs')).toBeTruthy()
+  })
+})

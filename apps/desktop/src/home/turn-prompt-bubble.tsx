@@ -1,19 +1,50 @@
-import { useState } from 'preact/hooks'
+import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { isLongPrompt } from './turn-prompt.js'
 
-/** The right-aligned prompt bubble. A long prompt clamps to six lines with a fade. */
+/** True when the clamped element hides text (the +1 forgives sub-pixel rounding). */
+function overflows(el: HTMLElement): boolean {
+  return el.scrollHeight > el.clientHeight + 1
+}
+
+/**
+ * The right-aligned prompt bubble. It always clamps to six lines; the character heuristic only
+ * guesses the first paint, then the real layout decides whether to show the fade and the button.
+ */
 export function PromptBubble({ text }: { readonly text: string }) {
   const [expanded, setExpanded] = useState(false)
-  const long = isLongPrompt(text)
-  const clamped = long && !expanded
+  const [hidden, setHidden] = useState(() => isLongPrompt(text))
+  const heading = useRef<HTMLHeadingElement>(null)
+  const open = useRef(expanded)
+  open.current = expanded
+
+  useLayoutEffect(() => {
+    const el = heading.current
+    if (el === null) return undefined
+    const measure = (): void => {
+      if (!open.current) setHidden(overflows(el))
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return undefined
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => {
+      observer.disconnect()
+    }
+  }, [text, expanded])
+
+  const classes = expanded
+    ? 'prompt'
+    : hidden
+      ? 'prompt prompt-clamp prompt-clamped'
+      : 'prompt prompt-clamp'
   return (
     <div class="prompt-row">
       <div class="prompt-wrap">
-        <h2 class={clamped ? 'prompt prompt-clamped' : 'prompt'}>
+        <h2 ref={heading} class={classes}>
           <span class="sr-only">You said: </span>
           {text}
         </h2>
-        {long && (
+        {(hidden || expanded) && (
           <button
             type="button"
             class="prompt-more"

@@ -1,3 +1,4 @@
+import type { RefObject } from 'preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { nextIndex, placeMenu, type MenuPlacement } from './model-menu.js'
 
@@ -33,13 +34,63 @@ function styleFor(placement: MenuPlacement | undefined): string | undefined {
   return placement.up ? `${base};bottom:calc(100% + ${String(placement.lift + MENU_GAP)}px)` : base
 }
 
+function usePlacement(
+  open: boolean,
+  root: RefObject<HTMLDivElement | null>,
+  clear: string,
+  onPlaced: () => void,
+): MenuPlacement | undefined {
+  const [placement, setPlacement] = useState<MenuPlacement | undefined>(undefined)
+  useLayoutEffect(() => {
+    if (!open || root.current === null) return
+    setPlacement(measure(root.current, clear))
+    onPlaced()
+  }, [open])
+  useEffect(() => {
+    if (!open) return undefined
+    const resize = (): void => {
+      if (root.current !== null) setPlacement(measure(root.current, clear))
+    }
+    window.addEventListener('resize', resize)
+    return () => {
+      window.removeEventListener('resize', resize)
+    }
+  }, [open])
+  return placement
+}
+
+/** Closes on a pointer-down outside the root, and when focus (Tab) leaves it. */
+function useOutsideClose(
+  open: boolean,
+  root: RefObject<HTMLDivElement | null>,
+  close: () => void,
+): void {
+  useEffect(() => {
+    if (!open) return undefined
+    const outside = (event: Event): void => {
+      if (event.target instanceof Node && root.current?.contains(event.target) !== true) close()
+    }
+    const leave = (event: FocusEvent): void => {
+      const next = event.relatedTarget
+      if (!(next instanceof Node) || root.current?.contains(next) !== true) close()
+    }
+    const node = root.current
+    document.addEventListener('pointerdown', outside)
+    node?.addEventListener('focusout', leave)
+    return () => {
+      document.removeEventListener('pointerdown', outside)
+      node?.removeEventListener('focusout', leave)
+    }
+  }, [open])
+}
+
 /**
  * Shared popover behaviour for the composer's menus: open state, placement that stays inside the
- * window, outside-click and Escape to close (focus back on the trigger), and roving arrow focus.
+ * window, outside-click, focus-out and Escape to close (focus back on the trigger), and roving
+ * arrow focus.
  */
 export function useAnchoredMenu(options: MenuOptions) {
   const [open, setOpen] = useState(false)
-  const [placement, setPlacement] = useState<MenuPlacement | undefined>(undefined)
   const root = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const list = useRef<HTMLUListElement>(null)
@@ -52,29 +103,13 @@ export function useAnchoredMenu(options: MenuOptions) {
     if (restoreFocus) trigger.current?.focus()
   }
 
-  useLayoutEffect(() => {
-    if (!open || root.current === null) return
-    setPlacement(measure(root.current, options.clear))
+  const placement = usePlacement(open, root, options.clear, () => {
     const all = rows()
     all[Math.max(all.findIndex(options.selected), 0)]?.focus()
-  }, [open])
-
-  useEffect(() => {
-    if (!open) return undefined
-    const outside = (event: Event): void => {
-      if (event.target instanceof Node && root.current?.contains(event.target) !== true)
-        setOpen(false)
-    }
-    const resize = (): void => {
-      if (root.current !== null) setPlacement(measure(root.current, options.clear))
-    }
-    document.addEventListener('pointerdown', outside)
-    window.addEventListener('resize', resize)
-    return () => {
-      document.removeEventListener('pointerdown', outside)
-      window.removeEventListener('resize', resize)
-    }
-  }, [open])
+  })
+  useOutsideClose(open, root, () => {
+    setOpen(false)
+  })
 
   const onKeyDown = (event: KeyboardEvent): void => {
     if (event.key === 'Escape') {

@@ -83,7 +83,7 @@ export function Composer({
           onOrchestrator={setOrchestrator}
         />
         {skill !== 'auto' && (
-          <span class="composer-chip">
+          <span class="composer-chip" role="group" aria-label={`Mode: ${SKILL_META[skill].label}`}>
             <SkillIcon skill={skill} />
             {SKILL_META[skill].label}
             <button

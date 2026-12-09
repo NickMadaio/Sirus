@@ -12,6 +12,36 @@ interface Props {
 
 const ROW = '[role="menuitemradio"], [role="menuitemcheckbox"]'
 
+interface RowProps {
+  readonly name: Skill
+  readonly selected: boolean
+  readonly onPick: () => void
+}
+
+function ModeRow({ name, selected, onPick }: RowProps) {
+  return (
+    <li role="none" data-skill={name}>
+      <button
+        type="button"
+        role="menuitemradio"
+        tabIndex={-1}
+        aria-checked={selected}
+        class="opt"
+        onClick={onPick}
+      >
+        <span class="plus-icon">
+          <SkillIcon skill={name} />
+        </span>
+        <span class="opt-text">
+          <span class="opt-name">{SKILL_META[name].label}</span>
+          <span class="opt-meta plus-hint">{SKILL_META[name].hint}</span>
+        </span>
+        <span class="opt-check">{selected && <CheckIcon size={14} />}</span>
+      </button>
+    </li>
+  )
+}
+
 /** The + button inside the field: a popover with the modes and the orchestrator switch. */
 export function PlusMenu({ skill, orchestrator, onSkill, onOrchestrator }: Props) {
   const menu = useAnchoredMenu({
@@ -27,7 +57,7 @@ export function PlusMenu({ skill, orchestrator, onSkill, onOrchestrator }: Props
         ref={menu.trigger}
         type="button"
         class="plus-btn"
-        aria-label="Add"
+        aria-label="Mode and options"
         aria-haspopup="menu"
         aria-expanded={menu.open}
         onClick={menu.toggle}
@@ -40,35 +70,22 @@ export function PlusMenu({ skill, orchestrator, onSkill, onOrchestrator }: Props
           class={menu.placement?.up === false ? 'menu plus-menu menu-down' : 'menu plus-menu'}
           style={menu.style}
           role="menu"
-          aria-label="Mode"
+          aria-label="Composer options"
           onKeyDown={menu.onKeyDown}
         >
           <li role="presentation" class="menu-heading">
             Mode
           </li>
           {SKILLS.map((name) => (
-            <li role="none" key={name} data-skill={name}>
-              <button
-                type="button"
-                role="menuitemradio"
-                tabIndex={-1}
-                aria-checked={skill === name}
-                class="opt"
-                onClick={() => {
-                  onSkill(name)
-                  menu.close(true)
-                }}
-              >
-                <span class="plus-icon">
-                  <SkillIcon skill={name} />
-                </span>
-                <span class="opt-text">
-                  <span class="opt-name">{SKILL_META[name].label}</span>
-                  <span class="opt-meta plus-hint">{SKILL_META[name].hint}</span>
-                </span>
-                <span class="opt-check">{skill === name && <CheckIcon size={14} />}</span>
-              </button>
-            </li>
+            <ModeRow
+              key={name}
+              name={name}
+              selected={skill === name}
+              onPick={() => {
+                onSkill(name)
+                menu.close(true)
+              }}
+            />
           ))}
           <li role="separator" class="menu-sep" />
           <li role="none">

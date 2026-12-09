@@ -10,7 +10,7 @@ function draw(overrides: Partial<Parameters<typeof PlusMenu>[0]> = {}) {
   const onSkill = vi.fn()
   const onOrchestrator = vi.fn()
   render(h(PlusMenu, { skill: 'auto', orchestrator: false, onSkill, onOrchestrator, ...overrides }))
-  const trigger = screen.getByRole('button', { name: 'Add' })
+  const trigger = screen.getByRole('button', { name: 'Mode and options' })
   return { onSkill, onOrchestrator, trigger }
 }
 
@@ -100,5 +100,31 @@ describe('PlusMenu', () => {
     const style = screen.getByRole('menu').getAttribute('style') ?? ''
     expect(style).toContain('max-height')
     expect(style).toContain('width')
+  })
+
+  it('closes when Tab moves focus outside, but not within the menu', () => {
+    const { trigger } = draw()
+    fireEvent.click(trigger)
+    const [first, second] = screen.getAllByRole('menuitemradio')
+    if (first === undefined || second === undefined) throw new Error('rows missing')
+    fireEvent.focusOut(first, { relatedTarget: second })
+    expect(screen.getByRole('menu')).toBeTruthy()
+    fireEvent.focusOut(first, { relatedTarget: document.body })
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('closes when focus leaves to nothing', () => {
+    const { trigger } = draw()
+    fireEvent.click(trigger)
+    fireEvent.focusOut(screen.getAllByRole('menuitemradio')[0] ?? document.body, {
+      relatedTarget: null,
+    })
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('labels the menu', () => {
+    const { trigger } = draw()
+    fireEvent.click(trigger)
+    expect(screen.getByRole('menu', { name: 'Composer options' })).toBeTruthy()
   })
 })

@@ -63,7 +63,7 @@ describe('HomeApp', () => {
   it('keeps the composer choices after the first send creates a chat', async () => {
     const store = draw()
     await screen.findByText('Compare local embedding models')
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Mode and options' }))
     fireEvent.click(screen.getByRole('menuitemcheckbox', { name: /Orchestrator mode/ }))
     fireEvent.click(screen.getByRole('menuitemradio', { name: /^Research/ }))
     const box = screen.getByLabelText('Message')
@@ -74,7 +74,7 @@ describe('HomeApp', () => {
       expect(store.selectedId.value).not.toBeNull()
     })
     await screen.findByText('Needs your OK', {}, { timeout: 3000 })
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Mode and options' }))
     expect(
       screen
         .getByRole('menuitemcheckbox', { name: /Orchestrator mode/ })

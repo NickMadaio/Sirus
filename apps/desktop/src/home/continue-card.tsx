@@ -1,5 +1,6 @@
 import type { SessionSummary } from '@sirus/app-api'
 import { ArrowUpIcon } from '../ui/icons.js'
+import { toPlainText } from './plain-text.js'
 
 /** The session touched most recently, or null when there are none. */
 export function mostRecentSession(sessions: readonly SessionSummary[]): SessionSummary | null {
@@ -19,7 +20,9 @@ interface Props {
 export function ContinueCard({ session, onOpen }: Props) {
   if (session === null) return null
   const snippet =
-    session.lastNote !== undefined && session.lastNote !== '' ? session.lastNote : session.title
+    session.lastNote !== undefined && toPlainText(session.lastNote) !== ''
+      ? toPlainText(session.lastNote)
+      : session.title
   return (
     <button
       type="button"

@@ -11,7 +11,7 @@ import { ModelPicker } from './ModelPicker.js'
 afterEach(cleanup)
 
 const openPlus = (): void => {
-  fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Mode and options' }))
 }
 /** Opens the + menu and picks a mode row by its name. */
 function pickMode(name: string): void {
@@ -208,6 +208,7 @@ describe('Composer skills', () => {
     pickMode('Code')
     expect(chip()?.querySelector('svg')).not.toBeNull()
     expect(chip()?.textContent).toContain('Code')
+    expect(chip()?.getAttribute('aria-label')).toBe('Mode: Code')
     fireEvent.click(screen.getByRole('button', { name: 'Back to Auto' }))
     expect(chip()).toBeNull()
     expect(box.closest('.composer')?.getAttribute('data-skill')).toBe('auto')

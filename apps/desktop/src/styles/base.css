@@ -198,7 +198,7 @@ button:disabled {
   font: 500 10.5px/1.2 var(--font-mono);
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--text-dim, #8a8f9c);
+  color: var(--text-dim);
 }
 .eyebrow-accent {
   color: rgb(var(--accent-rgb));

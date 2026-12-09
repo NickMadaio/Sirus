@@ -1,12 +1,15 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from '@testing-library/preact'
 import { h } from 'preact'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fullTurn } from '../testing/events.js'
 import { replayTurn } from '../state/reduce-turn.js'
 import { TurnBlock } from './TurnBlock.js'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
 
 const view = (n?: number) => {
   const result = replayTurn(fullTurn().slice(0, n))
@@ -43,6 +46,8 @@ describe('long prompts', () => {
   const longView = () => ({ ...view(), prompt: 'line\n'.repeat(12) })
 
   it('clamps a long prompt and toggles Show more / Show less', () => {
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(300)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(100)
     const { container } = render(h(TurnBlock, { view: longView(), onAnswer: noop }))
     expect(container.querySelector('.prompt-clamped')).not.toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Show more' }))
