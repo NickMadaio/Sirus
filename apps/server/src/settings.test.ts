@@ -2,6 +2,8 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MODEL_ROLES, SettingsSchema } from '@sirus/app-api'
+import { createSirusCore } from '@sirus/runtime'
 import { parseArgs } from './args.js'
 import {
   assertValidSettings,
@@ -96,7 +98,41 @@ describe('settings to core config', () => {
       ddgs: false,
       search: { braveApiKey: 'b', tavilyApiKey: 't' },
       defaultModel: 'm',
+      social: { x: false },
     })
+  })
+
+  it('passes social X, roles and the router policy to the core', () => {
+    const config = toCoreConfig(
+      {
+        ...DEFAULT_SETTINGS,
+        socialX: true,
+        roles: { coder: 'qwen3-coder', small: 'phi' },
+        routerPolicy: { rules: [] },
+      },
+      '/data',
+      {},
+      '/h',
+    )
+    expect(config).toMatchObject({
+      social: { x: true },
+      roles: { coder: 'qwen3-coder', small: 'phi' },
+      routerPolicy: { rules: [] },
+    })
+  })
+
+  it('knows every router role, refuses an unknown one, and survives a bad policy', () => {
+    const roles = Object.fromEntries(MODEL_ROLES.map((role) => [role, 'm']))
+    expect(SettingsSchema.safeParse({ ...DEFAULT_SETTINGS, roles }).success).toBe(true)
+    expect(SettingsSchema.safeParse({ ...DEFAULT_SETTINGS, roles: { huge: 'm' } }).success).toBe(
+      false,
+    )
+    const bad = { ...DEFAULT_SETTINGS, roles, routerPolicy: { nonsense: true } }
+    expect(() => {
+      assertValidSettings(bad, '/data', {}, '/h')
+    }).not.toThrow()
+    const core = createSirusCore(toCoreConfig(bad, '/data', {}, '/h'))
+    expect(core).toBeDefined()
   })
 
   it('uses ~/SIRUS Workspace, outside the data folder, when none is set', () => {

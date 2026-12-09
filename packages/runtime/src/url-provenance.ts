@@ -69,6 +69,20 @@ export function withUrlProvenance(inner: PolicyGate, provenance: UrlProvenance):
   }
 }
 
+/** The addresses a `social_search` named: each item and the discussion it came from. */
+function socialUrls(data: unknown): readonly string[] {
+  const clusters = (data as { clusters?: unknown } | null | undefined)?.clusters
+  if (!Array.isArray(clusters)) return []
+  return clusters.flatMap((cluster: unknown) => {
+    const items = (cluster as { items?: unknown } | null)?.items
+    if (!Array.isArray(items)) return []
+    return items.flatMap((scored: unknown) => {
+      const item = (scored as { item?: { url?: unknown; threadUrl?: unknown } } | null)?.item
+      return [item?.url, item?.threadUrl].filter((url): url is string => typeof url === 'string')
+    })
+  })
+}
+
 function resultUrls(data: unknown): readonly string[] {
   const results = (data as { results?: unknown } | null | undefined)?.results
   if (!Array.isArray(results)) return []
@@ -78,19 +92,27 @@ function resultUrls(data: unknown): readonly string[] {
   })
 }
 
-/** Wrap `web_search` so the addresses it returns are remembered for the turn that ran it. */
+const OBSERVED_TOOLS: ReadonlySet<string> = new Set(['web_search', 'social_search'])
+
+/** Wrap `web_search` and `social_search` so the addresses it returns are remembered for the turn that ran it. */
 export function observeSearchResults(
   tools: readonly ToolDefinition[],
   provenance: UrlProvenance,
 ): readonly ToolDefinition[] {
   return tools.map((tool) =>
-    tool.spec.name !== 'web_search'
+    !OBSERVED_TOOLS.has(tool.spec.name)
       ? tool
       : {
           ...tool,
           async run(input, ctx) {
             const result = await tool.run(input, ctx)
-            if (result.ok) provenance.noteSearchResults(ctx.turnId, resultUrls(result.data))
+            if (result.ok) {
+              const urls =
+                tool.spec.name === 'social_search'
+                  ? socialUrls(result.data)
+                  : resultUrls(result.data)
+              provenance.noteSearchResults(ctx.turnId, urls)
+            }
             return result
           },
         },

@@ -84,6 +84,11 @@ export const SessionDetailSchema = z.object({
 })
 export type SessionDetail = z.infer<typeof SessionDetailSchema>
 
+/** The router's model roles (kept in step with `@sirus/router`; the server checks both agree). */
+export const MODEL_ROLES = ['small', 'standard', 'large', 'coder', 'vision'] as const
+export const ModelRoleSchema = z.enum(MODEL_ROLES)
+export type ModelRole = z.infer<typeof ModelRoleSchema>
+
 export const SettingsSchema = z.object({
   runtime: z.object({
     kind: z.enum(['ollama', 'openai-compatible']),
@@ -96,6 +101,12 @@ export const SettingsSchema = z.object({
   shortcut: z.string().min(1),
   brainPath: z.string().optional(),
   workspaceRoots: z.array(z.string()),
+  /** Search X (Twitter) in social search. Off unless true. */
+  socialX: z.boolean().optional(),
+  /** Which roster model plays each router role. A role left out is picked automatically. */
+  roles: z.partialRecord(ModelRoleSchema, z.string().min(1)).optional(),
+  /** The user's changes to the router's policy table. A bad one is ignored with a notice. */
+  routerPolicy: z.record(z.string(), z.unknown()).optional(),
 })
 export type Settings = z.infer<typeof SettingsSchema>
 

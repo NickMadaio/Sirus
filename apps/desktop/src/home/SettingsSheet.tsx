@@ -1,4 +1,4 @@
-import type { ModelSummary, Settings } from '@sirus/app-api'
+import { MODEL_ROLES, type ModelRole, type ModelSummary, type Settings } from '@sirus/app-api'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { CrossIcon } from '../ui/icons.js'
 
@@ -20,6 +20,22 @@ export function withRoots(settings: Settings, text: string): Settings {
   }
 }
 
+const ROLE_LABELS: Readonly<Record<ModelRole, string>> = {
+  small: 'Small (quick answers)',
+  standard: 'Standard',
+  large: 'Large (hard problems)',
+  coder: 'Coder',
+  vision: 'Vision (images)',
+}
+
+/** Pure: pick the model for a router role, or clear it (blank) so SIRUS chooses. */
+export function withRole(settings: Settings, role: ModelRole, model: string): Settings {
+  const kept = Object.entries(settings.roles ?? {}).filter(([name]) => name !== role)
+  const next: [string, string][] = model === '' ? kept : [...kept, [role, model]]
+  const rest = Object.fromEntries(Object.entries(settings).filter(([name]) => name !== 'roles'))
+  return (next.length === 0 ? rest : { ...rest, roles: Object.fromEntries(next) }) as Settings
+}
+
 /** Set an optional text field, or drop the key entirely when the text is blank. */
 function optionalText<T extends object>(base: T, key: string, value: string): T {
   const rest = Object.fromEntries(Object.entries(base).filter(([name]) => name !== key))
@@ -33,7 +49,7 @@ function Field({
   children,
 }: {
   readonly label: string
-  readonly hint?: string
+  readonly hint?: string | undefined
   readonly children: preact.ComponentChildren
 }) {
   return (
@@ -136,6 +152,39 @@ export function SettingsSheet({ settings, models, onSave, onClose }: Props) {
               />
               <span>Use DuckDuckGo as a fallback</span>
             </label>
+            <label class="check">
+              <input
+                type="checkbox"
+                checked={draft.socialX === true}
+                onChange={(e) => {
+                  setDraft({ ...draft, socialX: e.currentTarget.checked })
+                }}
+              />
+              <span>Include X (Twitter) in social search</span>
+            </label>
+            {MODEL_ROLES.map((role) => (
+              <Field
+                key={role}
+                label={`Model for ${ROLE_LABELS[role]}`}
+                hint={
+                  role === 'small' ? 'The router picks a model for each job from these.' : undefined
+                }
+              >
+                <select
+                  value={draft.roles?.[role] ?? ''}
+                  onChange={(e) => {
+                    setDraft(withRole(draft, role, e.currentTarget.value))
+                  }}
+                >
+                  <option value="">Choose automatically</option>
+                  {models.map((model) => (
+                    <option key={model.name} value={model.name}>
+                      {model.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            ))}
             <Field
               label="Shortcut"
               hint="The default is Control+Option+Space. Option+Space clashes with ChatGPT, so it is not used."

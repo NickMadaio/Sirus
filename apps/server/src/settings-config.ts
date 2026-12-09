@@ -57,6 +57,9 @@ export function toCoreConfig(
     ...(settings.defaultModel === undefined || settings.defaultModel === ''
       ? {}
       : { defaultModel: settings.defaultModel }),
+    social: { x: settings.socialX === true },
+    ...(settings.roles === undefined ? {} : { roles: settings.roles }),
+    ...(settings.routerPolicy === undefined ? {} : { routerPolicy: settings.routerPolicy }),
   }
 }
 

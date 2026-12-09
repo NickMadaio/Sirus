@@ -156,4 +156,46 @@ describe('observeSearchResults', () => {
     expect(provenance.known('t9', 'https://found.test/z')).toBe(true)
     expect(untouched).toBe(readPage)
   })
+
+  it('records the URLs a social_search names, items and threads', async () => {
+    const social = defineTool({
+      name: 'social_search',
+      description: 's',
+      inputSchema: z.object({}),
+      tier: 'auto',
+      sideEffects: 'external',
+      run: () =>
+        Promise.resolve(
+          toolOk('results', {
+            data: {
+              clusters: [
+                {
+                  items: [
+                    { item: { url: 'https://a.test/x', threadUrl: 'https://news.test/item?id=1' } },
+                    { item: {} },
+                  ],
+                },
+                { nope: 1 },
+              ],
+            },
+          }),
+        ),
+    })
+    const provenance = createUrlProvenance()
+    provenance.begin('t8', 'what do people say')
+    const [wrapped] = observeSearchResults([social], provenance)
+    await wrapped?.run(
+      {},
+      {
+        signal: new AbortController().signal,
+        turnId: 't8',
+        callId: 'c',
+        cwd: '/',
+        trace: createMemoryTraceSink(),
+      },
+    )
+    expect(provenance.known('t8', 'https://a.test/x')).toBe(true)
+    expect(provenance.known('t8', 'https://news.test/item?id=1')).toBe(true)
+    expect(provenance.known('t8', 'https://other.test/')).toBe(false)
+  })
 })

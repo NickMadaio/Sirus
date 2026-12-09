@@ -46,6 +46,8 @@ export const SirusCoreConfigSchema = z.strictObject({
   rules: z.unknown().optional(),
   /** Which installed model fills each router role (small, standard, large, coder, vision). */
   roles: RoleAssignmentsSchema.optional(),
+  /** Social search: X (Twitter) stays off unless the user turns it on. */
+  social: z.strictObject({ x: z.boolean().default(false) }).optional(),
   /** The user's changes to the router's policy table (validated by the router package). */
   routerPolicy: z.unknown().optional(),
 })

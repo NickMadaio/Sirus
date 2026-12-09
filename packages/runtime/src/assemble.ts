@@ -29,6 +29,7 @@ import {
   type CheckpointStore,
 } from '@sirus/tools'
 import { createJsonlTraceSink, type JsonlTraceSink } from '@sirus/trace'
+import { createSocialSearch, createSocialSearchTool, type WebSearchFn } from '@sirus/social'
 import {
   createBraveProvider,
   createDdgsProvider,
@@ -40,6 +41,7 @@ import {
   createWebTools,
   detectSearxng,
   type PageReader,
+  type SearchChain,
   type SearchProvider,
   type WebClock,
 } from '@sirus/web'
@@ -161,6 +163,22 @@ function searchProviders(
   ]
 }
 
+/** The web search chain in the shape the social search takes (it does not depend on @sirus/web). */
+export function socialWebSearch(chain: SearchChain): WebSearchFn {
+  return async (query, options) => {
+    const outcome = await chain.search(query, {
+      limit: options.limit,
+      ...(options.signal === undefined ? {} : { signal: options.signal }),
+    })
+    return outcome.results.map((hit) => ({
+      title: hit.title,
+      url: hit.url,
+      snippet: hit.snippet,
+      ...(hit.publishedAt === undefined ? {} : { publishedAt: hit.publishedAt }),
+    }))
+  }
+}
+
 /** The parts of the data folder that hold the server token, settings, history and undo copies. */
 const PROTECTED_DATA_ENTRIES = [
   'server.json',
@@ -238,6 +256,13 @@ export function assemble(config: SirusCoreConfig, deps: SirusCoreDeps = {}): Ass
     ...(deps.webClock === undefined ? {} : { clock: deps.webClock }),
   })
   const search = createSearchChain(searchProviders(config, fetch, platform.exec))
+  const social = createSocialSearchTool(
+    createSocialSearch({
+      fetch,
+      webSearch: socialWebSearch(search),
+      x: { enabled: config.social?.x === true },
+    }),
+  )
   return {
     clock,
     idGen: deps.idGen ?? randomIdGen,
@@ -250,7 +275,7 @@ export function assemble(config: SirusCoreConfig, deps: SirusCoreDeps = {}): Ass
     kit: {
       getTime: createGetTimeTool(clock),
       coding,
-      web: observeSearchResults(createWebTools({ search, reader }), provenance),
+      web: observeSearchResults([...createWebTools({ search, reader }), social], provenance),
     },
     reader,
     provenance,

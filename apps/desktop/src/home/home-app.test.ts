@@ -126,6 +126,28 @@ describe('HomeApp', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  it('picks a model per router role, toggles X, and clears a role', async () => {
+    const store = draw()
+    await screen.findByText('Compare local embedding models')
+    fireEvent.click(screen.getByLabelText('Settings'))
+    fireEvent.change(screen.getByLabelText('Model for Coder', { exact: false }), {
+      target: { value: 'gemma3:12b' },
+    })
+    fireEvent.click(screen.getByLabelText('Include X (Twitter) in social search'))
+    fireEvent.click(screen.getByText('Save'))
+    await waitFor(() => {
+      expect(store.settings.value).toMatchObject({ socialX: true, roles: { coder: 'gemma3:12b' } })
+    })
+    fireEvent.click(screen.getByLabelText('Settings'))
+    fireEvent.change(screen.getByLabelText('Model for Coder', { exact: false }), {
+      target: { value: '' },
+    })
+    fireEvent.click(screen.getByText('Save'))
+    await waitFor(() => {
+      expect(store.settings.value?.roles).toBeUndefined()
+    })
+  })
+
   it('settings close on Escape, the backdrop and Cancel without saving', async () => {
     const store = draw()
     await screen.findByText('Compare local embedding models')

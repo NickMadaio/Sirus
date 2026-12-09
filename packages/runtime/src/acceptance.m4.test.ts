@@ -53,12 +53,12 @@ describe('M4: a research turn with no SearXNG and no API key', () => {
     expect(savedFinal?.type === 'final' && savedFinal.result.sources).toHaveLength(2)
   })
 
-  it('offers web tools and read_document only', async () => {
+  it('offers web, social and read_document tools only', async () => {
     const t = await createTestCore({ script: [say('ok')] })
     const session = await t.core.sessions.create()
     const turn = await t.core.startTurn(session.id, { text: 'hi', skill: 'research' })
     await collect(turn.events)
     const names = (t.provider.requests()[0]?.tools ?? []).map((tool) => tool.name).sort()
-    expect(names).toEqual(['read_document', 'read_page', 'web_search'])
+    expect(names).toEqual(['read_document', 'read_page', 'social_search', 'web_search'])
   })
 })

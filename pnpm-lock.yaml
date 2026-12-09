@@ -429,6 +429,9 @@ importers:
       '@sirus/router':
         specifier: workspace:*
         version: link:../router
+      '@sirus/social':
+        specifier: workspace:*
+        version: link:../social
       '@sirus/tools':
         specifier: workspace:*
         version: link:../tools
