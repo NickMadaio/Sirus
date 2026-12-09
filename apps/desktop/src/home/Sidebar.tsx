@@ -1,8 +1,10 @@
 import type { ProjectSummary, SessionSummary } from '@sirus/app-api'
-import { useState } from 'preact/hooks'
-import { chipFor, relativeTime } from '../state/selectors.js'
+import { useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { chipFor, relativeTime, sessionRunning } from '../state/selectors.js'
 import { BellIcon, BookIcon, ChevronIcon, FolderIcon, GearIcon, PlusIcon } from '../ui/icons.js'
 import { StatusChip } from '../ui/StatusChip.js'
+import { ChatActionsView, POPOVER_SIZE } from './chat-actions-menu.js'
+import { freshIds, useChatActions, waitForLeave } from './chat-actions.js'
 import { dropTarget } from './drag.js'
 
 export type SidebarView = 'projects' | 'needs'
@@ -18,46 +20,82 @@ interface Props {
   readonly onSelect: (id: string) => void
   readonly onNew: (projectId?: string) => void
   readonly onMove: (sessionId: string, projectId: string) => void
+  /** Delete a chat (`stop`: cancel its running turn first). Resolves true once it is gone. */
+  readonly onDelete: (sessionId: string, stop: boolean) => Promise<boolean>
   readonly onSettings: () => void
   /** The Brain view is showing instead of a chat. */
   readonly brainOpen: boolean
   readonly onBrain: () => void
 }
 
-function Row({
-  session,
-  selected,
-  now,
-  onSelect,
-}: {
+interface RowProps {
   readonly session: SessionSummary
   readonly selected: boolean
   readonly now: number
+  /** The row was just added: it eases in. */
+  readonly entering: boolean
   readonly onSelect: () => void
-}) {
+  readonly onEntered: () => void
+  readonly onDelete: (stop: boolean) => Promise<boolean>
+}
+
+function rowClass(entering: boolean, leaving: boolean): string {
+  return ['row-item', entering ? 'row-entering' : '', leaving ? 'row-leaving' : '']
+    .filter((name) => name !== '')
+    .join(' ')
+}
+
+function Row({ session, selected, now, entering, onSelect, onEntered, onDelete }: RowProps) {
   const chip = chipFor(session.state)
+  const actions = useChatActions(POPOVER_SIZE)
+  const [leaving, setLeaving] = useState(false)
+  const running = sessionRunning(session.state)
+  const remove = async (): Promise<void> => {
+    setLeaving(true)
+    await waitForLeave()
+    // A refused delete brings the row back; the shell shows why.
+    if (!(await onDelete(running))) setLeaving(false)
+  }
   return (
-    <li>
-      <button
-        type="button"
-        class={selected ? 'row row-on' : 'row'}
-        draggable
-        aria-current={selected ? 'true' : undefined}
-        onDragStart={(event) => {
-          event.dataTransfer?.setData('text/plain', session.id)
-          if (event.dataTransfer !== null) event.dataTransfer.effectAllowed = 'move'
-        }}
-        onClick={onSelect}
-      >
-        <span class="row-top">
-          <span class="row-title">{session.title}</span>
-          <time class="row-time">{relativeTime(session.updatedAt, now)}</time>
-        </span>
-        <span class="row-bottom">
-          <span class="row-note">{session.lastNote ?? ''}</span>
-          {chip !== null && <StatusChip chip={chip} />}
-        </span>
-      </button>
+    <li
+      class={rowClass(entering, leaving)}
+      onContextMenu={(event) => {
+        event.preventDefault()
+        actions.openMenu()
+      }}
+      onAnimationEnd={(event) => {
+        if (entering && event.target === event.currentTarget) onEntered()
+      }}
+    >
+      <div class="row-clip">
+        <button
+          type="button"
+          class={selected ? 'row row-on' : 'row'}
+          draggable
+          aria-current={selected ? 'true' : undefined}
+          onDragStart={(event) => {
+            event.dataTransfer?.setData('text/plain', session.id)
+            if (event.dataTransfer !== null) event.dataTransfer.effectAllowed = 'move'
+          }}
+          onClick={onSelect}
+        >
+          <span class="row-top">
+            <span class="row-title">{session.title}</span>
+            <time class="row-time">{relativeTime(session.updatedAt, now)}</time>
+          </span>
+          <span class="row-bottom">
+            <span class="row-note">{session.lastNote ?? ''}</span>
+            {chip !== null && <StatusChip chip={chip} />}
+          </span>
+        </button>
+      </div>
+      <ChatActionsView
+        actions={actions}
+        title={session.title}
+        running={running}
+        variant="row"
+        onConfirm={() => void remove()}
+      />
     </li>
   )
 }
@@ -127,15 +165,30 @@ export function Sidebar(props: Props) {
       current.includes(id) ? current.filter((c) => c !== id) : [...current, id],
     )
   }
+  const known = useRef<ReadonlySet<string> | null>(null)
+  const [entering, setEntering] = useState<readonly string[]>([])
+  // Before paint, so a new row never shows at full size for a frame first.
+  useLayoutEffect(() => {
+    const ids = props.sessions.map((session) => session.id)
+    if (known.current === null && ids.length === 0) return
+    const fresh = freshIds(known.current, ids)
+    known.current = new Set(ids)
+    if (fresh.length > 0) setEntering((current) => [...current, ...fresh])
+  }, [props.sessions])
   const row = (session: SessionSummary) => (
     <Row
       key={session.id}
       session={session}
       selected={session.id === props.selectedId}
       now={props.now}
+      entering={entering.includes(session.id)}
       onSelect={() => {
         props.onSelect(session.id)
       }}
+      onEntered={() => {
+        setEntering((current) => current.filter((id) => id !== session.id))
+      }}
+      onDelete={(stop) => props.onDelete(session.id, stop)}
     />
   )
 

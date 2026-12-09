@@ -1,12 +1,13 @@
 import type { SetupStep, StartTurnBody } from '@sirus/app-api'
 import { useEffect, useState } from 'preact/hooks'
-import { chipFor } from '../state/selectors.js'
+import { chipFor, sessionRunning } from '../state/selectors.js'
 import type { Store } from '../state/store.js'
 import { isRunning } from '../state/turn-view.js'
 import { latestTurn } from '../state/thread.js'
 import { BrainView } from '../brain/BrainView.js'
 import { SetupFlow } from '../setup/SetupFlow.js'
 import { StatusChip } from '../ui/StatusChip.js'
+import { HeaderChatActions } from './chat-actions-menu.js'
 import { Composer } from './Composer.js'
 import { ContinueCard, mostRecentSession } from './continue-card.js'
 import { NeedsView } from './NeedsView.js'
@@ -123,6 +124,7 @@ export function HomeApp({
           setBrainOpen((open) => !open)
         }}
         onMove={(id, projectId) => void store.moveSession(id, projectId)}
+        onDelete={(id, stop) => store.deleteSession(id, { stop })}
         onSettings={() => {
           setSheet(true)
         }}
@@ -132,6 +134,15 @@ export function HomeApp({
         <header class="topbar">
           <h1 class="topbar-title">{title}</h1>
           {!brainOpen && !needsOpen && chip !== null && <StatusChip chip={chip} />}
+          {!brainOpen && !needsOpen && session !== undefined && (
+            <HeaderChatActions
+              title={session.title}
+              running={sessionRunning(session.state)}
+              onDelete={() => {
+                void store.deleteSession(session.id, { stop: sessionRunning(session.state) })
+              }}
+            />
+          )}
           {store.connection.value === 'reconnecting' && <span class="offline">Reconnecting</span>}
         </header>
         <div class="view" key={needsOpen ? 'needs' : brainOpen ? 'brain' : 'chat'}>
