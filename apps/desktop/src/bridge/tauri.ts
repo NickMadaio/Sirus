@@ -16,8 +16,8 @@ const SHOWN = 'sirus://chatbar-shown'
 const HIDDEN = 'sirus://chatbar-hidden'
 const OPEN_SESSION = 'sirus://open-session'
 const SHORTCUT_ERROR = 'sirus://shortcut-error'
-/** Room around the content for the window's own edge. */
-const CHATBAR_PADDING = 16
+/** Transparent room around the card for its shadow: 32 above, 56 below (see chatbar.css). */
+const CHATBAR_PADDING = 88
 
 export function inTauri(target: Window = window): boolean {
   return '__TAURI_INTERNALS__' in target

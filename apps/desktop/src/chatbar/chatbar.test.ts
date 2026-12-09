@@ -26,6 +26,33 @@ describe('ChatBar', () => {
     expect((screen.getByLabelText('Send') as HTMLButtonElement).disabled).toBe(true)
   })
 
+  it('wraps long text in a textarea that starts as one row', () => {
+    draw()
+    const input = screen.getByLabelText('Ask SIRUS') as HTMLTextAreaElement
+    expect(input.tagName).toBe('TEXTAREA')
+    expect(input.getAttribute('rows')).toBe('1')
+  })
+
+  it('Shift+Enter adds a line instead of sending', async () => {
+    const store = draw()
+    const input = screen.getByLabelText('Ask SIRUS')
+    fireEvent.input(input, { target: { value: 'research x' } })
+    fireEvent.keyDown(input, { key: 'Enter', shiftKey: true })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(store.sessions.value.some((s) => s.state === 'working')).toBe(false)
+    expect((input as HTMLTextAreaElement).value).toBe('research x')
+  })
+
+  it('Enter during IME composition does not send', async () => {
+    const store = draw()
+    const input = screen.getByLabelText('Ask SIRUS')
+    fireEvent.input(input, { target: { value: 'research x' } })
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(store.sessions.value.some((s) => s.state === 'working')).toBe(false)
+    expect((input as HTMLTextAreaElement).value).toBe('research x')
+  })
+
   it('Escape asks the shell to hide the bar, and is harmless without a shell', async () => {
     draw()
     fireEvent.keyDown(window, { key: 'Escape' })
@@ -75,7 +102,7 @@ describe('ChatBar', () => {
     await screen.findByText('Needs your OK', {}, { timeout: 3000 })
     fireEvent.input(input, { target: { value: 'another' } })
     fireEvent.keyDown(input, { key: 'Enter' })
-    expect((input as HTMLInputElement).value).toBe('another')
+    expect((input as HTMLTextAreaElement).value).toBe('another')
   })
 
   it('stops a running turn', async () => {
