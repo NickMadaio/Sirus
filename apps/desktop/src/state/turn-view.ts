@@ -21,6 +21,8 @@ export interface ToolCardView {
   readonly stepId?: string
   readonly status: ToolStatus
   readonly summary?: string
+  /** Paths a search found, shown as a list in the card body. */
+  readonly paths?: readonly string[]
   readonly durationMs?: number
   readonly errorMessage?: string
   readonly untrusted?: boolean

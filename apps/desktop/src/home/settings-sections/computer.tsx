@@ -1,3 +1,4 @@
+import { EyeIcon } from '../../ui/icons.js'
 import { MonitorIcon } from '../../ui/icons-settings.js'
 import { ChoiceCard, ChoiceGrid, PrivacyNote, SettingsCard } from '../settings-parts.js'
 import type { SectionProps } from './types.js'
@@ -6,6 +7,16 @@ export function ComputerSection({ draft, onChange }: SectionProps) {
   return (
     <SettingsCard title="Apps on this Mac">
       <ChoiceGrid>
+        <ChoiceCard
+          kind="checkbox"
+          checked={draft.screen?.enabled === true}
+          onChange={(on) => {
+            onChange({ ...draft, screen: { enabled: on } })
+          }}
+          icon={<EyeIcon size={16} />}
+          title="Let SIRUS see your screen when you ask"
+          sub="Reads the text in the front window. Never password managers or private windows. Needs Screen Recording permission."
+        />
         <ChoiceCard
           kind="checkbox"
           checked={draft.computerUse === true}

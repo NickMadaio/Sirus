@@ -12,7 +12,9 @@ import {
 } from '@sirus/app-api'
 import type { TurnEvent, TurnEventPayload } from '@sirus/contracts'
 import { sessionRunning } from '../state/selectors.js'
+import { awarenessScript } from './awareness-script.js'
 import { codeScript } from './code-script.js'
+import { memoryScript } from './memory-script.js'
 import { researchScript } from './research-script.js'
 import { GENERAL_ID, SEED_MODELS, SEED_SETTINGS } from './seed.js'
 import { createMockProjects } from './mock-projects.js'
@@ -59,10 +61,16 @@ const CANCELLED_ENDING: readonly TurnEventPayload[] = [
 ]
 
 const CODE_HINT = /\b(code|fix|bug|test|refactor|function|compile|build)\b/i
+const MEMORY_HINT = /\b(remember|memory)\b/i
+const AWARE_HINT = /\b(my mac|battery|disk space|find (my )?files?)\b/i
 
 export function pickScript(body: StartTurnBody): Script {
   if (body.skill === 'code') return codeScript
   if (body.skill === 'research') return researchScript
+  if (body.skill === undefined || body.skill === 'auto') {
+    if (MEMORY_HINT.test(body.text)) return memoryScript
+    if (AWARE_HINT.test(body.text)) return awarenessScript
+  }
   return CODE_HINT.test(body.text) ? codeScript : researchScript
 }
 

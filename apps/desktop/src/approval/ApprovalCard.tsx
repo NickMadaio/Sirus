@@ -1,6 +1,7 @@
 import type { AnswerBody } from '@sirus/app-api'
 import type { ApprovalItem, ApprovalRequest } from '@sirus/contracts'
 import { useState } from 'preact/hooks'
+import { DiffView } from './DiffView.js'
 import { approvalText, approveAll, approveSome, denyAll } from './answers.js'
 
 interface Props {
@@ -38,6 +39,7 @@ function Item({
           aria-label={`Approve ${item.label}`}
         />
       )}
+      {item.diff !== undefined && <DiffView diff={item.diff} />}
     </li>
   )
 }

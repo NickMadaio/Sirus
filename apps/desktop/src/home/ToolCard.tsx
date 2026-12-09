@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks'
 import { formatDuration } from '../state/selectors.js'
 import type { ToolCardView } from '../state/turn-view.js'
 import { ChevronIcon, iconForTool } from '../ui/icons.js'
+import { PathList, doneTitle } from './tool-labels.js'
 
 function pretty(value: unknown): string {
   return JSON.stringify(value, null, 2)
@@ -25,7 +26,7 @@ export function ToolCard({ card }: { readonly card: ToolCardView }) {
           <Icon size={14} />
         </span>
         <span class="tool-name">{card.name}</span>
-        <span class="tool-line">{card.summary ?? card.label}</span>
+        <span class="tool-line">{doneTitle(card) ?? card.summary ?? card.label}</span>
         <span class="tool-meta">
           {card.status === 'running' ? (
             <span class="spinner" role="status" aria-label="Running" />
@@ -41,7 +42,11 @@ export function ToolCard({ card }: { readonly card: ToolCardView }) {
             {card.reason !== undefined && <em> {card.reason}</em>}
           </p>
           <pre>{pretty(card.args)}</pre>
-          {card.summary !== undefined && <p class="tool-result">{card.summary}</p>}
+          {card.paths !== undefined ? (
+            <PathList paths={card.paths} />
+          ) : (
+            card.summary !== undefined && <p class="tool-result">{card.summary}</p>
+          )}
           {card.errorMessage !== undefined && <p class="tool-error">{card.errorMessage}</p>}
           {card.untrusted === true && (
             <p class="tool-note">Content from outside. Treated as data, never as instructions.</p>

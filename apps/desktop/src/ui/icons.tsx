@@ -135,6 +135,37 @@ export const LinkIcon = (p: IconProps) => (
   </Svg>
 )
 
+export const EyeIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M1.8 8s2.4-4.4 6.2-4.4S14.2 8 14.2 8s-2.4 4.4-6.2 4.4S1.8 8 1.8 8z" />
+    <circle cx="8" cy="8" r="1.8" />
+  </Svg>
+)
+export const AppWindowIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="2" y="2.8" width="12" height="10.4" rx="2" />
+    <path d="M2 6h12M4.4 4.4h.1M6.4 4.4h.1" />
+  </Svg>
+)
+export const GridIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <rect x="2.4" y="2.4" width="4.4" height="4.4" rx="1.2" />
+    <rect x="9.2" y="2.4" width="4.4" height="4.4" rx="1.2" />
+    <rect x="2.4" y="9.2" width="4.4" height="4.4" rx="1.2" />
+    <rect x="9.2" y="9.2" width="4.4" height="4.4" rx="1.2" />
+  </Svg>
+)
+export const PulseIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M1.8 8.4h2.8l1.6-4.4 3 8 1.6-3.6h3.4" />
+  </Svg>
+)
+export const NoteIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M4 2.2h8v11.6L8 11.2l-4 2.6z" />
+  </Svg>
+)
+
 const TOOL_ICONS: Readonly<Record<string, (p: IconProps) => preact.JSX.Element>> = {
   web_search: SearchIcon,
   web_read: GlobeIcon,
@@ -142,6 +173,15 @@ const TOOL_ICONS: Readonly<Record<string, (p: IconProps) => preact.JSX.Element>>
   write_file: FileIcon,
   edit_file: PencilIcon,
   run_command: TerminalIcon,
+  front_app: AppWindowIcon,
+  running_apps: GridIcon,
+  system_status: PulseIcon,
+  find_files: FolderIcon,
+  look_at_screen: EyeIcon,
+  recall: SearchIcon,
+  read_note: BookIcon,
+  remember: NoteIcon,
+  update_note: PencilIcon,
 }
 
 /** The icon for a tool by name; unknown tools get the wrench. */

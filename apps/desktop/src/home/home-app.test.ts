@@ -172,6 +172,27 @@ describe('HomeApp', () => {
     })
   })
 
+  it('turns screen reading on and off on its own, apart from computer use', async () => {
+    const store = draw()
+    await openSettings()
+    goTo('Computer use')
+    const box = screen.getByLabelText<HTMLInputElement>(/Let SIRUS see your screen when you ask/)
+    expect(box.checked).toBe(false)
+    expect(screen.getByText(/Never password managers or private windows/)).toBeTruthy()
+    fireEvent.click(box)
+    fireEvent.click(screen.getByText('Save'))
+    await waitFor(() => {
+      expect(store.settings.value?.screen).toEqual({ enabled: true })
+    })
+    expect(store.settings.value?.computerUse).not.toBe(true)
+    fireEvent.click(screen.getByLabelText(/Let SIRUS use apps on this Mac/))
+    fireEvent.click(screen.getByLabelText(/Let SIRUS see your screen when you ask/))
+    fireEvent.click(screen.getByText('Save'))
+    await waitFor(() => {
+      expect(store.settings.value).toMatchObject({ computerUse: true, screen: { enabled: false } })
+    })
+  })
+
   it('picks a model per router role, toggles X, and clears a role', async () => {
     const store = draw()
     await openSettings()
