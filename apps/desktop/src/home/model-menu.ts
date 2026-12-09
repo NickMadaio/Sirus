@@ -51,6 +51,15 @@ const MAX_HEIGHT = 420
 const MIN_HEIGHT = 120
 const MAX_WIDTH = 340
 
+/** Pure: where roving focus goes for a key, clamped at the ends; undefined for other keys. */
+export function nextIndex(key: string, current: number, count: number): number | undefined {
+  if (key === 'ArrowDown') return Math.min(current + 1, count - 1)
+  if (key === 'ArrowUp') return Math.max(current - 1, 0)
+  if (key === 'Home') return 0
+  if (key === 'End') return count - 1
+  return undefined
+}
+
 /** Pure: picks the side with more room, caps the height, and clamps horizontally. */
 export function placeMenu(anchor: Anchor, viewport: Viewport): MenuPlacement {
   const clearTop = anchor.clearTop ?? anchor.top

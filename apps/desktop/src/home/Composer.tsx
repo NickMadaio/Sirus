@@ -1,8 +1,9 @@
-import { SKILLS, type ModelSummary, type Skill, type StartTurnBody } from '@sirus/app-api'
+import { type ModelSummary, type Skill, type StartTurnBody } from '@sirus/app-api'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { keyIntent } from '../ui/keys.js'
-import { ArrowUpIcon, StopIcon } from '../ui/icons.js'
+import { ArrowUpIcon, CrossIcon, StopIcon } from '../ui/icons.js'
 import { ModelPicker } from './ModelPicker.js'
+import { PlusMenu } from './plus-menu.js'
 import { SKILL_META, SkillIcon } from './skill-meta.js'
 
 interface Props {
@@ -30,7 +31,7 @@ export function buildTurnBody(
   }
 }
 
-/** The ruled composer: a textarea on an underline, skill, model and orchestrator controls below. */
+/** The composer: a + menu and a mode chip in the field, the model and a privacy note below. */
 export function Composer({
   running,
   models,
@@ -75,9 +76,26 @@ export function Composer({
   return (
     <div class="composer-wrap" data-skill={skill}>
       <div class="composer" data-skill={skill}>
+        <PlusMenu
+          skill={skill}
+          orchestrator={orchestrator ?? defaultOrchestrator}
+          onSkill={setSkill}
+          onOrchestrator={setOrchestrator}
+        />
         {skill !== 'auto' && (
-          <span class="composer-skill" aria-hidden="true">
+          <span class="composer-chip">
             <SkillIcon skill={skill} />
+            {SKILL_META[skill].label}
+            <button
+              type="button"
+              class="composer-chip-x"
+              aria-label="Back to Auto"
+              onClick={() => {
+                setSkill('auto')
+              }}
+            >
+              <CrossIcon size={10} />
+            </button>
           </span>
         )}
         <textarea
@@ -107,35 +125,9 @@ export function Composer({
         )}
       </div>
       <div class="composer-tools">
-        <div class="seg" role="radiogroup" aria-label="Skill">
-          {SKILLS.map((name) => (
-            <button
-              key={name}
-              type="button"
-              role="radio"
-              aria-checked={skill === name}
-              class={skill === name ? 'seg-on' : ''}
-              onClick={() => {
-                setSkill(name)
-              }}
-            >
-              <SkillIcon skill={name} />
-              {SKILL_META[name].label}
-            </button>
-          ))}
-        </div>
         <ModelPicker models={models} value={model ?? defaultModel} onChange={setModel} />
-        <label class="check">
-          <input
-            type="checkbox"
-            checked={orchestrator ?? defaultOrchestrator}
-            onChange={(event) => {
-              setOrchestrator(event.currentTarget.checked)
-            }}
-          />
-          <span>Orchestrator mode</span>
-        </label>
       </div>
+      <p class="composer-note">Runs on your Mac.</p>
     </div>
   )
 }

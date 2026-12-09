@@ -61,9 +61,9 @@ describe('HomeApp', () => {
   it('keeps the composer choices after the first send creates a chat', async () => {
     const store = draw()
     await screen.findByText('Compare local embedding models')
-    const toggle = screen.getByLabelText<HTMLInputElement>('Orchestrator mode')
-    fireEvent.click(toggle)
-    fireEvent.click(screen.getByText('research', { selector: '.seg button' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: /Orchestrator mode/ }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /^Research/ }))
     const box = screen.getByLabelText('Message')
     box.focus()
     fireEvent.input(box, { target: { value: 'research embedding models' } })
@@ -72,9 +72,14 @@ describe('HomeApp', () => {
       expect(store.selectedId.value).not.toBeNull()
     })
     await screen.findByText('Needs your OK', {}, { timeout: 3000 })
-    expect(screen.getByLabelText<HTMLInputElement>('Orchestrator mode').checked).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
     expect(
-      screen.getByText('research', { selector: '.seg button' }).getAttribute('aria-checked'),
+      screen
+        .getByRole('menuitemcheckbox', { name: /Orchestrator mode/ })
+        .getAttribute('aria-checked'),
+    ).toBe('true')
+    expect(
+      screen.getByRole('menuitemradio', { name: /^Research/ }).getAttribute('aria-checked'),
     ).toBe('true')
     expect(screen.getByLabelText('Message')).toBe(box)
   })
