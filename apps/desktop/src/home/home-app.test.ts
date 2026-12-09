@@ -30,6 +30,8 @@ describe('HomeApp', () => {
   it('opens a finished chat and shows plan, tool cards, answer, sources and stats', async () => {
     draw('s_seed_1')
     expect(await screen.findByText('Short answer')).toBeTruthy()
+    expect(screen.queryByText('All 5 steps')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /^Worked for / }))
     expect(screen.getByText('All 5 steps')).toBeTruthy()
     expect(screen.getAllByText('web_read').length).toBe(3)
     expect(screen.getByText('A benchmark of open embedding models')).toBeTruthy()

@@ -6,8 +6,8 @@ import { Markdown } from '../ui/MarkdownView.js'
 import { safeHref } from '../ui/markdown-parse.js'
 import { ErrorNote } from '../ui/ErrorNote.js'
 import { Thinking } from '../ui/Thinking.js'
-import { PlanStrip } from './PlanStrip.js'
-import { Timeline } from './Timeline.js'
+import { PromptBubble } from './turn-prompt-bubble.js'
+import { TurnWork } from './turn-work.js'
 import { isStreaming } from '../ui/streaming.js'
 
 function host(location: string): string {
@@ -88,12 +88,7 @@ export function TurnBlock({ view, onAnswer }: Props) {
   const running = isRunning(view) && view.pending === null
   return (
     <section class="turn" aria-label="Turn">
-      <div class="prompt-row">
-        <h2 class="prompt">
-          <span class="sr-only">You said: </span>
-          {view.prompt}
-        </h2>
-      </div>
+      <PromptBubble text={view.prompt} />
       <div class="reply">
         <p class="reply-head">
           <span class="reply-mark" aria-hidden="true">
@@ -101,8 +96,7 @@ export function TurnBlock({ view, onAnswer }: Props) {
           </span>
           <span class="reply-name">SIRUS</span>
         </p>
-        <PlanStrip view={view} />
-        <Timeline items={view.timeline} />
+        <TurnWork view={view} />
         {view.pending !== null && (
           <AskCard
             ask={view.pending}
