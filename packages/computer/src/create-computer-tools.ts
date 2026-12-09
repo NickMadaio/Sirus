@@ -1,6 +1,12 @@
 import type { ToolDefinition } from '@sirus/contracts'
 import { createActTools } from './act-tools.js'
-import { createObservationMemory, type ComputerDeps } from './computer-runtime.js'
+import {
+  createClipboardTracker,
+  createObservationMemory,
+  createSerialQueue,
+  type ComputerDeps,
+  type ComputerRuntime,
+} from './computer-runtime.js'
 import { createLaunchTools } from './launch-tools.js'
 import { createReadTools } from './read-tools.js'
 
@@ -10,6 +16,11 @@ import { createReadTools } from './read-tools.js'
  * classifier. Each call to this function gets its own memory of what was last seen.
  */
 export function createComputerTools(deps: ComputerDeps): readonly ToolDefinition[] {
-  const runtime = { deps, memory: createObservationMemory() }
+  const runtime: ComputerRuntime = {
+    deps,
+    memory: createObservationMemory(),
+    clipboard: createClipboardTracker(),
+    actions: createSerialQueue(),
+  }
   return [...createReadTools(runtime), ...createActTools(runtime), ...createLaunchTools(runtime)]
 }

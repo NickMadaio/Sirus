@@ -1,3 +1,4 @@
+import { SirusError } from '@sirus/contracts'
 import { z } from 'zod'
 
 /** An app (or window) as the helper reports it. */
@@ -6,6 +7,8 @@ export interface AppRef {
   readonly name: string
   /** The focused window's title, when known. Used to spot private browser windows. */
   readonly windowTitle?: string | undefined
+  /** The process id, when the helper reported it. Reads are bound to it. */
+  readonly pid?: number | undefined
 }
 
 const PatternSchema = z.string().refine(
@@ -72,8 +75,18 @@ export const DEFAULT_DENY_LIST: DenyList = Object.freeze({
     'Ledger Live',
     'Trezor Suite',
   ]),
-  titleMarkers: Object.freeze(['Private Browsing', 'Incognito', 'InPrivate']),
+  titleMarkers: Object.freeze(['Private Browsing', 'Private Window', 'Incognito', 'InPrivate']),
 })
+
+function checkPatterns(patterns: readonly string[]): void {
+  for (const source of patterns) {
+    try {
+      new RegExp(source, 'i')
+    } catch {
+      throw new SirusError('validation', `Not a valid deny-list pattern: ${source}`)
+    }
+  }
+}
 
 function unique(values: readonly string[]): readonly string[] {
   return [...new Set(values)]
@@ -81,6 +94,7 @@ function unique(values: readonly string[]): readonly string[] {
 
 /** Merge a user's additions into a list. Neither input changes; the default can only grow. */
 export function extendDenyList(base: DenyList, extra: Partial<DenyList>): DenyList {
+  checkPatterns(extra.bundlePatterns ?? [])
   return {
     bundleIds: unique([...base.bundleIds, ...(extra.bundleIds ?? [])]),
     bundlePatterns: unique([...base.bundlePatterns, ...(extra.bundlePatterns ?? [])]),
@@ -98,8 +112,32 @@ function matchesPattern(source: string, value: string): boolean {
   try {
     return new RegExp(source, 'i').test(value)
   } catch {
-    return false
+    // A rule that cannot be read must not switch protection off: treat it as a match.
+    return true
   }
+}
+
+/** An app name as people write it: no folders, no `.app`, no case, no invisible characters. */
+export function normalizeAppName(name: string): string {
+  const base =
+    name
+      .normalize('NFKC')
+      .replace(/\p{Cf}/gu, '')
+      .trim()
+      .split(/[\\/]/)
+      .pop() ?? ''
+  return base
+    .replace(/\.app$/i, '')
+    .trim()
+    .toLowerCase()
+}
+
+const BROWSER_BUNDLES =
+  /^(com\.apple\.safari(technologypreview)?|com\.google\.chrome(\..+)?|org\.mozilla\.(firefox|nightly|firefoxdeveloperedition)|com\.microsoft\.edgemac(\..+)?|com\.brave\.browser(\..+)?|company\.thebrowser\..+|com\.operasoftware\..+|com\.vivaldi\..+|org\.chromium\..+|org\.torproject\..+|app\.zen-browser\..+|com\.duckduckgo\..+|com\.kagi\..+|com\.sigmaos\..+)$/i
+
+/** Browsers can show private windows, so their window title must be known to be allowed. */
+export function isBrowserBundle(bundleId: string): boolean {
+  return BROWSER_BUNDLES.test(bundleId)
 }
 
 /** Why this app or window is off limits, or undefined when it is not on the list. */
@@ -114,13 +152,29 @@ export function matchDenyList(app: AppRef, list: DenyList): DenyMatch | undefine
       reason: `${app.name} looks like a password, wallet or banking app`,
     }
   }
-  const name = app.name.toLowerCase()
-  if (list.appNames.some((entry) => entry.toLowerCase() === name)) {
+  const name = normalizeAppName(app.name)
+  if (list.appNames.some((entry) => normalizeAppName(entry) === name)) {
     return { rule: 'appName', reason: `${app.name} is on the never-use list` }
   }
   const title = app.windowTitle?.toLowerCase()
   if (title !== undefined && list.titleMarkers.some((m) => title.includes(m.toLowerCase()))) {
     return { rule: 'titleMarker', reason: 'this looks like a private browsing window' }
+  }
+  return undefined
+}
+
+/**
+ * `matchDenyList` plus a fail-closed rule: a browser whose window title is unknown might be a
+ * private window, so it is refused.
+ */
+export function denyReason(app: AppRef, list: DenyList): DenyMatch | undefined {
+  const matched = matchDenyList(app, list)
+  if (matched !== undefined) return matched
+  if (isBrowserBundle(app.bundleId) && app.windowTitle === undefined) {
+    return {
+      rule: 'titleMarker',
+      reason: `${app.name} is a browser and SIRUS cannot tell whether this window is private`,
+    }
   }
   return undefined
 }

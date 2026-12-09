@@ -1,9 +1,9 @@
 import { toolError, type ToolContext, type ToolResult } from '@sirus/contracts'
 import { z } from 'zod'
 import { type Intent } from './app-permissions.js'
-import { requireAppAccess, resolveFrontmost, helperFailure } from './app-access.js'
+import { requireAppAccess, resolveFrontmost, helperFailure, type FrontApp } from './app-access.js'
+import { assertStillFront } from './bound-read.js'
 import { type ComputerRuntime } from './computer-runtime.js'
-import type { AppRef } from './deny-list.js'
 import { FrameSchema } from './helper-protocol.js'
 
 const Node = z.number().int().positive()
@@ -75,29 +75,31 @@ export function readOnlyTools<T extends { readonly spec: { readonly name: string
 
 /**
  * The shared prologue of every tool that touches an app: find the frontmost app, check the deny
- * list and grants (asking the user the first time), then run `body`. A one-time grant is spent
- * after the call. Helper failures become tool errors.
+ * list and grants (asking the user the first time), confirm it is still frontmost once the
+ * approval is done, then run `body`. A one-time grant is spent when it is relied on, before
+ * anything is read. Actions run one at a time. Helper failures become tool errors.
  */
-export async function withApp(
+export function withApp(
   runtime: ComputerRuntime,
   intent: Intent,
   action: string,
   ctx: ToolContext,
-  body: (app: AppRef) => Promise<ToolResult<never> | ToolResult>,
+  body: (app: FrontApp) => Promise<ToolResult<never> | ToolResult>,
 ): Promise<ToolResult> {
-  const { deps } = runtime
-  try {
-    const app = await resolveFrontmost(deps)
-    const gate = await requireAppAccess(deps, app, intent, ctx.signal)
-    if (!gate.allowed) return gate.result
+  const job = async (): Promise<ToolResult> => {
+    const { deps } = runtime
     try {
+      const app = await resolveFrontmost(deps, ctx.signal)
+      const gate = await requireAppAccess(deps, app, intent, ctx.signal)
+      if (!gate.allowed) return gate.result
+      // Approval can take minutes; the user may have switched apps since.
+      await assertStillFront(deps, app, ctx.signal)
       return await body(app)
-    } finally {
-      deps.broker.store.consume(gate.grant)
+    } catch (error) {
+      return helperFailure(action, error)
     }
-  } catch (error) {
-    return helperFailure(action, error)
   }
+  return intent === 'act' ? runtime.actions.run(job) : job()
 }
 
 export function noSnapshot(): ToolResult<never> {

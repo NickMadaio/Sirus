@@ -69,8 +69,8 @@ describe('extending the list', () => {
     expect(DenyListSchema.safeParse(bad).success).toBe(false)
   })
 
-  it('treats a broken pattern as no match instead of throwing', () => {
+  it('treats a broken pattern as a match (fails closed) instead of switching protection off', () => {
     const list = { ...DEFAULT_DENY_LIST, bundlePatterns: ['('] }
-    expect(matchDenyList(app('a.b', 'Thing'), list)).toBeUndefined()
+    expect(matchDenyList(app('a.b', 'Thing'), list)?.rule).toBe('bundlePattern')
   })
 })

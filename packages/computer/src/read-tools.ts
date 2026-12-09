@@ -1,6 +1,7 @@
 import { defineTool, toolError, toolOk, type ToolDefinition } from '@sirus/contracts'
 import { LookInput, SnapshotInput, WaitInput, withApp } from './computer-tools.js'
 import type { ComputerRuntime } from './computer-runtime.js'
+import { readBound } from './bound-read.js'
 import { readOcr, takeSnapshot } from './observe.js'
 
 export function createReadTools(runtime: ComputerRuntime): readonly ToolDefinition[] {
@@ -15,7 +16,7 @@ export function createReadTools(runtime: ComputerRuntime): readonly ToolDefiniti
     sideEffects: 'local',
     run: (input, ctx) =>
       withApp(runtime, 'read', 'take a snapshot', ctx, async (app) => {
-        const looked = await takeSnapshot(runtime, app, input.full === true)
+        const looked = await takeSnapshot(runtime, app, input.full === true, ctx.signal)
         return toolOk(looked.text, { untrusted: true })
       }),
   })
@@ -30,16 +31,23 @@ export function createReadTools(runtime: ComputerRuntime): readonly ToolDefiniti
     run: (input, ctx) =>
       withApp(runtime, 'read', 'look at the screen', ctx, async (app) => {
         if (input.mode === 'ocr') {
-          return toolOk(await readOcr(runtime, app, input.region), { untrusted: true })
+          return toolOk(await readOcr(runtime, app, ctx.signal, input.region), { untrusted: true })
         }
         if (!deps.hasVision) {
           return toolError('unsupported', 'This model cannot see images. Use mode "ocr" instead.')
         }
-        const shot = await deps.helper.call('capture', {
-          window: true,
-          marks: true,
-          ...(input.region === undefined ? {} : { region: [...input.region] }),
-        })
+        const shot = await readBound(deps, app, ctx.signal, () =>
+          deps.helper.call(
+            'capture',
+            {
+              pid: app.pid,
+              window: true,
+              marks: true,
+              ...(input.region === undefined ? {} : { region: [...input.region] }),
+            },
+            { signal: ctx.signal },
+          ),
+        )
         return toolOk(
           `Screenshot of ${app.name} (${String(shot.width)}x${String(shot.height)}) with numbered marks attached.`,
           { untrusted: true, data: shot },

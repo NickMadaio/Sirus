@@ -1,15 +1,19 @@
 import { spawn } from 'node:child_process'
-import { createInterface } from 'node:readline'
+import { StringDecoder } from 'node:string_decoder'
 import type { HelperTransport } from './helper-client.js'
+import { MAX_HELPER_LINE_BYTES } from './helper-protocol.js'
 
 /**
  * Start the helper as a child process and speak JSON lines over its stdio.
  * Nothing starts until this is called; the client never spawns anything itself.
+ * A line longer than the protocol allows ends the channel and stops the child.
  */
 export function spawnHelperTransport(path: string, args: readonly string[] = []): HelperTransport {
   const child = spawn(path, [...args], { stdio: ['pipe', 'pipe', 'ignore'] })
   const lineHandlers: ((line: string) => void)[] = []
   const closeHandlers: ((reason?: Error) => void)[] = []
+  const decoder = new StringDecoder('utf8')
+  let partial = ''
   let ended = false
 
   const end = (reason?: Error): void => {
@@ -18,13 +22,36 @@ export function spawnHelperTransport(path: string, args: readonly string[] = [])
     for (const handler of closeHandlers) handler(reason)
   }
 
-  createInterface({ input: child.stdout }).on('line', (line) => {
-    for (const handler of lineHandlers) handler(line)
+  const tooLarge = (): void => {
+    end(new Error('the helper sent a line that is too large'))
+    child.kill()
+  }
+
+  const take = (text: string): void => {
+    const pieces = (partial + text).split('\n')
+    partial = pieces.pop() ?? ''
+    for (const piece of pieces) {
+      if (ended) return
+      if (piece.length > MAX_HELPER_LINE_BYTES) {
+        tooLarge()
+        return
+      }
+      for (const handler of lineHandlers) handler(piece.replace(/\r$/, ''))
+    }
+    if (partial.length > MAX_HELPER_LINE_BYTES) tooLarge()
+  }
+
+  child.stdout.on('data', (chunk: Buffer) => {
+    take(decoder.write(chunk))
+  })
+  child.stdout.on('end', () => {
+    if (partial !== '' && !ended) take('\n')
   })
   child.on('error', (error) => {
     end(error)
   })
-  child.on('exit', (code, signal) => {
+  // `close`, not `exit`: it fires after stdout is drained, so no final reply is lost.
+  child.on('close', (code, signal) => {
     end(new Error(`the helper exited (${signal ?? `code ${String(code)}`})`))
   })
   child.stdin.on('error', (error) => {

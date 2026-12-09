@@ -1,6 +1,7 @@
 import { SirusError, type SirusErrorCode } from '@sirus/contracts'
 import {
   HELPER_METHODS,
+  MAX_HELPER_LINE_BYTES,
   HelperResponseSchema,
   type HelperMethod,
   type HelperParams,
@@ -18,10 +19,11 @@ export interface HelperTransport {
   close(): void
 }
 
-export type HelperErrorKind = 'timeout' | 'closed' | 'protocol' | 'remote'
+export type HelperErrorKind = 'timeout' | 'closed' | 'protocol' | 'remote' | 'aborted'
 
 const CODE_BY_KIND: Readonly<Record<HelperErrorKind, SirusErrorCode>> = {
   timeout: 'timeout',
+  aborted: 'cancelled',
   closed: 'tool_failed',
   protocol: 'validation',
   remote: 'tool_failed',
@@ -42,7 +44,7 @@ export class HelperError extends SirusError {
         ? 'policy_denied'
         : helperCode === 'unknown_method'
           ? 'unsupported'
-          : helperCode === 'bad_params'
+          : helperCode === 'bad_params' || helperCode === 'stale_node'
             ? 'validation'
             : CODE_BY_KIND[kind]
     super(code, `Helper ${method}: ${message}`, { details: { kind, helperCode, method } })
@@ -55,6 +57,8 @@ export class HelperError extends SirusError {
 
 export interface CallOptions {
   readonly timeoutMs?: number
+  /** Aborting rejects the pending call. */
+  readonly signal?: AbortSignal
 }
 
 export interface HelperClient {
@@ -78,6 +82,8 @@ interface Pending {
   readonly resolve: (value: unknown) => void
   readonly reject: (error: HelperError) => void
   readonly timer: ReturnType<typeof setTimeout>
+  /** Detach the abort listener. */
+  readonly cleanup: () => void
 }
 
 const DEFAULT_TIMEOUT_MS = 10_000
@@ -103,6 +109,7 @@ export function createHelperClient(options: HelperClientOptions): HelperClient {
     if (entry === undefined) return undefined
     pending.delete(id)
     clearTimeout(entry.timer)
+    entry.cleanup()
     return entry
   }
 
@@ -114,6 +121,13 @@ export function createHelperClient(options: HelperClientOptions): HelperClient {
   }
 
   function handleLine(line: string): void {
+    if (line.length > MAX_HELPER_LINE_BYTES) {
+      closed = true
+      closeReason = 'the helper sent a reply that is too large'
+      failAll('protocol', closeReason)
+      transport.close()
+      return
+    }
     const parsed = parseLine(line)
     if (parsed?.success !== true || typeof parsed.data.id !== 'number') return
     const entry = settle(parsed.data.id)
@@ -154,13 +168,30 @@ export function createHelperClient(options: HelperClientOptions): HelperClient {
     }
     const id = nextId
     nextId += 1
+    const { signal } = callOptions
+    if (signal?.aborted === true) {
+      return Promise.reject(new HelperError('aborted', method, 'the call was cancelled'))
+    }
     const timeoutMs = callOptions.timeoutMs ?? defaultTimeout
     return new Promise<HelperResult<M>>((resolve, reject) => {
       const timer = setTimeout(() => {
         const entry = settle(id)
         entry?.reject(new HelperError('timeout', method, `no reply within ${String(timeoutMs)} ms`))
       }, timeoutMs)
-      pending.set(id, { method, resolve: resolve as (v: unknown) => void, reject, timer })
+      // A pending call must not keep the process alive on its own.
+      timer.unref()
+      const onAbort = (): void => {
+        settle(id)?.reject(new HelperError('aborted', method, 'the call was cancelled'))
+      }
+      signal?.addEventListener('abort', onAbort, { once: true })
+      const cleanup = (): void => signal?.removeEventListener('abort', onAbort)
+      pending.set(id, {
+        method,
+        resolve: resolve as (v: unknown) => void,
+        reject,
+        timer,
+        cleanup,
+      })
       try {
         transport.send(JSON.stringify({ id, method, params: checked.data }))
       } catch (error) {

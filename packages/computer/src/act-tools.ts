@@ -17,7 +17,9 @@ import {
   withApp,
 } from './computer-tools.js'
 import { DEFAULT_SETTLE_MS, DEFAULT_STALE_MS, type ComputerRuntime } from './computer-runtime.js'
-import type { AppRef } from './deny-list.js'
+import type { FrontApp } from './app-access.js'
+import { assertStillFront, checkFollowUp } from './bound-read.js'
+import { HelperError } from './helper-client.js'
 import type { ActParams } from './helper-protocol.js'
 import { renderNode, type ObservedNode } from './observation.js'
 import { takeSnapshot } from './observe.js'
@@ -25,27 +27,60 @@ import type { ActionDescription } from './sensitive-actions.js'
 
 const FAIL_HINT = 'If this keeps failing, try computer_look to read the screen.'
 
-/** The numbered node from the last snapshot, if it is still fresh and in the same app. */
-function findNode(
+const CHANGED =
+  'The screen has changed since the last snapshot. Take a new one with computer_snapshot.'
+
+/** The node (or OCR box) from the last look at `source`, if fresh and in the same app. */
+function findSeen(
   runtime: ComputerRuntime,
-  app: AppRef,
-  n: number,
+  app: FrontApp,
+  source: 'ax' | 'ocr',
+  matches: (node: ObservedNode) => boolean,
+  missing: string,
 ): ObservedNode | ToolResult<never> {
-  const seen = runtime.memory.get('ax')
-  if (seen === undefined) return noSnapshot()
+  const seen = runtime.memory.get(source)
+  if (seen === undefined) {
+    return source === 'ax'
+      ? noSnapshot()
+      : toolError('validation', 'Read the screen first with computer_look (mode ocr).')
+  }
   const age = runtime.deps.clock.now() - seen.at
+  const before = seen.observation.app
   if (
-    seen.observation.app.bundleId !== app.bundleId ||
+    before.bundleId !== app.bundleId ||
+    (before.pid !== undefined && before.pid !== app.pid) ||
     age > (runtime.deps.staleAfterMs ?? DEFAULT_STALE_MS)
   ) {
-    return toolError(
-      'validation',
-      'The screen has changed since the last snapshot. Take a new one with computer_snapshot.',
-    )
+    return toolError('validation', CHANGED)
   }
-  return (
-    seen.observation.nodes.find((node) => node.n === n) ??
-    toolError('validation', `There is no control [${String(n)}] in the last snapshot.`)
+  return seen.observation.nodes.find(matches) ?? toolError('validation', missing)
+}
+
+function findNode(
+  runtime: ComputerRuntime,
+  app: FrontApp,
+  n: number,
+): ObservedNode | ToolResult<never> {
+  return findSeen(
+    runtime,
+    app,
+    'ax',
+    (node) => node.n === n,
+    `There is no control [${String(n)}] in the last snapshot.`,
+  )
+}
+
+function findBox(
+  runtime: ComputerRuntime,
+  app: FrontApp,
+  box: number,
+): ObservedNode | ToolResult<never> {
+  return findSeen(
+    runtime,
+    app,
+    'ocr',
+    (node) => node.box === box,
+    `There is no OCR box b${String(box)}.`,
   )
 }
 
@@ -59,17 +94,48 @@ interface Step {
   readonly label: string
 }
 
+const STALE_NODE = 'stale_node'
+
+function actFailure(error: unknown): ToolResult<never> | undefined {
+  if (error instanceof HelperError && error.helperCode === STALE_NODE) {
+    return toolError('validation', CHANGED)
+  }
+  return undefined
+}
+
+/** Observe after an action only if the same, still-allowed app is in front. */
+async function observeAfter(
+  runtime: ComputerRuntime,
+  app: FrontApp,
+  signal: AbortSignal,
+): Promise<string | undefined> {
+  const follow = await checkFollowUp(runtime.deps, app, signal).catch(() => undefined)
+  if (follow === undefined) return undefined
+  if (!follow.ok) return `The action switched to ${follow.now}; not observed.`
+  const after = await takeSnapshot(runtime, app, false, signal).catch(() => undefined)
+  return after?.text
+}
+
 /** Check the sensitive-action rule, do the action, then show what changed. */
 async function perform(
   runtime: ComputerRuntime,
-  app: AppRef,
+  app: FrontApp,
   step: Step,
   ctx: ToolContext,
 ): Promise<ToolResult> {
   const { deps, memory } = runtime
   const blocked = await confirmIfSensitive(deps, { ...step.description, app }, ctx)
   if (blocked !== undefined) return blocked
-  const outcome = await deps.helper.call('act', step.params)
+  // The user may have taken minutes to answer, and may have moved to another app since.
+  await assertStillFront(deps, app, ctx.signal)
+  let outcome
+  try {
+    outcome = await deps.helper.call('act', step.params, { signal: ctx.signal })
+  } catch (error) {
+    const known = actFailure(error)
+    if (known !== undefined) return known
+    throw error
+  }
   if (!outcome.ok) {
     memory.setActionFailed(true)
     return toolError(
@@ -79,10 +145,37 @@ async function perform(
   }
   memory.setActionFailed(false)
   await deps.sleep(deps.settleMs ?? DEFAULT_SETTLE_MS)
-  const after = await takeSnapshot(runtime, app, false).catch(() => undefined)
-  return toolOk(after === undefined ? `${step.label}.` : `${step.label}.\n${after.text}`, {
+  const after = await observeAfter(runtime, app, ctx.signal)
+  return toolOk(after === undefined ? `${step.label}.` : `${step.label}.\n${after}`, {
     untrusted: true,
   })
+}
+
+/** What the classifier gets to see of a clicked control: every text it carries. */
+function clickNode(node: ObservedNode): NonNullable<ActionDescription['node']> {
+  const isOcr = node.role === 'OCRText'
+  return {
+    ...(isOcr ? {} : { role: node.role }),
+    title: node.title ?? node.label,
+    ...(node.description === undefined ? {} : { description: node.description }),
+    ...(node.value === undefined ? {} : { value: node.value }),
+    ...(node.roleDescription === undefined ? {} : { roleDescription: node.roleDescription }),
+    ...(node.text === undefined ? {} : { text: node.text }),
+  }
+}
+
+/**
+ * The clipboard text, but only if it is still what SIRUS put there. Anything else (the user
+ * copied something since, or SIRUS never set it) is unknown and makes the paste ask.
+ */
+async function knownClipboard(
+  runtime: ComputerRuntime,
+  signal: AbortSignal,
+): Promise<string | undefined> {
+  const set = runtime.clipboard.get()
+  if (set === undefined) return undefined
+  const current = await runtime.deps.helper.call('clipboard_get', {}, { signal })
+  return current.text === set ? set : undefined
 }
 
 function centre(node: ObservedNode): [number, number] {
@@ -102,7 +195,7 @@ export function createActTools(runtime: ComputerRuntime): readonly ToolDefinitio
       withApp(runtime, 'act', 'click', ctx, async (app) => {
         const viaBox = input.box !== undefined
         const node = viaBox
-          ? findBox(runtime, input.box ?? 0)
+          ? findBox(runtime, app, input.box ?? 0)
           : findNode(runtime, app, input.n ?? 0)
         if (isFailure(node)) return node
         const handle = viaBox ? { at: centre(node) } : { n: node.n ?? 0 }
@@ -112,7 +205,7 @@ export function createActTools(runtime: ComputerRuntime): readonly ToolDefinitio
           {
             description: {
               kind: 'click',
-              node: { title: node.label, ...(node.role === 'OCRText' ? {} : { role: node.role }) },
+              node: clickNode(node),
             },
             params: { kind: 'click', ...handle },
             label: `Clicked ${renderNode(node)}`,
@@ -205,29 +298,20 @@ export function createActTools(runtime: ComputerRuntime): readonly ToolDefinitio
     tier: 'auto',
     sideEffects: 'local',
     run: (_input, ctx) =>
-      withApp(runtime, 'act', 'paste', ctx, (app) =>
-        perform(
+      withApp(runtime, 'act', 'paste', ctx, async (app) => {
+        const text = await knownClipboard(runtime, ctx.signal)
+        return perform(
           runtime,
           app,
           {
-            description: { kind: 'paste' },
+            description: { kind: 'paste', ...(text === undefined ? {} : { text }) },
             params: { kind: 'key', key: 'cmd+v' },
             label: 'Pasted the clipboard',
           },
           ctx,
-        ),
-      ),
+        )
+      }),
   })
 
   return [click, type, key, scroll, paste] as readonly ToolDefinition[]
-}
-
-function findBox(runtime: ComputerRuntime, box: number): ObservedNode | ToolResult<never> {
-  const seen = runtime.memory.get('ocr')
-  if (seen === undefined)
-    return toolError('validation', 'Read the screen first with computer_look (mode ocr).')
-  return (
-    seen.observation.nodes.find((node) => node.box === box) ??
-    toolError('validation', `There is no OCR box b${String(box)}.`)
-  )
 }

@@ -259,6 +259,8 @@ describe('acting', () => {
     await kit.run('computer_snapshot', {})
     await kit.run('computer_scroll', { dy: -5 })
     await kit.run('computer_scroll', { n: 3, dx: 2 })
+    await kit.run('computer_clipboard_set', { text: 'abc' })
+    kit.responders.clipboard_get = () => ({ text: 'abc' })
     await kit.run('computer_paste', {})
     expect(acts(kit)).toEqual([
       { kind: 'scroll', dy: -5 },
@@ -281,7 +283,10 @@ describe('looking, waiting and launching', () => {
     const kit = await actingKit()
     const result = await kit.run('computer_look', { mode: 'ocr', region: [0, 0, 50, 50] })
     expect(result.content).toContain('Hello OCR')
-    expect(kit.calls.find((c) => c.method === 'ocr')?.params).toEqual({ region: [0, 0, 50, 50] })
+    expect(kit.calls.find((c) => c.method === 'ocr')?.params).toEqual({
+      pid: 7,
+      region: [0, 0, 50, 50],
+    })
   })
 
   it('refuses screenshots for text-only models and returns the image for vision models', async () => {
@@ -295,6 +300,7 @@ describe('looking, waiting and launching', () => {
     const shot = await sighted.run('computer_look', { mode: 'screenshot', region: [1, 2, 3, 4] })
     expect(shot).toMatchObject({ ok: true, untrusted: true, data: { width: 100 } })
     expect(sighted.calls.find((c) => c.method === 'capture')?.params).toEqual({
+      pid: 7,
       window: true,
       marks: true,
       region: [1, 2, 3, 4],

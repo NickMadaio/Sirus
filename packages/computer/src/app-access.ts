@@ -6,19 +6,40 @@ import {
   type ToolContext,
   type ToolResult,
 } from '@sirus/contracts'
-import { grantFromVerdict, type Grant, type Intent } from './app-permissions.js'
-import type { AppRef } from './deny-list.js'
+import {
+  grantFromVerdict,
+  type AccessDecision,
+  type Grant,
+  type Intent,
+} from './app-permissions.js'
+import { denyReason, normalizeAppName, type AppRef } from './deny-list.js'
 import type { ComputerDeps } from './computer-runtime.js'
 import { classifyAction, type ActionDescription } from './sensitive-actions.js'
 
-/** The frontmost app and its window title (the title is optional; it needs Accessibility). */
-export async function resolveFrontmost(deps: ComputerDeps): Promise<AppRef> {
-  const front = await deps.helper.call('frontmost', {})
-  const title = await deps.helper.call('window_title', {}).catch(() => undefined)
-  const windowTitle = title?.title ?? undefined
+/** The frontmost app with its process id: what every read is bound to. */
+export interface FrontApp extends AppRef {
+  readonly pid: number
+}
+
+/**
+ * The frontmost app and its window title. The title is optional (it needs Accessibility) and is
+ * dropped when it belongs to a different app than the frontmost one, so a stale title never
+ * vouches for the wrong window.
+ */
+export async function resolveFrontmost(
+  deps: ComputerDeps,
+  signal?: AbortSignal,
+): Promise<FrontApp> {
+  const options = signal === undefined ? undefined : { signal }
+  const front = await deps.helper.call('frontmost', {}, options)
+  const title = await deps.helper.call('window_title', {}, options).catch(() => undefined)
+  const sameApp =
+    title !== undefined && normalizeAppName(title.app) === normalizeAppName(front.name)
+  const windowTitle = sameApp ? (title.title ?? undefined) : undefined
   return {
     bundleId: front.bundleId,
     name: front.name,
+    pid: front.pid,
     ...(windowTitle === undefined ? {} : { windowTitle }),
   }
 }
@@ -32,7 +53,7 @@ export function helperFailure(action: string, error: unknown): ToolResult<never>
   return toolError('tool_failed', `Could not ${action}: ${detail}`)
 }
 
-type Gate =
+export type Gate =
   | { readonly allowed: true; readonly grant: Grant }
   | { readonly allowed: false; readonly result: ToolResult<never> }
 
@@ -53,6 +74,19 @@ async function askForAccess(
   return grant
 }
 
+/** The broker's decision, with the fail-closed browser rule on top. */
+function decideFor(deps: ComputerDeps, app: AppRef, intent: Intent): AccessDecision {
+  const denied = denyReason(app, deps.broker.denyList)
+  if (denied !== undefined) return { action: 'deny', reason: denied.reason }
+  return deps.broker.decide(app, intent)
+}
+
+/** A one-time grant is spent the moment it is relied on, so two calls cannot share it. */
+function spend(deps: ComputerDeps, grant: Grant): Gate {
+  deps.broker.store.consume(grant)
+  return { allowed: true, grant }
+}
+
 /**
  * Ask the broker whether SIRUS may use `app` for `intent`, asking the user the first time.
  * A denied app is refused before anything is read from it.
@@ -63,16 +97,16 @@ export async function requireAppAccess(
   intent: Intent,
   signal: AbortSignal,
 ): Promise<Gate> {
-  const first = deps.broker.decide(app, intent)
-  if (first.action === 'allow') return { allowed: true, grant: first.grant }
+  const first = decideFor(deps, app, intent)
+  if (first.action === 'allow') return spend(deps, first.grant)
   if (first.action === 'deny') {
     return refuse('policy_denied', `SIRUS will not use ${app.name}: ${first.reason}.`)
   }
   const given = await askForAccess(deps, app, first.request, signal)
   if (given === undefined)
     return refuse('policy_denied', `The user did not allow SIRUS to use ${app.name}.`)
-  const second = deps.broker.decide(app, intent)
-  if (second.action === 'allow') return { allowed: true, grant: second.grant }
+  const second = decideFor(deps, app, intent)
+  if (second.action === 'allow') return spend(deps, second.grant)
   const why =
     intent === 'act'
       ? 'The user allowed read-only access, but this needs permission to act.'

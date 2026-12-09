@@ -15,11 +15,16 @@ export interface GatherOptions extends StripOptions {
   readonly maxChars?: number
 }
 
-function cleanLines(lines: readonly string[], options: StripOptions): readonly string[] {
+/**
+ * Scrub the whole text first (so a key block that spans lines, or "password is X", is caught),
+ * then split into clean, unique lines.
+ */
+function cleanLines(texts: readonly string[], options: StripOptions): readonly string[] {
+  const scrubbed = stripSecrets(texts.join('\n'), options)
   const seen = new Set<string>()
   const result: string[] = []
-  for (const raw of lines) {
-    const line = stripSecrets(raw.replace(/\s+/g, ' ').trim(), options)
+  for (const raw of scrubbed.split(/\r?\n/)) {
+    const line = raw.replace(/\s+/g, ' ').trim()
     if (line === '' || line === REDACTED || seen.has(line)) continue
     seen.add(line)
     result.push(line)
@@ -30,7 +35,7 @@ function cleanLines(lines: readonly string[], options: StripOptions): readonly s
 function axLines(screen: RawScreen): readonly string[] {
   return screen.axText
     .filter((item) => !isSecretField(item.role, item.label))
-    .flatMap((item) => item.text.split(/\r?\n/))
+    .map((item) => item.text)
 }
 
 /** Gather cheaply (app, title, URL, tree text), OCR only when thin, then apply the rule filter. */
@@ -46,7 +51,7 @@ export async function gatherCandidate(
   let lines = fromTree
   if (fromTree.join(' ').length < thin && options.readOcr !== undefined) {
     const ocr = await options.readOcr().catch(() => '')
-    lines = cleanLines([...fromTree, ...ocr.split(/\r?\n/)], options)
+    lines = cleanLines([...fromTree, ocr], options)
     usedOcr = ocr.trim() !== ''
   }
   const url = stripUrl(screen.url)

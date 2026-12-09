@@ -1,5 +1,5 @@
 import type { Clock } from '@sirus/contracts'
-import { matchDenyList, type AppRef, type DenyList } from '../deny-list.js'
+import { denyReason, type AppRef, type DenyList } from '../deny-list.js'
 import { gatherCandidate, type GatherOptions } from './gather.js'
 import { estimateTokens, hashText, windowKeyOf, type AwarenessMemory } from './memory.js'
 import { scoreCandidate } from './scorer.js'
@@ -19,7 +19,23 @@ export interface AwarenessDeps {
   readonly clock: Clock
   /** Reads text from the screen by OCR; called only when the tree is too thin. */
   readonly readOcr?: () => Promise<string>
+  /**
+   * Looks up the frontmost app again. When given, it is checked after reading (OCR can take a
+   * while); if another app, or a denied one, is now in front, nothing is kept.
+   */
+  readonly frontmost?: () => Promise<AppRef>
   readonly gather?: GatherOptions
+}
+
+/** Why the screen just read can no longer be trusted, or undefined when the same app is in front. */
+async function frontmostChanged(app: AppRef, deps: AwarenessDeps): Promise<string | undefined> {
+  if (deps.frontmost === undefined) return undefined
+  const now = await deps.frontmost().catch(() => undefined)
+  if (now === undefined) return 'could not confirm which app is in front'
+  const denied = denyReason(now, deps.denyList)
+  if (denied !== undefined) return denied.reason
+  const same = now.bundleId === app.bundleId && (app.pid === undefined || now.pid === app.pid)
+  return same ? undefined : 'the frontmost app changed while reading'
 }
 
 /**
@@ -32,7 +48,7 @@ export async function processScreen(
   deps: AwarenessDeps,
 ): Promise<AwarenessOutcome> {
   const app: AppRef = screen.app
-  const denied = matchDenyList(app, deps.denyList)
+  const denied = denyReason(app, deps.denyList)
   if (denied !== undefined) return { status: 'gated', reason: denied.reason }
 
   const gatherOptions: GatherOptions = {
@@ -40,6 +56,8 @@ export async function processScreen(
     ...(deps.readOcr === undefined ? {} : { readOcr: deps.readOcr }),
   }
   const candidate = await gatherCandidate(app, screen, gatherOptions)
+  const moved = await frontmostChanged(app, deps)
+  if (moved !== undefined) return { status: 'gated', reason: moved }
   if (candidate.text === '') return { status: 'empty' }
 
   const textHash = hashText(`${candidate.windowTitle ?? ''}\n${candidate.text}`)

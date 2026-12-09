@@ -17,6 +17,7 @@ import type { SnapshotNode, HelperMethod, HelperParams, HelperResult } from '../
 export interface Call {
   readonly method: string
   readonly params: unknown
+  readonly options?: { readonly signal?: AbortSignal; readonly timeoutMs?: number }
 }
 
 export interface KitOptions {
@@ -63,9 +64,12 @@ const BUTTONS = [
   },
 ]
 
-export function snapshotResult(nodes: readonly SnapshotNode[] = BUTTONS): HelperResult<'snapshot'> {
+export function snapshotResult(
+  nodes: readonly SnapshotNode[] = BUTTONS,
+  pid = 7,
+): HelperResult<'snapshot'> {
   return {
-    pid: 1,
+    pid,
     nodes: [...nodes],
     nodeCount: nodes.length,
     actionable: nodes.filter((n) => 'n' in n).length,
@@ -102,22 +106,29 @@ export async function createKit(options: KitOptions = {}): Promise<Kit> {
       ping: () => ({ pong: true }),
       frontmost: () => state.front,
       window_title: () => ({ app: state.front.name, title: state.title }),
-      snapshot: () => snapshotResult(),
+      snapshot: (p) => snapshotResult(BUTTONS, p.pid ?? 7),
       permissions: () => ({ accessibility: true, screenRecording: true }),
       clipboard_get: () => ({ text: null }),
       clipboard_set: (p) => ({ ok: true, length: p.text.length }),
       act: () => ({ ok: true }),
       open_app: () => ({ ok: true }),
       open_url: () => ({ ok: true }),
-      ocr: () => ({ boxes: [{ text: 'Hello OCR', frame: [10, 10, 40, 20], confidence: 0.9 }] }),
-      capture: () => ({ pngBase64: 'AAAA', width: 100, height: 50 }),
+      ocr: (p) => ({
+        pid: p.pid,
+        boxes: [{ text: 'Hello OCR', frame: [10, 10, 40, 20], confidence: 0.9 }],
+      }),
+      capture: (p) => ({ pid: p.pid, pngBase64: 'AAAA', width: 100, height: 50 }),
     }
 
   const helper: HelperClient = {
     closed: false,
     close: () => undefined,
-    call: async <M extends HelperMethod>(method: M, params: HelperParams<M>) => {
-      calls.push({ method, params })
+    call: async <M extends HelperMethod>(
+      method: M,
+      params: HelperParams<M>,
+      callOptions?: { signal?: AbortSignal; timeoutMs?: number },
+    ) => {
+      calls.push({ method, params, ...(callOptions === undefined ? {} : { options: callOptions }) })
       const responder = (responders[method] ?? defaults[method]) as (
         p: HelperParams<M>,
       ) => HelperResult<M> | Promise<HelperResult<M>>

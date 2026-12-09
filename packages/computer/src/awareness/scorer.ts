@@ -18,6 +18,14 @@ const SYSTEM = [
   'Reply with strict JSON only, no prose: {"score": <0-3>, "reason": "<short reason>"}',
 ].join('\n')
 
+/**
+ * Screen text is untrusted, so it must not be able to close the `<screen>` block and speak as
+ * the prompt. Format characters are dropped first so a split tag cannot slip through.
+ */
+export function neutralizeScreenText(text: string): string {
+  return text.replace(/\p{Cf}/gu, '').replace(/<(\s*\/?\s*screen)/gi, '&lt;$1')
+}
+
 /** The prompt for the router model. The package that owns the model calls it with this. */
 export function buildRelevancePrompt(task: TaskContext, candidate: Candidate): ScorerPrompt {
   const recent =
@@ -28,10 +36,12 @@ export function buildRelevancePrompt(task: TaskContext, candidate: Candidate): S
     `Task: ${task.goal}${recent}`,
     '',
     '<screen>',
-    `App: ${candidate.appName}`,
-    ...(candidate.windowTitle === undefined ? [] : [`Window: ${candidate.windowTitle}`]),
-    ...(candidate.url === undefined ? [] : [`URL: ${candidate.url}`]),
-    `Text:\n${candidate.text === '' ? '(none)' : candidate.text}`,
+    `App: ${neutralizeScreenText(candidate.appName)}`,
+    ...(candidate.windowTitle === undefined
+      ? []
+      : [`Window: ${neutralizeScreenText(candidate.windowTitle)}`]),
+    ...(candidate.url === undefined ? [] : [`URL: ${neutralizeScreenText(candidate.url)}`]),
+    `Text:\n${candidate.text === '' ? '(none)' : neutralizeScreenText(candidate.text)}`,
     '</screen>',
   ]
   return { system: SYSTEM, user: lines.join('\n') }

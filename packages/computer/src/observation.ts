@@ -1,5 +1,6 @@
+import { REDACTED, stripSecrets } from './awareness/secrets.js'
 import type { AppRef } from './deny-list.js'
-import type { Frame, HelperResult, OcrBox } from './helper-protocol.js'
+import type { Frame, HelperResult, OcrBox, SnapshotNode } from './helper-protocol.js'
 
 export type ObservationSource = 'ax' | 'ocr' | 'screenshot' | 'grounding'
 
@@ -11,6 +12,12 @@ export interface ObservedNode {
   readonly label: string
   readonly value?: string
   readonly frame: Frame
+  /** The raw texts of the control, kept only so a click can be classified. Never rendered. */
+  readonly title?: string
+  readonly description?: string
+  readonly roleDescription?: string
+  /** Text of the control's children, such as a label inside a button. */
+  readonly text?: string
 }
 
 export interface Observation {
@@ -34,20 +41,36 @@ export function shortRole(role: string): string {
   return role.replace(/^AX/, '').toLowerCase() || 'element'
 }
 
+function isSecureField(node: SnapshotNode): boolean {
+  return /secure/i.test(node.role) || /secure/i.test(node.subrole ?? '')
+}
+
+/** A node's value: hidden for password fields, and scrubbed of keys and numbers otherwise. */
+function safeValue(node: SnapshotNode): string | undefined {
+  if (node.value === undefined) return undefined
+  if (isSecureField(node)) return REDACTED
+  return stripSecrets(node.value, { redactEmails: false })
+}
+
 export function observationFromSnapshot(
   app: AppRef,
   snapshot: HelperResult<'snapshot'>,
 ): Observation {
   const nodes = snapshot.nodes.map((node): ObservedNode => {
     const label = node.title ?? node.description ?? ''
+    const value = safeValue(node)
     // Static text carries its content in `value`; show it as the label.
     const isText = node.n === undefined
     return {
       ...(node.n === undefined ? {} : { n: node.n }),
       role: node.role,
-      label: isText ? (node.value ?? label) : label,
-      ...(!isText && node.value !== undefined ? { value: node.value } : {}),
+      label: isText ? (value ?? label) : label,
+      ...(!isText && value !== undefined ? { value } : {}),
       frame: node.frame,
+      ...(node.title === undefined ? {} : { title: node.title }),
+      ...(node.description === undefined ? {} : { description: node.description }),
+      ...(node.roleDescription === undefined ? {} : { roleDescription: node.roleDescription }),
+      ...(node.text === undefined ? {} : { text: node.text }),
     }
   })
   return { source: 'ax', app, nodes, truncated: snapshot.truncated }

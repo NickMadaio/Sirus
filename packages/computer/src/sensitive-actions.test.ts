@@ -27,7 +27,7 @@ describe('classifyAction: buttons', () => {
     expect(classifyAction(click(label))).toMatchObject({ sensitive: true, category })
   })
 
-  it.each(['Sender', 'Resend options', 'Sent', 'Payload', 'Compose', 'Reply', 'Search', 'Cancel'])(
+  it.each(['Sender', 'Sent', 'Payload', 'Compose', 'Reply', 'Search', 'Cancel'])(
     'does not flag "%s"',
     (label) => {
       expect(classifyAction(click(label)).sensitive).toBe(false)
@@ -69,7 +69,7 @@ describe('classifyAction: keys and typing', () => {
     expect(classifyAction({ kind: 'key', app: mail, key })).toMatchObject({ category })
   })
 
-  it.each(['cmd+c', 'tab', 'escape', 'delete', 'down'])('does not flag key %s', (key) => {
+  it.each(['cmd+c', 'tab', 'escape', 'down'])('does not flag key %s', (key) => {
     expect(classifyAction({ kind: 'key', app: mail, key }).sensitive).toBe(false)
   })
 

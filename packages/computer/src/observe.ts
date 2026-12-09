@@ -1,5 +1,6 @@
+import type { FrontApp } from './app-access.js'
+import { AppChangedError, readBound } from './bound-read.js'
 import type { ComputerRuntime } from './computer-runtime.js'
-import type { AppRef } from './deny-list.js'
 import { renderUpdate } from './observation-diff.js'
 import {
   observationFromOcr,
@@ -23,12 +24,15 @@ export interface Looked {
  */
 export async function takeSnapshot(
   runtime: ComputerRuntime,
-  app: AppRef,
+  app: FrontApp,
   full: boolean,
+  signal: AbortSignal,
 ): Promise<Looked> {
   const { deps, memory } = runtime
   const previous = full ? undefined : memory.get('ax')?.observation
-  const snap = await deps.helper.call('snapshot', { maxNodes: MAX_NODES })
+  const snap = await readBound(deps, app, signal, () =>
+    deps.helper.call('snapshot', { maxNodes: MAX_NODES, pid: app.pid }, { signal }),
+  )
   const observation = observationFromSnapshot(app, snap)
   memory.record(observation, deps.clock.now())
   const body = renderUpdate(previous, observation)
@@ -39,26 +43,32 @@ export async function takeSnapshot(
     groundingConfigured: false,
   })
   if (choice !== 'ocr') return { text: body, observation }
-  const ocr = await readOcr(runtime, app)
+  const ocr = await readOcr(runtime, app, signal)
   return { text: `${body}\n\n${ocr}`, observation }
 }
 
-/** OCR the screen and render the boxes as `(bN)` handles. Failures become a note. */
+/** OCR the approved app's windows and render the boxes as `(bN)` handles. Failures become a note. */
 export async function readOcr(
   runtime: ComputerRuntime,
-  app: AppRef,
+  app: FrontApp,
+  signal: AbortSignal,
   region?: readonly [number, number, number, number],
 ): Promise<string> {
   const { deps, memory } = runtime
   try {
-    const result = await deps.helper.call(
-      'ocr',
-      region === undefined ? {} : { region: [...region] },
+    // The helper reads only windows owned by this pid and clamps the region to them.
+    const result = await readBound(deps, app, signal, () =>
+      deps.helper.call(
+        'ocr',
+        { pid: app.pid, ...(region === undefined ? {} : { region: [...region] }) },
+        { signal },
+      ),
     )
     const observation = observationFromOcr(app, result.boxes)
     memory.record(observation, deps.clock.now())
     return `Text found by OCR (the accessibility tree was thin):\n${renderObservation(observation)}`
   } catch (error) {
+    if (error instanceof AppChangedError) throw error
     const detail = error instanceof Error ? error.message : String(error)
     return `OCR is not available: ${detail}`
   }

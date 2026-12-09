@@ -51,7 +51,43 @@ export function createObservationMemory(): ObservationMemory {
   }
 }
 
+/** The text SIRUS last put on the clipboard, so a paste can be classified like typed text. */
+export interface ClipboardTracker {
+  /** The text SIRUS set, or undefined when it never did. */
+  get(): string | undefined
+  set(text: string | undefined): void
+}
+
+export function createClipboardTracker(): ClipboardTracker {
+  let text: string | undefined
+  return {
+    get: () => text,
+    set(value) {
+      text = value
+    },
+  }
+}
+
+/** Runs jobs one at a time, in order. A failed job does not block the ones after it. */
+export interface SerialQueue {
+  run<T>(job: () => Promise<T>): Promise<T>
+}
+
+export function createSerialQueue(): SerialQueue {
+  let tail: Promise<unknown> = Promise.resolve()
+  return {
+    run(job) {
+      const next = tail.then(job, job)
+      tail = next.catch(() => undefined)
+      return next
+    },
+  }
+}
+
 export interface ComputerRuntime {
   readonly deps: ComputerDeps
   readonly memory: ObservationMemory
+  readonly clipboard: ClipboardTracker
+  /** Actions go through this so a timed-out one cannot overlap the next. */
+  readonly actions: SerialQueue
 }

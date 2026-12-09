@@ -8,7 +8,7 @@ export interface StripOptions {
 const PRIVATE_KEY_BLOCK =
   /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g
 const ASSIGNMENT =
-  /\b(api[_-]?key|secret|token|password|passwd|pwd|passphrase|auth)\b(\s*[:=]\s*)(?:"[^"\n]*"|'[^'\n]*'|\S+)/gi
+  /\b(api[_-]?key|secret|token|password|passwd|pwd|passphrase|auth)\b(\s*[:=]\s*|\s+is\s+)(?:"[^"\n]*"|'[^'\n]*'|\S+)/gi
 const TOKEN_PATTERNS: readonly RegExp[] = [
   /\bBearer\s+[A-Za-z0-9._~+/-]{16,}=*/gi,
   /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createHelperClient } from './helper-client.js'
+import { MAX_HELPER_LINE_BYTES } from './helper-protocol.js'
 import { spawnHelperTransport } from './spawn-helper-transport.js'
 
 // A tiny stand-in "helper": a node script that answers ping and exits on "quit".
@@ -44,5 +45,45 @@ describe('spawnHelperTransport', () => {
     transport.close()
     await closed
     expect(true).toBe(true)
+  })
+})
+
+describe('spawnHelperTransport: robustness', () => {
+  it('delivers a reply written just before the helper exits', async () => {
+    const script = `
+const rl = require('node:readline').createInterface({ input: process.stdin })
+rl.on('line', (line) => {
+  const { id } = JSON.parse(line)
+  const pad = 'x'.repeat(300000)
+  process.stdout.write(JSON.stringify({ id, result: { pong: true, pad } }) + '\\n', () => process.exit(0))
+})
+`
+    const transport = spawnHelperTransport(process.execPath, ['-e', script])
+    const lines: string[] = []
+    transport.onLine((line) => lines.push(line))
+    const closed = new Promise<void>((resolve) => {
+      transport.onClose(() => {
+        resolve()
+      })
+    })
+    transport.send(JSON.stringify({ id: 1, method: 'ping', params: {} }))
+    await closed
+    expect(lines).toHaveLength(1)
+    expect(lines[0]?.length).toBeGreaterThan(300_000)
+  })
+
+  it('ends the channel and stops the child when a line is over the cap', async () => {
+    const script = `
+process.stdout.write('x'.repeat(${String(MAX_HELPER_LINE_BYTES + 10)}))
+setInterval(() => {}, 1000)
+`
+    const transport = spawnHelperTransport(process.execPath, ['-e', script])
+    const lines: string[] = []
+    transport.onLine((line) => lines.push(line))
+    const reason = await new Promise<Error | undefined>((resolve) => {
+      transport.onClose(resolve)
+    })
+    expect(reason?.message).toMatch(/too large/)
+    expect(lines).toEqual([])
   })
 })
