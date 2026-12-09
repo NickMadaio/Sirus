@@ -36,6 +36,9 @@ export default defineConfig({
   plugins: [preact(), devConfig()],
   resolve: { conditions: ['source'] },
   server: {
+    // Must match `devUrl` in src-tauri/tauri.conf.json.
+    port: 5174,
+    strictPort: true,
     proxy:
       coreUrl !== undefined && coreToken !== undefined
         ? {
