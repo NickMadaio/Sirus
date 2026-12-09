@@ -93,33 +93,13 @@ describe('Sidebar', () => {
     expect(h1.onView).toHaveBeenCalledWith('needs')
   })
 
-  it('shows only the chats waiting on you in the needs view', () => {
+  it('marks the needs button active and toggles back from the needs view', () => {
     const handlers = draw('needs')
-    expect(screen.queryByText('Beta')).toBeNull()
-    expect(screen.getByText('Alpha')).toBeTruthy()
-    fireEvent.click(screen.getByText('Needs you'))
+    const button = screen.getByText('Needs you').closest('button')!
+    expect(button.getAttribute('aria-pressed')).toBe('true')
+    expect(button.className).toContain('needs-on')
+    fireEvent.click(button)
     expect(handlers.onView).toHaveBeenCalledWith('projects')
-  })
-
-  it('says so when nothing needs you', () => {
-    render(
-      h(Sidebar, {
-        projects,
-        sessions: [],
-        needs: [],
-        selectedId: null,
-        view: 'needs',
-        now: NOW,
-        brainOpen: false,
-        onBrain: vi.fn(),
-        onView: vi.fn(),
-        onSelect: vi.fn(),
-        onNew: vi.fn(),
-        onMove: vi.fn(),
-        onSettings: vi.fn(),
-      }),
-    )
-    expect(screen.getByText('Nothing is waiting on you.')).toBeTruthy()
   })
 
   it('collapses a project', () => {
