@@ -145,14 +145,7 @@ export function HomeApp({
               }}
             />
           ) : brainOpen ? (
-            <BrainView
-              client={store.client.brain}
-              onLocate={() => {
-                setBrainOpen(false)
-                setSetupAt('brain')
-                setRerunSetup(true)
-              }}
-            />
+            <BrainView client={store.client.brain} setup={store.client.setup} />
           ) : (
             <>
               <Thread

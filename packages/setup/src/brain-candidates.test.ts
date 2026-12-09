@@ -36,7 +36,7 @@ describe('the automatic search', () => {
     const find = await findSetupBrain(noLocator, baseSettings, true)
     expect(find.status).toBe('choose')
     expect(find.candidates).toEqual([
-      expect.objectContaining({ path: root, kind: 'vault', name: 'Vault', noteCount: 1 }),
+      expect.objectContaining({ path: root, kind: 'folder', name: 'Vault', noteCount: 1 }),
     ])
     expect(existsSync(join(root, '.brain'))).toBe(false)
   })
@@ -49,13 +49,31 @@ describe('the automatic search', () => {
     expect(existsSync(join(root, '.brain', 'brain.json'))).toBe(true)
   })
 
+  it('treats a chosen folder that is already a brain as that brain', async () => {
+    const { deps, docs } = documents()
+    const root = join(docs, 'Made')
+    const made = await applySetupBrain(deps, baseSettings, { action: 'create', path: root })
+    const again = await applySetupBrain(deps, baseSettings, { action: 'adopt', path: root })
+    expect(again.done.brain).toMatchObject({ id: made.done.brain.id, mode: 'created' })
+  })
+
+  it('reports where the brain came from', async () => {
+    const { deps, docs, noLocator } = documents()
+    const made = await applySetupBrain(deps, baseSettings, {
+      action: 'create',
+      path: join(docs, 'Brain'),
+    })
+    expect((await findSetupBrain(deps, made.settings, false)).source).toBe('settings')
+    expect((await findSetupBrain(noLocator, baseSettings, true)).source).toBe('scan')
+  })
+
   it('puts marked brains above vaults and names them by creator', async () => {
     const { deps, docs, noLocator } = documents()
     makeVault(docs, 'Vault')
     await applySetupBrain(deps, baseSettings, { action: 'create', path: join(docs, 'A') })
     await applySetupBrain(deps, baseSettings, { action: 'create', path: join(docs, 'B') })
     const find = await findSetupBrain(noLocator, baseSettings, true)
-    expect(find.candidates.map((c) => c.kind)).toEqual(['brain', 'brain', 'vault'])
+    expect(find.candidates.map((c) => c.kind)).toEqual(['brain', 'brain', 'folder'])
     expect(find.candidates[0]?.name).toBe("Sirus's brain")
   })
 

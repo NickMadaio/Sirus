@@ -1,15 +1,17 @@
-import type { BrainClient, BrainNoteItem } from '@sirus/app-api'
+import type { BrainClient, BrainNoteItem, SetupClient } from '@sirus/app-api'
+import { useState } from 'preact/hooks'
 import { SearchIcon } from '../ui/icons.js'
 import { bridge } from '../ui/bridge.js'
 import { Thinking } from '../ui/Thinking.js'
 import { folderOf, noteCountText } from './brain-model.js'
+import { BrainFinder } from './BrainFinder.js'
 import { NoteViewer } from './NoteViewer.js'
 import { useBrain } from './use-brain.js'
 
 interface Props {
   readonly client: BrainClient
-  /** Open first-run setup at the brain step, to pick or create another brain. */
-  readonly onLocate: () => void
+  /** The setup calls the brain finder uses: search, apply. */
+  readonly setup: SetupClient
 }
 
 function NoteList({
@@ -43,8 +45,9 @@ function NoteList({
 }
 
 /** The brain, read-only: search, the list of notes, and a note viewer with backlinks. */
-export function BrainView({ client, onLocate }: Props) {
+export function BrainView({ client, setup }: Props) {
   const brain = useBrain(client)
+  const [changing, setChanging] = useState(false)
   const { info } = brain
   const openFolder = bridge().openBrainFolder
 
@@ -64,12 +67,10 @@ export function BrainView({ client, onLocate }: Props) {
         <h2>No brain yet</h2>
         <p>{info?.reason ?? brain.problem ?? 'The brain could not be read.'}</p>
         <p class="brain-empty-hint">
-          A brain is a folder of notes SIRUS can read. Point it at one you already have, or let it
-          create a new one.
+          A brain is a folder of notes SIRUS can read. SIRUS looks for one on its own, or you can
+          choose a folder or create a new one.
         </p>
-        <button type="button" class="pill pill-accent" onClick={onLocate}>
-          Locate or create a brain
-        </button>
+        <BrainFinder setup={setup} onUsed={brain.reload} />
       </section>
     )
   }
@@ -95,11 +96,27 @@ export function BrainView({ client, onLocate }: Props) {
               Open brain folder
             </button>
           )}
-          <button type="button" class="pill pill-quiet" onClick={onLocate}>
-            Locate…
+          <button
+            type="button"
+            class="pill pill-quiet"
+            aria-expanded={changing}
+            onClick={() => {
+              setChanging(!changing)
+            }}
+          >
+            Change brain
           </button>
         </div>
       </header>
+      {changing && (
+        <BrainFinder
+          setup={setup}
+          onUsed={() => {
+            setChanging(false)
+            brain.reload()
+          }}
+        />
+      )}
       {brain.problem !== null && (
         <p class="setup-problem" role="alert">
           {brain.problem}

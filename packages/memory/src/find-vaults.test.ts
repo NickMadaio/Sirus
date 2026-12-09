@@ -27,9 +27,9 @@ describe('findBrain: unmarked vaults', () => {
     const w = await world()
     const root = await vault(w.base, 'Notes', ['00 Inbox/a.md'])
     const result = await findBrain({ locator: w.locator, scanRoots: [w.base] })
-    expect(result).toMatchObject({ status: 'choose', why: 'vaults-found', candidates: [] })
-    expect(result.status === 'choose' && result.vaults.map((v) => v.root)).toEqual([root])
-    expect(result.status === 'choose' && result.vaults[0]?.noteCount).toBe(1)
+    expect(result).toMatchObject({ status: 'choose', why: 'folders-found', candidates: [] })
+    expect(result.status === 'choose' && result.folders.map((v) => v.root)).toEqual([root])
+    expect(result.status === 'choose' && result.folders[0]?.noteCount).toBe(1)
     await expect(fsp.stat(path.join(root, '.brain'))).rejects.toThrow()
   })
 
@@ -58,7 +58,7 @@ describe('findBrain: unmarked vaults', () => {
     const result = await findBrain({ locator: w.locator, scanRoots: [w.base] })
     expect(result).toMatchObject({ status: 'choose', why: 'multiple-found' })
     expect(result.status === 'choose' && result.candidates).toHaveLength(2)
-    expect(result.status === 'choose' && result.vaults).toHaveLength(1)
+    expect(result.status === 'choose' && result.folders).toHaveLength(1)
   })
 
   it('does not offer a marked folder as a vault too', async () => {

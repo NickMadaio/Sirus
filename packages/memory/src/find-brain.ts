@@ -8,7 +8,7 @@ import {
   describeCandidate,
   scanForCandidates,
   type BrainCandidate,
-  type VaultCandidate,
+  type FolderCandidate,
 } from './scan.js'
 
 export type BrainSource = 'settings' | 'locator' | 'scan'
@@ -34,10 +34,10 @@ export type FindBrainResult =
     }
   | {
       readonly status: 'choose'
-      readonly why: 'same-id-copies' | 'different-brains' | 'multiple-found' | 'vaults-found'
+      readonly why: 'same-id-copies' | 'different-brains' | 'multiple-found' | 'folders-found'
       readonly candidates: readonly BrainCandidate[]
       /** Unmarked note vaults. Using one writes a marker, and only after the user says so. */
-      readonly vaults: readonly VaultCandidate[]
+      readonly folders: readonly FolderCandidate[]
       readonly reason: string
     }
   | {
@@ -125,7 +125,7 @@ async function chooseBetween(
       status: 'choose',
       why: 'different-brains',
       candidates,
-      vaults: [],
+      folders: [],
       reason:
         'Settings and the shared locator point to two different brains. Ask which one to use; leave the other untouched.',
     }
@@ -145,7 +145,7 @@ async function chooseBetween(
     status: 'choose',
     why: 'same-id-copies',
     candidates,
-    vaults: [],
+    folders: [],
     reason: 'Two copies of the same brain look equally current. Never merge, never auto-pick.',
   }
 }
@@ -194,7 +194,7 @@ async function resolveSaved(
 }
 
 async function resolveScan(fs: BrainFs, options: FindBrainOptions): Promise<FindBrainResult> {
-  const { brains, vaults } = await scanForCandidates(
+  const { brains, folders } = await scanForCandidates(
     fs,
     options.scanRoots,
     options.scanDepth ?? DEFAULT_SCAN_DEPTH,
@@ -202,13 +202,13 @@ async function resolveScan(fs: BrainFs, options: FindBrainOptions): Promise<Find
   const [only] = brains
   if (only !== undefined && brains.length === 1)
     return found(fs, options, { ...only, source: 'scan' }, 'Found by scanning for a marker.')
-  if (only === undefined && vaults.length === 0)
+  if (only === undefined && folders.length === 0)
     return { status: 'none', reason: 'No brain found in settings, the locator or the scan.' }
   return {
     status: 'choose',
-    why: only === undefined ? 'vaults-found' : 'multiple-found',
+    why: only === undefined ? 'folders-found' : 'multiple-found',
     candidates: brains,
-    vaults,
+    folders,
     reason:
       only === undefined
         ? 'The scan found note folders that could be a brain; let the user pick.'

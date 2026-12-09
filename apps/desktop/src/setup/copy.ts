@@ -35,16 +35,6 @@ export const STEP_COPY: Readonly<
   },
 }
 
-export const SCAN_TEXT =
-  'SIRUS can look for an existing brain in your Documents folder, two levels deep. ' +
-  'On a Mac the system may ask whether SIRUS can read Documents, so it only looks when you press the button.'
-
-export const BRAIN_MODES = [
-  { id: 'create', label: 'Create a new brain', field: 'Where should it go?' },
-  { id: 'adopt', label: 'Use a folder of notes I already have', field: 'Which folder?' },
-  { id: 'locate', label: 'Point to a brain SIRUS did not find', field: 'Where is it?' },
-] as const
-
 export const PROBE_NOTE =
   'Probing learns what each model can do. SIRUS only probes models that are already loaded. To probe another one, you will be asked first.'
 

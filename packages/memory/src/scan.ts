@@ -44,7 +44,7 @@ export async function describeCandidate(
   return { root, marker, lastModifiedMs: stat?.mtimeMs ?? 0, noteCount }
 }
 
-export interface VaultCandidate {
+export interface FolderCandidate {
   readonly root: string
   readonly lastModifiedMs: number
   readonly noteCount: number
@@ -52,12 +52,12 @@ export interface VaultCandidate {
 
 export interface ScanResult {
   readonly brains: readonly BrainCandidate[]
-  readonly vaults: readonly VaultCandidate[]
+  readonly folders: readonly FolderCandidate[]
 }
 
 interface Found {
   readonly brains: Map<string, BrainMarker>
-  readonly vaults: Set<string>
+  readonly folders: Set<string>
 }
 
 const VAULT_DIR = '.obsidian'
@@ -70,7 +70,7 @@ async function scanDir(fs: BrainFs, dir: string, depth: number, found: Found): P
   }
   const entries = await fs.readdir(dir).catch(() => [])
   if (entries.some((entry) => entry.isDirectory && entry.name === VAULT_DIR)) {
-    if ((await countNotes(fs, dir, { left: 1 })) > 0) found.vaults.add(dir)
+    if ((await countNotes(fs, dir, { left: 1 })) > 0) found.folders.add(dir)
     return
   }
   if (depth <= 0) return
@@ -81,7 +81,7 @@ async function scanDir(fs: BrainFs, dir: string, depth: number, found: Found): P
   }
 }
 
-async function describeVault(fs: BrainFs, root: string): Promise<VaultCandidate> {
+async function describeVault(fs: BrainFs, root: string): Promise<FolderCandidate> {
   const stat = await fs.stat(root)
   const noteCount = await countNotes(fs, root, { left: NOTE_COUNT_CAP })
   return { root, lastModifiedMs: stat?.mtimeMs ?? 0, noteCount }
@@ -96,16 +96,16 @@ export async function scanForCandidates(
   roots: readonly string[],
   depth: number = DEFAULT_SCAN_DEPTH,
 ): Promise<ScanResult> {
-  const found: Found = { brains: new Map(), vaults: new Set() }
+  const found: Found = { brains: new Map(), folders: new Set() }
   for (const root of roots) {
     if ((await fs.stat(root))?.isDirectory === true)
       await scanDir(fs, path.resolve(root), depth, found)
   }
-  const [brains, vaults] = await Promise.all([
+  const [brains, folders] = await Promise.all([
     Promise.all([...found.brains].map(([root, marker]) => describeCandidate(fs, root, marker))),
-    Promise.all([...found.vaults].map((root) => describeVault(fs, root))),
+    Promise.all([...found.folders].map((root) => describeVault(fs, root))),
   ])
-  return { brains, vaults }
+  return { brains, folders }
 }
 
 /** Look for brain markers under `roots`, `depth` levels down. */

@@ -264,10 +264,10 @@ describe('HomeApp', () => {
     expect(screen.queryByLabelText('Search notes')).toBeNull()
   })
 
-  it('Locate… leads to the setup flow at the brain step', async () => {
+  it('Change brain opens the brain finder in place', async () => {
     draw()
     fireEvent.click(await screen.findByText('Brain', { selector: '.needs span' }))
-    fireEvent.click(await screen.findByText('Locate…'))
-    expect(await screen.findByRole('heading', { name: /brain/i })).toBeTruthy()
+    fireEvent.click(await screen.findByRole('button', { name: 'Change brain' }))
+    expect(await screen.findByRole('button', { name: 'Create a new brain' })).toBeTruthy()
   })
 })

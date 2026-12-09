@@ -27,8 +27,8 @@ async function useBrain(
   ctx: StepContext,
   chosen: SetupBrainFind['candidates'][number],
 ): Promise<boolean> {
-  // An unmarked vault is adopted (a marker is written, the notes are not touched).
-  return apply(ctx, { action: chosen.kind === 'vault' ? 'adopt' : 'locate', path: chosen.path })
+  // An unmarked folder is adopted (a marker is written, the notes are not touched).
+  return apply(ctx, { action: chosen.kind === 'folder' ? 'adopt' : 'locate', path: chosen.path })
 }
 
 async function chooseOne(ctx: StepContext, find: SetupBrainFind): Promise<boolean> {
@@ -91,7 +91,8 @@ export async function brainStep(ctx: StepContext): Promise<boolean> {
   ctx.say(ctx.style.dim(find.reason))
   if (find.status === 'found' && find.brain !== undefined) {
     ctx.say(`Found a brain at ${find.brain.path}`)
-    if (await ctx.confirm('Use it?', true)) return apply(ctx, { action: 'locate', path: find.brain.path })
+    if (await ctx.confirm('Use it?', true))
+      return apply(ctx, { action: 'locate', path: find.brain.path })
     return pickAndApply(ctx, find)
   }
   if (find.status === 'choose') return chooseOne(ctx, find)

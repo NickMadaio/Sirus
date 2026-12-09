@@ -1,6 +1,6 @@
 import { basename } from 'node:path'
 import type { SetupBrainFind } from '@sirus/app-api'
-import type { BrainCandidate, VaultCandidate } from '@sirus/memory'
+import type { BrainCandidate, FolderCandidate } from '@sirus/memory'
 
 type Candidate = SetupBrainFind['candidates'][number]
 
@@ -33,21 +33,21 @@ function fromBrain(candidate: BrainCandidate): Candidate {
   }
 }
 
-function fromVault(vault: VaultCandidate): Candidate {
+function fromFolder(folder: FolderCandidate): Candidate {
   return {
-    path: vault.root,
-    kind: 'vault',
-    name: brainDisplayName(undefined, vault.root),
-    noteCount: vault.noteCount,
-    lastModifiedMs: vault.lastModifiedMs,
+    path: folder.root,
+    kind: 'folder',
+    name: brainDisplayName(undefined, folder.root),
+    noteCount: folder.noteCount,
+    lastModifiedMs: folder.lastModifiedMs,
   }
 }
 
-/** Marked brains first, then unmarked vaults; each group newest first. */
+/** Marked brains first, then unmarked folders; each group newest first. */
 export function toCandidates(
   brains: readonly BrainCandidate[],
-  vaults: readonly VaultCandidate[],
+  folders: readonly FolderCandidate[],
 ): Candidate[] {
   const newest = (a: Candidate, b: Candidate): number => b.lastModifiedMs - a.lastModifiedMs
-  return [...brains.map(fromBrain).sort(newest), ...vaults.map(fromVault).sort(newest)]
+  return [...brains.map(fromBrain).sort(newest), ...folders.map(fromFolder).sort(newest)]
 }

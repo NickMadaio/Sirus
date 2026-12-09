@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/pr
 import { h } from 'preact'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMockBrain } from '../mock/mock-brain.js'
+import { createMockCore } from '../mock/mock-core.js'
 import { BrainView } from './BrainView.js'
 
 afterEach(() => {
@@ -10,9 +11,10 @@ afterEach(() => {
   delete window.__SIRUS__
 })
 
-const draw = (onLocate = vi.fn()) => {
-  render(h(BrainView, { client: createMockBrain(), onLocate }))
-  return onLocate
+const setup = createMockCore({ speed: Infinity, setup: 'done' }).setup
+
+const draw = () => {
+  render(h(BrainView, { client: createMockBrain(), setup }))
 }
 
 describe('BrainView', () => {
@@ -60,12 +62,13 @@ describe('BrainView', () => {
     expect(screen.getAllByText('Retrieval basics', { selector: '.note-row-title' })).toHaveLength(1)
   })
 
-  it('offers Locate… and calls the shell to open the folder only when it has that hook', async () => {
-    const onLocate = draw()
+  it('offers Change brain, and the shell folder hook only when it has one', async () => {
+    draw()
     await screen.findByText('4 notes', { exact: false })
     expect(screen.queryByText('Open brain folder')).toBeNull()
-    fireEvent.click(screen.getByText('Locate…'))
-    expect(onLocate).toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: 'Create a new brain' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Change brain' }))
+    expect(await screen.findByRole('button', { name: 'Create a new brain' })).toBeTruthy()
     cleanup()
     const openBrainFolder = vi.fn(() => Promise.resolve())
     window.__SIRUS__ = { openBrainFolder }
@@ -74,21 +77,20 @@ describe('BrainView', () => {
     expect(openBrainFolder).toHaveBeenCalled()
   })
 
-  it('explains when there is no brain, and leads to setup', async () => {
+  it('searches for a brain itself when there is none', async () => {
     const client = {
       ...createMockBrain(),
       info: () => Promise.resolve({ available: false as const, reason: 'No brain is set up yet.' }),
     }
-    const onLocate = vi.fn()
-    render(h(BrainView, { client, onLocate }))
+    render(h(BrainView, { client, setup }))
     expect(await screen.findByText('No brain is set up yet.')).toBeTruthy()
-    fireEvent.click(screen.getByText('Locate or create a brain'))
-    expect(onLocate).toHaveBeenCalled()
+    expect(await screen.findByText('No brain found')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Create a new brain' })).toBeTruthy()
   })
 
   it('shows a failure to read as an alert, not a crash', async () => {
     const client = { ...createMockBrain(), info: () => Promise.reject(new Error('core is down')) }
-    render(h(BrainView, { client, onLocate: vi.fn() }))
+    render(h(BrainView, { client, setup }))
     expect(await screen.findByText('core is down')).toBeTruthy()
   })
 })
