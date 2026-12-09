@@ -43,7 +43,7 @@ describe('placeMenu', () => {
 
   it('opens upward when the anchor sits low, capped at 420px', () => {
     const p = placeMenu({ left: 100, top: 700, bottom: 724 }, viewport)
-    expect(p).toEqual({ up: true, maxHeight: 420, width: 340, shiftX: 0 })
+    expect(p).toEqual({ up: true, maxHeight: 420, width: 340, shiftX: 0, lift: 0 })
   })
 
   it('shrinks to the space available', () => {
@@ -56,6 +56,18 @@ describe('placeMenu', () => {
     const p = placeMenu({ left: 100, top: 40, bottom: 64 }, viewport)
     expect(p.up).toBe(false)
     expect(p.maxHeight).toBe(420)
+  })
+
+  it('clears the top of the whole composer, not just the trigger row', () => {
+    const p = placeMenu({ left: 100, top: 690, bottom: 714, clearTop: 629 }, viewport)
+    expect(p.up).toBe(true)
+    expect(p.lift).toBe(61)
+    expect(p.maxHeight).toBe(420)
+    const tight = placeMenu(
+      { left: 100, top: 400, bottom: 424, clearTop: 300 },
+      { width: 1000, height: 500 },
+    )
+    expect(tight.maxHeight).toBe(300 - 16 - 8)
   })
 
   it('clamps to the right and left edges', () => {

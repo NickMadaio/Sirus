@@ -10,6 +10,9 @@ interface Props {
   readonly onChange: (name: string) => void
 }
 
+/** Matches the 8px gap in `.menu` (styles/composer.css). */
+const MENU_GAP = 8
+
 function detail(model: ModelSummary): string {
   return model.contextLength === undefined
     ? formatBytes(model.sizeBytes)
@@ -52,7 +55,16 @@ function Row({
 
 function measure(anchor: HTMLElement): MenuPlacement {
   const box = anchor.getBoundingClientRect()
-  return placeMenu(box, { width: window.innerWidth, height: window.innerHeight })
+  const clearTop = anchor.closest('.composer-wrap')?.getBoundingClientRect().top
+  return placeMenu(
+    {
+      left: box.left,
+      top: box.top,
+      bottom: box.bottom,
+      ...(clearTop === undefined ? {} : { clearTop }),
+    },
+    { width: window.innerWidth, height: window.innerHeight },
+  )
 }
 
 function nextIndex(key: string, current: number, count: number): number | undefined {
@@ -131,7 +143,7 @@ export function ModelPicker({ models, value, onChange }: Props) {
   const style =
     placement === undefined
       ? undefined
-      : `max-height:${String(placement.maxHeight)}px;width:${String(placement.width)}px;margin-left:${String(placement.shiftX)}px`
+      : `max-height:${String(placement.maxHeight)}px;width:${String(placement.width)}px;margin-left:${String(placement.shiftX)}px${placement.up ? `;bottom:calc(100% + ${String(placement.lift + MENU_GAP)}px)` : ''}`
 
   return (
     <div class="picker" ref={root}>

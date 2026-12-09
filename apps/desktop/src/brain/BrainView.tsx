@@ -58,8 +58,8 @@ export function BrainView({ client, onLocate }: Props) {
   if (!info?.available) {
     return (
       <section class="brain-empty" aria-label="Brain">
-        <span class="orb-ring orb-ring-lg" aria-hidden="true">
-          <span class="orb-dot" />
+        <span class="star-ring star-ring-lg" aria-hidden="true">
+          <span class="star-dot" />
         </span>
         <h2>No brain yet</h2>
         <p>{info?.reason ?? brain.problem ?? 'The brain could not be read.'}</p>
