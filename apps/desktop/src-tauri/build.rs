@@ -8,6 +8,7 @@ const COMMANDS: &[&str] = &[
     "hide_window",
     "set_chatbar_height",
     "open_brain_folder",
+    "pick_folder",
     "notify_permission",
     "notify_request_permission",
     "notify_show",

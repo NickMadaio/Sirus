@@ -51,6 +51,17 @@ describe('tauri bridge', () => {
     expect(deps.invoke).toHaveBeenCalledWith('open_brain_folder')
   })
 
+  it('asks the shell for a folder and returns only a usable path', async () => {
+    const answers: unknown[] = ['/Users/me/Notes', null, '', 42]
+    const deps = fakeDeps({ invoke: vi.fn(() => Promise.resolve(answers.shift())) as never })
+    const pick = buildBridge(deps, undefined).pickFolder
+    expect(await pick?.()).toBe('/Users/me/Notes')
+    expect(deps.invoke).toHaveBeenCalledWith('pick_folder')
+    expect(await pick?.()).toBeNull()
+    await expect(pick?.()).rejects.toThrow(/folder/)
+    await expect(pick?.()).rejects.toThrow(/folder/)
+  })
+
   it('passes a failed folder open back to the caller', async () => {
     const deps = fakeDeps({ invoke: vi.fn(() => Promise.reject(new Error('no drive'))) })
     await expect(buildBridge(deps, undefined).openBrainFolder?.()).rejects.toThrow('no drive')

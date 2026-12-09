@@ -11,6 +11,7 @@ mod guard;
 mod home;
 mod notify;
 mod panels;
+mod picker;
 mod quit;
 mod shortcut;
 mod tray;
@@ -36,6 +37,7 @@ fn main() {
             commands::hide_window,
             commands::set_chatbar_height,
             brain::open_brain_folder,
+            picker::pick_folder,
             notify::notify_permission,
             notify::notify_request_permission,
             notify::notify_show,
