@@ -24,6 +24,7 @@
     "@sirus/computer": "workspace:*",
     "@sirus/contracts": "workspace:*",
     "@sirus/loop": "workspace:*",
+    "@sirus/memory": "workspace:*",
     "@sirus/models": "workspace:*",
     "@sirus/platform": "workspace:*",
     "@sirus/policy": "workspace:*",

@@ -64,6 +64,8 @@ export interface Routing {
   /** Set when the user's policy was invalid and the shipped table is used instead. */
   readonly warning: string | undefined
   view(signal?: AbortSignal): Promise<ModelView>
+  /** The small model that is already loaded, at its own context and keep-alive; else none. */
+  routerModel(view: ModelView): RouterModel | undefined
   decide(input: DecideInput): Promise<Routed>
 }
 
@@ -170,5 +172,12 @@ export function createRouting(deps: RoutingDeps): Routing {
     const decision = strayed ? await route({ features, table }) : asked
     return { decision, view: models }
   }
-  return { table, roles: deps.roles, warning, view, decide }
+  return {
+    table,
+    roles: deps.roles,
+    warning,
+    view,
+    routerModel: (models) => routerModelFrom(models, deps),
+    decide,
+  }
 }

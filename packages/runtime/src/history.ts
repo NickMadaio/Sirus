@@ -3,12 +3,20 @@ import type { ChatMessage, ToolCall, TurnEvent } from '@sirus/contracts'
 /** Roughly how many characters one token of context takes. */
 const CHARS_PER_TOKEN = 4
 /** The share of the context window that carried-over history may use. */
-const HISTORY_SHARE = 0.5
+/** Share of the window the saved history may use when compaction is off. */
+export const DEFAULT_HISTORY_SHARE = 0.5
 
-/** The most characters of earlier conversation to resend with each turn. */
-export function historyBudgetChars(numCtx: number): number {
-  return Math.floor(numCtx * CHARS_PER_TOKEN * HISTORY_SHARE)
+/**
+ * The most characters of earlier conversation to keep with a chat. With compaction on, the
+ * limit is the whole window: compaction makes room at 70%, and this only drops what is left
+ * when summarizing could not (the safety net).
+ */
+export function historyBudgetChars(numCtx: number, share: number = DEFAULT_HISTORY_SHARE): number {
+  return Math.floor(numCtx * CHARS_PER_TOKEN * share)
 }
+
+/** Share of the window the saved history may use when compaction is on. */
+export const COMPACTED_HISTORY_SHARE = 0.9
 
 interface Step {
   readonly calls: readonly ToolCall[]

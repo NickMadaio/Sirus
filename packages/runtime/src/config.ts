@@ -50,6 +50,16 @@ export const SirusCoreConfigSchema = z.strictObject({
   social: z.strictObject({ x: z.boolean().default(false) }).optional(),
   /** The user's changes to the router's policy table (validated by the router package). */
   routerPolicy: z.unknown().optional(),
+  /** Context compaction: when a chat passes `threshold` of the window, old turns are summarized. */
+  compaction: z
+    .strictObject({
+      enabled: z.boolean().default(true),
+      /** The share of the context window that triggers it. */
+      threshold: z.number().min(0.3).max(0.95).default(0.7),
+      /** The last this-many turns stay word for word. */
+      keepTurns: z.number().int().min(1).max(50).default(6),
+    })
+    .optional(),
   /** Computer use (macOS only). Off unless the user turns it on; asks per app either way. */
   computer: z
     .strictObject({

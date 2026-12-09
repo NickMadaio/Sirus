@@ -33,6 +33,8 @@ export interface PumpJob {
   readonly priorHistory: readonly ChatMessage[]
   readonly firstTurn: boolean
   readonly numCtx: number
+  /** The share of the window the saved history may use; older exchanges go past it. */
+  readonly historyShare: number
   readonly feed: EventFeed<TurnEvent>
   /** Called for every event after it is saved: the core fans it out to subscribers. */
   readonly publish: (event: TurnEvent) => void
@@ -62,17 +64,33 @@ function recordEvent(job: PumpJob, event: TurnEvent): Promise<void> {
   })
 }
 
+/**
+ * What the runtime counted for this turn's prompt, when it can calibrate the next estimate:
+ * one step (so the count is of one prompt) and nothing dropped from the front of the history.
+ */
+function promptCalibration(job: PumpJob, result: TurnResult | undefined, kept: boolean) {
+  const stats = result?.stats
+  if (!kept || stats?.steps !== 1 || stats.promptTokens <= 0) return undefined
+  return { tokens: stats.promptTokens, messageCount: job.priorHistory.length + 1 }
+}
+
 async function commit(job: PumpJob, seen: readonly TurnEvent[], result: TurnResult | undefined) {
   const { store, sessionId, input } = job
   const exchange = exchangeMessages(input.text, seen, result?.summary ?? '')
-  const history = trimHistory([...job.priorHistory, ...exchange], historyBudgetChars(job.numCtx))
+  const full = [...job.priorHistory, ...exchange]
+  const history = trimHistory(full, historyBudgetChars(job.numCtx, job.historyShare))
   if (job.firstTurn) {
     const current = await store.read(sessionId)
     if (current.title === DEFAULT_TITLE) {
       await store.update(sessionId, { title: input.text.trim().slice(0, TITLE_CHARS) })
     }
   }
-  await store.commitTurn(sessionId, input.turnId, history)
+  await store.commitTurn(
+    sessionId,
+    input.turnId,
+    history,
+    promptCalibration(job, result, history.length === full.length),
+  )
 }
 
 /**

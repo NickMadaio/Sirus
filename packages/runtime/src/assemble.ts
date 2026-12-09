@@ -56,6 +56,7 @@ import { createGetTimeTool } from './chat-tools.js'
 import { computerAvailability } from './computer-availability.js'
 import { createComputerKit, type ComputerKitOptions } from './computer-kit.js'
 import type { SirusCoreConfig } from './config.js'
+import type { BrainAccess } from './session-memory.js'
 import type { ToolKit } from './skills.js'
 
 /**
@@ -80,6 +81,11 @@ export interface SirusCoreDeps {
   readonly webClock?: WebClock
   /** Offer exactly these tools in every turn, whatever the skill (demos and tests). */
   readonly tools?: readonly ToolDefinition[]
+  /**
+   * A brain to write to. When a chat is compacted, its session note there gets a log line. Without
+   * one, nothing is saved to memory (the chat is still compacted).
+   */
+  readonly brain?: BrainAccess
   /** Replace how the computer helper is started and found (tests). Nothing real runs otherwise. */
   readonly computerHelper?: Pick<ComputerKitOptions, 'connect' | 'exists' | 'sleep' | 'trust'>
 }

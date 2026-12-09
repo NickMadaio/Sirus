@@ -417,6 +417,9 @@ importers:
       '@sirus/loop':
         specifier: workspace:*
         version: link:../loop
+      '@sirus/memory':
+        specifier: workspace:*
+        version: link:../memory
       '@sirus/models':
         specifier: workspace:*
         version: link:../models

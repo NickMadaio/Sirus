@@ -55,6 +55,17 @@ describe('session store', () => {
     expect(got.session.history).toHaveLength(1)
   })
 
+  it('remembers the last prompt size with the history, and clears it when none is given', async () => {
+    const { store: s } = store()
+    const r = await s.create()
+    const history = [{ role: 'user' as const, content: 'hi' }]
+    const first = await s.commitTurn(r.id, 't1', history, { tokens: 321, messageCount: 1 })
+    expect(first.lastPrompt).toEqual({ tokens: 321, messageCount: 1 })
+    expect((await s.read(r.id)).lastPrompt).toEqual({ tokens: 321, messageCount: 1 })
+    const second = await s.commitTurn(r.id, 't2', history)
+    expect(second.lastPrompt).toBeUndefined()
+  })
+
   it('rejects unknown and unsafe ids', async () => {
     const { store: s } = store()
     await expect(s.read('nope')).rejects.toThrow('No session')

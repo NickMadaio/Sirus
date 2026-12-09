@@ -20,6 +20,12 @@ export const DEFAULT_PROJECT = 'Inbox'
 
 const SAFE_ID = /^[A-Za-z0-9_.-]+$/
 
+/** The size of the last prompt the runtime counted, and how many history messages it held. */
+export const LastPromptSchema = z.strictObject({
+  tokens: z.number().int().positive(),
+  messageCount: z.number().int().nonnegative(),
+})
+
 export const SessionRecordSchema = z.strictObject({
   id: IdSchema.regex(SAFE_ID, 'letters, digits, _ . - only'),
   title: z.string().min(1).max(200),
@@ -30,9 +36,12 @@ export const SessionRecordSchema = z.strictObject({
   history: z.array(ChatMessageSchema),
   /** The turns of this session, oldest first. */
   turnIds: z.array(IdSchema),
+  /** Calibrates the token estimate for the next turn; present only while `history` extends it. */
+  lastPrompt: LastPromptSchema.optional(),
 })
 
 export type SessionRecord = z.infer<typeof SessionRecordSchema>
+export type LastPrompt = z.infer<typeof LastPromptSchema>
 
 export interface SessionPatch {
   readonly title?: string
@@ -62,8 +71,16 @@ export interface SessionStore {
   listProjects(): Promise<readonly ProjectSummary[]>
   /** Add events to the session's log (one JSON line each). */
   appendEvents(id: string, events: readonly TurnEvent[]): Promise<void>
-  /** A turn finished: remember its id and the history the next turn starts from. */
-  commitTurn(id: string, turnId: string, history: readonly ChatMessage[]): Promise<SessionRecord>
+  /**
+   * A turn finished: remember its id and the history the next turn starts from, and, when the
+   * history still starts with what the model last saw, how many tokens that was.
+   */
+  commitTurn(
+    id: string,
+    turnId: string,
+    history: readonly ChatMessage[],
+    lastPrompt?: LastPrompt,
+  ): Promise<SessionRecord>
 }
 
 export interface SessionStoreOptions {
@@ -205,11 +222,13 @@ export function createSessionStore(options: SessionStoreOptions): SessionStore {
           `${events.map((event) => JSON.stringify(event)).join('\n')}\n`,
         )
       }),
-    commitTurn: (id, turnId, history) =>
+    commitTurn: (id, turnId, history, lastPrompt) =>
       serial(async () => {
         const current = await read(id)
         const next = {
           ...current,
+          // The count belongs to this history only: a commit without one clears it.
+          lastPrompt,
           history: [...history],
           turnIds: current.turnIds.includes(turnId)
             ? current.turnIds

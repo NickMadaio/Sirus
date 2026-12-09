@@ -7,6 +7,7 @@ import { SirusCoreConfigSchema, type SirusCoreConfig, type SirusCoreConfigInput 
 import { summarizeModels, type ModelsReport } from './models-summary.js'
 import { createPendingAsks } from './pending-asks.js'
 import { createRouting } from './routing.js'
+import { createSessionNotes } from './session-memory.js'
 import { createSessionStore, type SessionPatch, type SessionStore } from './session-store.js'
 import { beginTurn, type StartContext } from './turn-start.js'
 import {
@@ -127,6 +128,7 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
     active,
     pending,
     routing,
+    notes: deps.brain === undefined ? undefined : createSessionNotes(deps.brain),
     publish: (sessionId, event) => {
       emit({ type: 'turn', sessionId, event })
     },

@@ -4,6 +4,7 @@ import {
   parseContract,
   toIsoTimestamp,
   type Ask,
+  type ChatMessage,
   type ToolDefinition,
   type TurnEvent,
   TIER_DEFAULTS,
@@ -15,6 +16,7 @@ import {
   type Offer,
   type RoutedPlan,
 } from '@sirus/router'
+import { parseBreadcrumb } from '@sirus/loop'
 import type { ActiveTurns } from './active-turns.js'
 import { buildAttempt, type AttemptSpec } from './attempt.js'
 import type { Assembly, SirusCoreDeps } from './assemble.js'
@@ -24,12 +26,16 @@ import { createEventFeed } from './feed.js'
 import { escalationOffer, selectTarget, type ColdOffer, type SelectInput } from './orchestration.js'
 import type { PendingAsks } from './pending-asks.js'
 import { announcingAsk } from './announcing-ask.js'
+import { COMPACTED_HISTORY_SHARE, DEFAULT_HISTORY_SHARE } from './history.js'
 import { pumpTurn } from './pump.js'
 import type { Routed, Routing } from './routing.js'
+import type { SessionNotes } from './session-memory.js'
+import { createSessionLookupTool } from './session-lookup-tool.js'
 import type { SessionRecord, SessionStore } from './session-store.js'
 import { createSideChannel, type SideChannel } from './side-channel.js'
 import { promptForSkill, toolsForSkill } from './skills.js'
 import { resolveTarget, type TargetInput, type TurnTarget } from './target.js'
+import { compactForTurn, compactionSettings, type TurnHistory } from './turn-compaction.js'
 import { StartTurnOptionsSchema, type StartTurnOptions, type StartedTurn } from './turn-types.js'
 
 /** What a turn start needs from the core. */
@@ -41,6 +47,8 @@ export interface StartContext {
   readonly active: ActiveTurns
   readonly pending: PendingAsks
   readonly routing: Routing
+  /** The brain's session notes, when there is a brain. */
+  readonly notes: SessionNotes | undefined
   readonly publish: (sessionId: string, event: TurnEvent) => void
   readonly emitSession: (sessionId: string) => void
 }
@@ -96,6 +104,7 @@ function setupAttempts(
   select: SelectInput,
   selection: Awaited<ReturnType<typeof selectTarget>>,
   orchestrator: boolean,
+  extra: readonly ToolDefinition[],
 ): TurnSetup {
   const { assembly } = ctx
   const bus = createSubtaskBus()
@@ -125,7 +134,7 @@ function setupAttempts(
           }),
         ]
       : []
-  const tools = createToolRegistry([...base, ...delegate])
+  const tools = createToolRegistry([...base, ...extra, ...delegate])
   const attemptFor = (target: TurnTarget): Attempt => buildAttempt({ ...spec, tools }, target)
   const first = attemptFor(selection.target)
   const cold = offerFrom(selection.cold, attemptFor, onTarget)
@@ -231,6 +240,8 @@ function traceRoute(ctx: StartContext, turnId: string, chosen: Chosen, orchestra
 interface Launch {
   readonly sessionId: string
   readonly session: SessionRecord
+  /** The history the turn starts from: the session's, compacted if it was long. */
+  readonly history: readonly ChatMessage[]
   readonly first: Attempt
   readonly plan: RoutedPlan | undefined
   readonly controller: AbortController
@@ -262,9 +273,12 @@ function launch(ctx: StartContext, job: Launch) {
     ...(plan === undefined ? {} : { run: () => runRouted(plan, assembly.runTurn) }),
     side: job.side,
     skill: job.skill,
-    priorHistory: job.session.history,
+    priorHistory: job.history,
     firstTurn: job.session.turnIds.length === 0,
     numCtx: job.target.numCtx,
+    historyShare: compactionSettings(ctx.config).enabled
+      ? COMPACTED_HISTORY_SHARE
+      : DEFAULT_HISTORY_SHARE,
     feed,
     publish: (event) => {
       active.observe(turnId, event)
@@ -278,6 +292,44 @@ function launch(ctx: StartContext, job: Launch) {
     },
   })
   return { feed, done }
+}
+
+/** The text of what a turn pins in the window: the skill's prompt and the tools' schemas. */
+function pinnedText(
+  ctx: StartContext,
+  spec: { readonly skill: ConcreteSkill; readonly systemPrompt: string | undefined },
+  computerTools: readonly ToolDefinition[] | undefined,
+): string {
+  const tools = ctx.deps.tools ?? toolsForSkill(spec.skill, ctx.assembly.kit, computerTools).list()
+  return `${spec.systemPrompt ?? ''}\n${JSON.stringify(tools.map((tool) => tool.spec))}`
+}
+
+/** Compact the history if it is long, and offer the lookup tool when a breadcrumb is in it. */
+async function withCompactedHistory(
+  ctx: StartContext,
+  job: {
+    readonly turnId: string
+    readonly session: SessionRecord
+    readonly text: string
+    readonly target: TurnTarget
+    readonly pinnedText: string
+    readonly side: SideChannel
+    readonly signal: AbortSignal
+  },
+): Promise<TurnHistory & { readonly extraTools: readonly ToolDefinition[] }> {
+  const turn = await compactForTurn({
+    assembly: ctx.assembly,
+    routing: ctx.routing,
+    settings: compactionSettings(ctx.config),
+    notes: ctx.notes,
+    ...job,
+  })
+  const summarized = turn.history.some((message) => parseBreadcrumb(message) !== undefined)
+  const lookup =
+    summarized && ctx.deps.tools === undefined
+      ? [createSessionLookupTool({ store: ctx.store, sessionId: job.session.id })]
+      : []
+  return { ...turn, extraTools: lookup }
 }
 
 /** Route the request and set up the turn; the turn is already registered, so cancel works. */
@@ -314,16 +366,26 @@ async function prepare(
       : undefined
   const notice = computerTools === undefined ? undefined : ctx.assembly.kit.computer.takeNotice()
   if (notice !== undefined) side.emit({ type: 'progress.note', text: notice })
+  const compacted = await withCompactedHistory(ctx, {
+    turnId,
+    session,
+    text: options.text,
+    target: chosen.selection.target,
+    pinnedText: pinnedText(ctx, spec, computerTools),
+    side,
+    signal: extra.signal,
+  })
   const setup = setupAttempts(
     ctx,
-    spec,
+    { ...spec, history: compacted.history },
     computerTools,
     chosen.select,
     chosen.selection,
     orchestrator,
+    compacted.extraTools,
   )
   traceRoute(ctx, turnId, chosen, orchestrator)
-  return { chosen, skill, orchestrator, side, ...setup }
+  return { chosen, skill, orchestrator, side, history: compacted.history, ...setup }
 }
 
 /** Start one turn: register it, route it, pick its model, and run it into the session. */
@@ -359,10 +421,10 @@ export async function beginTurn(
     active.remove(turnId)
     throw error
   }
-  const { chosen, skill, orchestrator, plan, first, side } = prepared
+  const { chosen, skill, orchestrator, plan, first, side, history } = prepared
   const { target } = chosen.selection
   const { feed, done } = launch(ctx, {
-    sessionId, session, first, plan, controller, skill, target, text: options.text, release, side,
+    sessionId, session, history, first, plan, controller, skill, target, text: options.text, release, side,
   }) // prettier-ignore
   ctx.emitSession(sessionId)
   const { decision } = chosen.routed
