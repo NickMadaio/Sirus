@@ -1,0 +1,28 @@
+{
+  "name": "@sirus/browser",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "SIRUS's own headless Chromium: downloaded on consent, driven over a pipe, read through a small tool set.",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@sirus/contracts": "workspace:*",
+    "@sirus/web": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}
