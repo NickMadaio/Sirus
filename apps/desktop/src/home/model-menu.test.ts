@@ -1,0 +1,71 @@
+import type { ModelSummary } from '@sirus/app-api'
+import { describe, expect, it } from 'vitest'
+import { SEED_MODELS } from '../mock/seed.js'
+import { groupModels, placeMenu } from './model-menu.js'
+
+describe('groupModels', () => {
+  it('groups by tier as Fast, Balanced, Large', () => {
+    const groups = groupModels(SEED_MODELS)
+    expect(groups.map((g) => g.label)).toEqual(['Fast', 'Balanced', 'Large'])
+    expect(groups.map((g) => g.models.map((m) => m.name))).toEqual([
+      ['gemma3:12b'],
+      ['qwen3:32b'],
+      ['llama3.3:70b'],
+    ])
+  })
+
+  it('drops empty groups', () => {
+    expect(groupModels(SEED_MODELS.slice(0, 1)).map((g) => g.label)).toEqual(['Balanced'])
+  })
+
+  it('makes one unlabelled group when no model has a profile', () => {
+    const bare: ModelSummary[] = SEED_MODELS.map((m) => ({ ...m, profile: undefined }))
+    const groups = groupModels(bare)
+    expect(groups).toHaveLength(1)
+    expect(groups[0]?.label).toBeUndefined()
+    expect(groups[0]?.models).toHaveLength(3)
+  })
+
+  it('puts unprofiled models last under Other when some have a profile', () => {
+    const mixed: ModelSummary[] = SEED_MODELS.slice(0, 2).map((m, i) =>
+      i === 0 ? { ...m, profile: undefined } : m,
+    )
+    expect(groupModels(mixed).map((g) => g.label)).toEqual(['Fast', 'Other'])
+  })
+
+  it('returns nothing for no models', () => {
+    expect(groupModels([])).toEqual([])
+  })
+})
+
+describe('placeMenu', () => {
+  const viewport = { width: 1000, height: 800 }
+
+  it('opens upward when the anchor sits low, capped at 420px', () => {
+    const p = placeMenu({ left: 100, top: 700, bottom: 724 }, viewport)
+    expect(p).toEqual({ up: true, maxHeight: 420, width: 340, shiftX: 0 })
+  })
+
+  it('shrinks to the space available', () => {
+    const p = placeMenu({ left: 100, top: 300, bottom: 324 }, { width: 1000, height: 400 })
+    expect(p.up).toBe(true)
+    expect(p.maxHeight).toBe(300 - 16 - 8)
+  })
+
+  it('opens downward when there is more room below', () => {
+    const p = placeMenu({ left: 100, top: 40, bottom: 64 }, viewport)
+    expect(p.up).toBe(false)
+    expect(p.maxHeight).toBe(420)
+  })
+
+  it('clamps to the right and left edges', () => {
+    expect(placeMenu({ left: 900, top: 700, bottom: 724 }, viewport).shiftX).toBe(-256)
+    expect(placeMenu({ left: -20, top: 700, bottom: 724 }, viewport).shiftX).toBe(36)
+  })
+
+  it('narrows the menu in a narrow window', () => {
+    const p = placeMenu({ left: 10, top: 700, bottom: 724 }, { width: 300, height: 800 })
+    expect(p.width).toBe(268)
+    expect(p.shiftX).toBe(6)
+  })
+})
