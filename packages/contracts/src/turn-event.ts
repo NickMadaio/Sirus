@@ -74,6 +74,12 @@ export const TurnEventSchema = z.discriminatedUnion('type', [
   }),
   /** One line of narration, built from templates; the model writes none of it. */
   event('progress.note', { text: z.string().min(1), stepId: IdSchema.optional() }),
+  /**
+   * A piece of the reply the model is writing now, sent as it arrives (a few times a second, not
+   * once per token). `reset` is true on the first piece of each model request: the draft starts
+   * over. The draft is not the answer: a `tool.call` clears it and `final` replaces it.
+   */
+  event('answer.delta', { text: z.string().min(1), reset: z.literal(true).optional() }),
   /** A question about the goal. Moves the turn to `waiting_input` only if nothing else can run. */
   event('question', { question: QuestionSchema }),
   event('question.answered', { answer: AnswerSchema }),

@@ -44,6 +44,7 @@ const payloads = {
     durationMs: 12,
   },
   'progress.note': { text: 'Reading notes.txt', stepId: 's1' },
+  'answer.delta': { text: 'Hello', reset: true },
   question: { question: { id: 'q_1', prompt: 'Which notes?', freeText: true } },
   'question.answered': { answer: { questionId: 'q_1', text: 'notes.txt', source: 'user' } },
   'approval.request': {
@@ -117,6 +118,11 @@ describe('TurnEventEnvelopeSchema', () => {
 })
 
 describe('TurnEventSchema', () => {
+  it('rejects an empty answer.delta', () => {
+    const event = { ...envelope, type: 'answer.delta', text: '' }
+    expect(TurnEventSchema.safeParse(event).success).toBe(false)
+  })
+
   it('has a sample payload for every event type', () => {
     expect(Object.keys(payloads).sort()).toEqual([...TURN_EVENT_TYPES].sort())
   })

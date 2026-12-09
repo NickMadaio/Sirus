@@ -146,6 +146,10 @@ describe('renderEvent', () => {
     )
   })
 
+  it('prints nothing for streamed words: the answer is printed once, from the final', () => {
+    expect(renderEvent(ev({ type: 'answer.delta', text: 'Hel', reset: true }), plain).text).toBe('')
+  })
+
   it('renders a compaction as a dim note', () => {
     const event = ev({
       type: 'context.compacted',
