@@ -43,8 +43,13 @@ an in-memory mock core; add `?mock=1` to force it.
   - The same build ships the computer-use helper at `Contents/Helpers/SIRUS Helper.app`
     (`pnpm -F @sirus/desktop build:helper` runs `helpers/mac/scripts/bundle.sh`). The bundle is
     signed ad hoc with the hardened runtime. `src-tauri/Entitlements.plist` grants the JIT
-    exceptions Node needs; without them SIRUS Core aborts at start. A Developer ID identity
-    replaces `-` for releases.
+    exceptions Node needs; without them SIRUS Core aborts at start.
+  - To sign with a real identity, set `SIRUS_SIGN_IDENTITY` to one listed by
+    `security find-identity -v -p codesigning`. The app, SIRUS Core and the helper are all
+    signed with it. An "Apple Development" identity is enough on your own Mac: the signature
+    stays the same across rebuilds, so macOS keeps the helper's Accessibility and Screen
+    Recording grants. Builds for other people need a "Developer ID Application" identity and
+    notarization.
     A release build uses `SIRUS_SERVER_ENTRY` instead only when it is set.
 - **Shortcut.** Control+Option+Space toggles the chat bar. The core's `shortcut`
   setting overrides it at the next launch. If the key cannot be registered, home
