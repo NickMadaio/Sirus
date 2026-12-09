@@ -7,8 +7,18 @@ import { BrainCandidates } from './BrainCandidates.js'
 
 export const ACCESS_NOTE = 'macOS may ask SIRUS for access to your Documents folder.'
 
-function statusText(find: SetupBrainFind, used: BrainInfo | null): string {
-  const current = used ?? find.brain
+/** The brain already in use, as the Brain view knows it. */
+export interface CurrentBrain {
+  readonly path: string
+  readonly name?: string | undefined
+}
+
+function statusText(
+  find: SetupBrainFind,
+  used: BrainInfo | null,
+  fallback: CurrentBrain | undefined,
+): string {
+  const current = used ?? find.brain ?? fallback
   if (current !== undefined) return `Using ${current.name ?? current.path}`
   if (find.status === 'choose') {
     const count = find.candidates.length
@@ -81,19 +91,24 @@ function FinderBody({
   find,
   reload,
   onUsed,
+  onClose,
+  fallback,
 }: {
   readonly setup: SetupClient
   readonly find: SetupBrainFind
   readonly reload: () => void
   readonly onUsed?: (() => void) | undefined
+  readonly onClose?: (() => void) | undefined
+  readonly fallback?: CurrentBrain | undefined
 }) {
   const { used, busy, problem, emptyPath, apply, choose } = useActions(setup, find, onUsed)
   const canPick = bridge().pickFolder !== undefined
-  const current = used ?? find.brain
+  const current = used ?? find.brain ?? fallback
+  const candidates = find.candidates.filter((item) => item.path !== current?.path)
   return (
     <div class="brain-finder">
       <p class="brain-status" role="status">
-        {statusText(find, used)}
+        {statusText(find, used, fallback)}
       </p>
       {current !== undefined && <code>{current.path}</code>}
       {find.status === 'unavailable' && (
@@ -102,8 +117,8 @@ function FinderBody({
           unplugged. SIRUS will not create a new brain over it.
         </p>
       )}
-      {used === null && find.status === 'choose' && (
-        <BrainCandidates candidates={find.candidates} busy={busy} onUse={apply} />
+      {used === null && candidates.length > 0 && (
+        <BrainCandidates candidates={candidates} busy={busy} onUse={apply} />
       )}
       <div class="setup-actions">
         {find.status === 'unavailable' && (
@@ -126,6 +141,11 @@ function FinderBody({
         >
           Create a new brain
         </button>
+        {onClose !== undefined && (
+          <button type="button" class="pill pill-quiet brain-finder-done" onClick={onClose}>
+            Done
+          </button>
+        )}
       </div>
       {find.syncNote !== undefined && <p class="setup-note">{find.syncNote}</p>}
       {emptyPath !== null && (
@@ -156,9 +176,15 @@ function FinderBody({
 export function BrainFinder({
   setup,
   onUsed,
+  onClose,
+  current,
 }: {
   readonly setup: SetupClient
   readonly onUsed?: (() => void) | undefined
+  /** Shows a Done button that returns to where the finder was opened from. */
+  readonly onClose?: (() => void) | undefined
+  /** The brain in use, when the finder opens from a view that already has one. */
+  readonly current?: CurrentBrain | undefined
 }) {
   const { state, reload } = useAsync(() => setup.brain(true))
   if (state.status === 'loading') {
@@ -173,7 +199,16 @@ export function BrainFinder({
   }
   return (
     <Async state={state} onRetry={reload}>
-      {(find) => <FinderBody setup={setup} find={find} reload={reload} onUsed={onUsed} />}
+      {(find) => (
+        <FinderBody
+          setup={setup}
+          find={find}
+          reload={reload}
+          onUsed={onUsed}
+          onClose={onClose}
+          fallback={current}
+        />
+      )}
     </Async>
   )
 }

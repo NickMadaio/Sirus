@@ -111,6 +111,10 @@ export function BrainView({ client, setup }: Props) {
       {changing && (
         <BrainFinder
           setup={setup}
+          current={{ path: info.path }}
+          onClose={() => {
+            setChanging(false)
+          }}
           onUsed={() => {
             setChanging(false)
             brain.reload()
@@ -122,41 +126,43 @@ export function BrainView({ client, setup }: Props) {
           {brain.problem}
         </p>
       )}
-      <div class="brain-body">
-        <div class="brain-side">
-          <label class="brain-search">
-            <SearchIcon size={13} />
-            <input
-              type="search"
-              placeholder="Search notes"
-              aria-label="Search notes"
-              value={brain.query}
-              onInput={(event) => {
-                brain.setQuery(event.currentTarget.value)
-              }}
-            />
-          </label>
-          {brain.notes.length === 0 ? (
-            <p class="side-empty">
-              {brain.query === '' ? 'No notes yet.' : 'Nothing matches that search.'}
-            </p>
-          ) : (
-            <NoteList notes={brain.notes} selected={brain.note?.path} onOpen={brain.open} />
-          )}
+      {!changing && (
+        <div class="brain-body">
+          <div class="brain-side">
+            <label class="brain-search">
+              <SearchIcon size={13} />
+              <input
+                type="search"
+                placeholder="Search notes"
+                aria-label="Search notes"
+                value={brain.query}
+                onInput={(event) => {
+                  brain.setQuery(event.currentTarget.value)
+                }}
+              />
+            </label>
+            {brain.notes.length === 0 ? (
+              <p class="side-empty">
+                {brain.query === '' ? 'No notes yet.' : 'Nothing matches that search.'}
+              </p>
+            ) : (
+              <NoteList notes={brain.notes} selected={brain.note?.path} onOpen={brain.open} />
+            )}
+          </div>
+          <div class="brain-note">
+            {brain.note === null ? (
+              <p class="note-none">Pick a note to read it.</p>
+            ) : (
+              <NoteViewer
+                note={brain.note}
+                backlinks={brain.backlinks}
+                now={Date.now()}
+                onOpen={brain.open}
+              />
+            )}
+          </div>
         </div>
-        <div class="brain-note">
-          {brain.note === null ? (
-            <p class="note-none">Pick a note to read it.</p>
-          ) : (
-            <NoteViewer
-              note={brain.note}
-              backlinks={brain.backlinks}
-              now={Date.now()}
-              onOpen={brain.open}
-            />
-          )}
-        </div>
-      </div>
+      )}
     </section>
   )
 }

@@ -77,6 +77,17 @@ describe('BrainView', () => {
     expect(openBrainFolder).toHaveBeenCalled()
   })
 
+  it('shows the finder as a panel that names the current brain and hides the notes', async () => {
+    draw()
+    await screen.findByText('4 notes', { exact: false })
+    fireEvent.click(screen.getByRole('button', { name: 'Change brain' }))
+    expect(await screen.findByText(/^Using /)).toBeTruthy()
+    expect(screen.queryByText('No brain found')).toBeNull()
+    expect(screen.queryByLabelText('Search notes')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(await screen.findByLabelText('Search notes')).toBeTruthy()
+  })
+
   it('searches for a brain itself when there is none', async () => {
     const client = {
       ...createMockBrain(),

@@ -40,4 +40,12 @@ describe('boot', () => {
     await boot(() => h('p', {}, 'x'))
     expect(document.body.classList.contains('in-shell')).toBe(true)
   })
+
+  it('gives the mock a sample folder picker, without marking the body as the shell', async () => {
+    setUrl('http://localhost/?mock=1')
+    document.body.innerHTML = '<div id="app"></div>'
+    await boot(() => h('p', {}, 'x'))
+    expect(await window.__SIRUS__?.pickFolder?.()).toBe('/Users/you/Documents/Notes')
+    expect(document.body.classList.contains('in-shell')).toBe(false)
+  })
 })

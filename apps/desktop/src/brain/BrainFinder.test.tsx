@@ -170,6 +170,30 @@ describe('BrainFinder', () => {
     })
   })
 
+  it('says it is using the current brain, and leaves it out of the candidates', async () => {
+    const current = { path: marked.path, name: "Orion's brain" }
+    const { setup } = stub({ ...base, status: 'choose', candidates: [marked, vault] })
+    render(h(BrainFinder, { setup, current }))
+    expect(await screen.findByText("Using Orion's brain")).toBeTruthy()
+    expect(screen.queryByText('No brain found')).toBeNull()
+    expect(screen.queryByRole('button', { name: /Use Orion's brain at/ })).toBeNull()
+    expect(screen.getByRole('button', { name: `Use Vault at ${vault.path}` })).toBeTruthy()
+  })
+
+  it('falls back to the path when the current brain has no name', async () => {
+    const { setup } = stub(base)
+    render(h(BrainFinder, { setup, current: { path: '/Users/me/Documents/Brain' } }))
+    expect(await screen.findByText('Using /Users/me/Documents/Brain')).toBeTruthy()
+  })
+
+  it('offers Done, which closes the panel', async () => {
+    const onClose = vi.fn()
+    const { setup } = stub(base)
+    render(h(BrainFinder, { setup, onClose }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Done' }))
+    expect(onClose).toHaveBeenCalled()
+  })
+
   it('tells the owner the search itself failed', async () => {
     const setup = { brain: () => Promise.reject(new Error('core down')) } as unknown as SetupClient
     render(h(BrainFinder, { setup }))

@@ -195,3 +195,40 @@
   color: var(--chat);
   background: rgb(var(--chat-rgb) / 0.08);
 }
+
+/* The brain finder: one glass panel with the status on top, then rows, then actions. */
+.brain-finder {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  max-width: 640px;
+  margin: 4px 0 16px;
+  padding: 18px 20px;
+  border-radius: var(--r-card);
+  background: var(--plate);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-float);
+  backdrop-filter: var(--blur-glass);
+}
+.brain-finder .brain-status {
+  margin: 0;
+  font-weight: 500;
+  color: var(--text);
+}
+.brain-finder > code {
+  font: 11.5px var(--font-mono);
+  color: var(--text-dim);
+  word-break: break-all;
+}
+.brain-finder .setup-actions {
+  gap: 8px;
+}
+.brain-finder .brain-finder-done {
+  margin-left: auto;
+}
+.brain-finder .setup-row-main code {
+  color: var(--text-dim);
+}
+.brain-finder .setup-note {
+  font-size: 11.5px;
+}
