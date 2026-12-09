@@ -118,6 +118,11 @@ export const SettingsSchema = z.object({
   computerUse: z.boolean().optional(),
   /** Native notifications when a chat needs the user or ends. On unless false. */
   notifications: z.boolean().optional(),
+  /**
+   * What the desktop app does at quit with a model SIRUS itself loaded: ask (the default), always
+   * unload it, or always keep it loaded. Models SIRUS did not load are never touched.
+   */
+  unloadOnQuit: z.enum(['ask', 'unload', 'keep']).optional(),
   /** Which roster model plays each router role. A role left out is picked automatically. */
   roles: z.partialRecord(ModelRoleSchema, z.string().min(1)).optional(),
   /** The user's changes to the router's policy table. A bad one is ignored with a notice. */

@@ -22,9 +22,11 @@ fn main() {
         .plugin(tauri_nspanel::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_dialog::init())
         .plugin(guard::plugin())
         .plugin(shortcut::plugin())
         .manage(core_sidecar::CoreState::new())
+        .manage(quit::QuitState::default())
         .manage(shortcut::ShortcutStore::default())
         .manage(bubble_drag::DragStore::default())
         .invoke_handler(tauri::generate_handler![
@@ -61,10 +63,9 @@ fn main() {
     app.run(|handle, event| match event {
         // With every window hidden the app lives on in the tray: only an explicit quit exits.
         RunEvent::ExitRequested { api, code, .. } => {
-            if code.is_none() {
+            // An explicit quit first asks about any model SIRUS loaded; `begin` exits again itself.
+            if code.is_none() || quit::begin(handle) {
                 api.prevent_exit();
-            } else {
-                quit::before_exit(handle);
             }
         }
         RunEvent::Exit => handle.state::<core_sidecar::CoreState>().kill(),

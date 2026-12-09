@@ -24,6 +24,8 @@ export function withRoots(settings: Settings, text: string): Settings {
   }
 }
 
+type QuitChoice = NonNullable<Settings['unloadOnQuit']>
+
 const ROLE_LABELS: Readonly<Record<ModelRole, string>> = {
   small: 'Small (quick answers)',
   standard: 'Standard',
@@ -71,6 +73,7 @@ export function SettingsSheet({ settings, models, onSave, onClose, onRunSetup }:
   const [roots, setRoots] = useState(settings.workspaceRoots.join('\n'))
   const first = useRef<HTMLInputElement>(null)
   const notify = bridge().notify
+  const inShell = bridge().core !== undefined
   useEffect(() => first.current?.focus(), [])
 
   return (
@@ -191,6 +194,23 @@ export function SettingsSheet({ settings, models, onSave, onClose, onRunSetup }:
                 />
                 <span>Notify me when a chat needs me or finishes (while SIRUS is in the back)</span>
               </label>
+            )}
+            {inShell && (
+              <Field
+                label="When I quit SIRUS"
+                hint="Only a model SIRUS loaded itself is ever unloaded, never another app's."
+              >
+                <select
+                  value={draft.unloadOnQuit ?? 'ask'}
+                  onChange={(e) => {
+                    setDraft({ ...draft, unloadOnQuit: e.currentTarget.value as QuitChoice })
+                  }}
+                >
+                  <option value="ask">Ask me whether to unload it</option>
+                  <option value="unload">Always unload it</option>
+                  <option value="keep">Always keep it loaded</option>
+                </select>
+              </Field>
             )}
             {MODEL_ROLES.map((role) => (
               <Field

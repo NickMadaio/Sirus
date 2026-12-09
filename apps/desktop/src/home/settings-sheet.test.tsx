@@ -66,3 +66,28 @@ describe('SettingsSheet notifications toggle', () => {
     })
   })
 })
+
+describe('SettingsSheet quit choice', () => {
+  const QUIT = /When I quit SIRUS/
+
+  it('is not shown outside the desktop shell', () => {
+    draw()
+    expect(screen.queryByLabelText(QUIT)).toBeNull()
+  })
+
+  it('shows Ask by default and saves the chosen setting', () => {
+    window.__SIRUS__ = { core: { coreUrl: 'http://127.0.0.1:1', token: 't' } }
+    const onSave = draw()
+    const select = screen.getByLabelText<HTMLSelectElement>(QUIT)
+    expect(select.value).toBe('ask')
+    fireEvent.change(select, { target: { value: 'unload' } })
+    fireEvent.click(screen.getByText('Save'))
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ unloadOnQuit: 'unload' }))
+  })
+
+  it('shows what was saved earlier', () => {
+    window.__SIRUS__ = { core: { coreUrl: 'http://127.0.0.1:1', token: 't' } }
+    draw({ ...base, unloadOnQuit: 'keep' })
+    expect(screen.getByLabelText<HTMLSelectElement>(QUIT).value).toBe('keep')
+  })
+})
