@@ -50,7 +50,7 @@ describe('ErrorNote', () => {
   it('shows the message and a next step', () => {
     render(h(ErrorNote, { message: 'No route to Ollama', code: 'provider_unreachable' }))
     expect(screen.getByRole('alert').textContent).toContain('No route to Ollama')
-    expect(screen.getByText(/Check that Ollama is running/)).toBeTruthy()
+    expect(screen.getByText(/Start Ollama/)).toBeTruthy()
   })
 
   it('gives no retry hint for errors that are not a failed turn', () => {

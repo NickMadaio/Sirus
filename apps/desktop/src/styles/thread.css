@@ -83,11 +83,40 @@
   margin-bottom: 34px;
   animation: rise var(--t-slow) var(--ease);
 }
+/* Local starlight values, so this file does not depend on token tuning. */
+.turn {
+  --turn-bubble: rgba(235, 240, 255, 0.07);
+  --turn-bubble-line: rgba(235, 240, 255, 0.12);
+  --star: rgb(var(--accent-rgb, 243 231 196));
+  margin-bottom: 44px;
+}
+.prompt-row {
+  display: flex;
+  justify-content: flex-end;
+  margin: 22px 0 22px;
+}
 .prompt {
-  margin: 22px 0 16px;
-  font: 500 21px/1.3 var(--font-display);
-  color: rgba(255, 255, 255, 0.88);
+  max-width: 80%;
+  margin: 0;
+  padding: 10px 16px;
+  border-radius: 14px 14px 4px 14px;
+  font: 400 14px/1.55 var(--font-sans);
+  color: var(--text, #eef1f8);
+  white-space: pre-wrap;
   overflow-wrap: anywhere;
+  background: var(--turn-bubble);
+  border: 1px solid var(--turn-bubble-line);
+}
+.reply {
+  position: relative;
+}
+.reply::before {
+  content: '\2726  SIRUS';
+  display: block;
+  margin-bottom: 10px;
+  font: 600 10px/1 var(--font-mono);
+  letter-spacing: 0.22em;
+  color: var(--star);
 }
 
 /* Plan strip */
@@ -421,25 +450,82 @@
   text-decoration: line-through;
 }
 
-/* Errors: what happened, then what to do. */
+/* Errors: a compact card (title, hint, Details); plain messages stay a single line. */
 .error-note {
-  margin: var(--sp-m) 0;
-  padding: 10px var(--sp-m);
-  border-radius: var(--r-l);
+  margin: var(--sp-m, 14px) 0;
+  animation: rise var(--t-med) var(--ease);
+}
+.error-note:not(.error-card) {
+  padding: 10px 14px;
+  border-radius: 12px;
+  color: var(--red);
   background: rgb(var(--red-rgb) / 0.07);
   border: 1px solid rgb(var(--red-rgb) / 0.35);
-  animation: rise var(--t-med) var(--ease);
 }
 .error-note p {
   margin: 0;
 }
-.error-message {
-  color: var(--red);
+.error-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  width: fit-content;
+  min-width: min(320px, 100%);
+  max-width: 100%;
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: rgb(var(--red-rgb, 255 138 138) / 0.06);
+  border: 1px solid rgb(var(--red-rgb, 255 138 138) / 0.28);
+}
+.error-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font: 700 12px/1 var(--font-sans);
+  color: rgb(var(--red-rgb, 255 138 138));
+  background: rgb(var(--red-rgb, 255 138 138) / 0.14);
+}
+.error-body {
+  min-width: 0;
+  flex: 1;
+}
+.error-title {
+  margin: 0;
+  font-weight: 600;
+  color: var(--text, #eef1f8);
 }
 .error-hint {
-  margin-top: 2px;
-  font-size: var(--fs-small);
-  color: var(--text-soft);
+  margin: 3px 0 0;
+  font-size: 13px;
+  color: var(--text-soft, #c9cdd8);
+}
+.error-details {
+  margin-top: 10px;
+}
+.error-details summary {
+  cursor: pointer;
+  width: fit-content;
+  font: 500 11px var(--font-mono);
+  letter-spacing: 0.04em;
+  color: var(--text-dim, #8a8f9c);
+}
+.error-details summary:hover {
+  color: var(--text-soft, #c9cdd8);
+}
+.error-details pre {
+  max-height: 160px;
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border-radius: 10px;
+  font: 12px/1.5 var(--font-mono);
+  color: var(--text-soft, #c9cdd8);
+  background: rgba(0, 0, 0, 0.25);
 }
 
 /* The answer: prose, no bubble. */

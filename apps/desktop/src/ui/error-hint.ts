@@ -1,16 +1,28 @@
-const BY_CODE: Readonly<Record<string, string>> = {
-  provider_unreachable: 'Check that Ollama is running, then send your message again.',
-  model_not_found: 'Pick another model from the list, or pull this one in Ollama.',
-  memory_insufficient: 'Try a smaller model, or close other apps to free up memory.',
-  context_overflow: 'This chat has grown too long. Start a new chat to continue.',
-  timeout: 'The model took too long. Send your message again.',
+const BY_CODE: Readonly<Record<string, { readonly title: string; readonly hint: string }>> = {
+  provider_unreachable: { title: "Can't reach the model", hint: 'Start Ollama, then send again.' },
+  model_not_found: {
+    title: "That model isn't installed",
+    hint: 'Pick another model or install this one.',
+  },
+  memory_insufficient: {
+    title: 'Not enough memory for this model',
+    hint: 'Close other apps or pick a smaller model.',
+  },
+  context_overflow: {
+    title: 'This chat is too long for the model',
+    hint: 'Start a new chat to continue.',
+  },
+  timeout: { title: 'The model took too long', hint: 'Try again, or pick a faster model.' },
 }
 
-/** One calm line that says what to do next. It never repeats the error itself. */
+/** A short headline for a failed turn, from its error code. */
+export function errorTitle(code: string | undefined): string {
+  return (code === undefined ? undefined : BY_CODE[code]?.title) ?? 'Something went wrong'
+}
+
+/** One short line that says what to do next. It never repeats the error itself. */
 export function errorHint(code: string | undefined, recoverable: boolean | undefined): string {
-  const known = code === undefined ? undefined : BY_CODE[code]
+  const known = code === undefined ? undefined : BY_CODE[code]?.hint
   if (known !== undefined) return known
-  return recoverable === false
-    ? 'Start a new chat to continue.'
-    : 'Send your message again. If it keeps failing, check the model in Settings.'
+  return recoverable === false ? 'Start a new chat to continue.' : 'Try again. Details has more.'
 }

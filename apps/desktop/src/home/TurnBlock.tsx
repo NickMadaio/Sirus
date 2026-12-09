@@ -88,7 +88,12 @@ export function TurnBlock({ view, onAnswer }: Props) {
   const running = isRunning(view) && view.pending === null
   return (
     <section class="turn" aria-label="Turn">
-      <h2 class="prompt">{view.prompt}</h2>
+      <div class="prompt-row">
+        <h2 class="prompt" aria-label="You said">
+          {view.prompt}
+        </h2>
+      </div>
+      <div class="reply">
       <PlanStrip view={view} />
       <Timeline items={view.timeline} />
       {view.pending !== null && (
@@ -123,6 +128,7 @@ export function TurnBlock({ view, onAnswer }: Props) {
       <Notes title="Assumed" lines={view.assumptions} />
       <Notes title="Could not do" lines={view.couldNotDo} />
       <Footer view={view} />
+      </div>
     </section>
   )
 }
