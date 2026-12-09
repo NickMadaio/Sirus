@@ -72,6 +72,14 @@ async function announceProject(
   }
 }
 
+/** Project frames of one stream go out in the order the changes happened, however slow a lookup. */
+function projectFrames(): (send: () => void | Promise<void>) => void {
+  let tail: Promise<void> = Promise.resolve()
+  return (send) => {
+    tail = tail.then(send, send).catch(() => undefined)
+  }
+}
+
 export function createAppServer(options: AppServerOptions): AppServer {
   const token = options.token ?? generateToken()
   const logger = options.logger ?? noLogger
@@ -104,15 +112,18 @@ export function createAppServer(options: AppServerOptions): AppServer {
       streams = new Set([...streams].filter((entry) => entry !== connection))
       unsubscribe()
     })
+    const inOrder = projectFrames()
     const unsubscribe = options.core.subscribe((event) => {
       if (event.type === 'turn') {
         connection.turn({ sessionId: event.sessionId, event: event.event })
       } else if (event.type === 'session.removed') {
         connection.sessionRemoved(event.sessionId)
       } else if (event.type === 'project') {
-        void announceProject(options.core, event.project, connection)
+        inOrder(() => announceProject(options.core, event.project, connection))
       } else if (event.type === 'project.removed') {
-        connection.projectRemoved(event.projectId)
+        inOrder(() => {
+          connection.projectRemoved(event.projectId)
+        })
       } else {
         connection.session(toApiSession(event.session))
       }

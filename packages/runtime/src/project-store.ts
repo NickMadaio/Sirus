@@ -14,6 +14,9 @@ import {
 import {
   checkSelectedFolder,
   createProjectFolder,
+  folderKey,
+  nameFromFolder,
+  realPathOf,
   sanitizeProjectName,
   type FolderEnv,
 } from './project-folders.js'
@@ -94,13 +97,29 @@ async function writeAtomic(path: string, text: string): Promise<void> {
 const isMissing = (error: unknown): boolean =>
   typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
 
-async function readFolderProjects(file: string): Promise<readonly ProjectRecord[]> {
+/** Ids the store makes for projects; one without a record is a removed project, not an old one. */
+export const isCreatedProjectId = (id: string): boolean => id.startsWith('proj_')
+
+/**
+ * The saved projects. A file that cannot be read as projects is set aside (not deleted), so one
+ * bad write never locks the app out of its projects.
+ */
+async function readFolderProjects(
+  file: string,
+  stamp: () => string,
+): Promise<readonly ProjectRecord[]> {
+  let text: string
   try {
-    const raw: unknown = JSON.parse(await readFile(file, 'utf8'))
-    return parseContract(ProjectsFileSchema, raw, 'projects file').projects
+    text = await readFile(file, 'utf8')
   } catch (error) {
     if (isMissing(error)) return []
     throw error
+  }
+  try {
+    return parseContract(ProjectsFileSchema, JSON.parse(text) as unknown, 'projects file').projects
+  } catch {
+    await rename(file, `${file}.bad-${stamp().replaceAll(/[:.]/g, '-')}`)
+    return []
   }
 }
 
@@ -119,27 +138,29 @@ export function createProjectStore(options: ProjectStoreOptions): ProjectStore {
   }
   const now = (): string => toIsoTimestamp(clock.now())
   const generalPath = options.generalFolder ?? join(env.home, SIRUS_FOLDER, GENERAL_FOLDER)
-  const general: ProjectRecord = {
+  const generalRecord = (folder: string): ProjectRecord => ({
     id: GENERAL_PROJECT,
     name: 'General',
-    folder: generalPath,
+    folder,
     kind: 'general',
     createdAt: GENERAL_STAMP,
-  }
+  })
 
   async function generalFolder(): Promise<string> {
     // A folder the caller named is theirs to have made; only the default one is made here.
     if (options.generalFolder === undefined) await mkdir(generalPath, { recursive: true })
-    return generalPath
+    return realPathOf(generalPath)
   }
   async function save(projects: readonly ProjectRecord[]): Promise<void> {
     await mkdir(dirname(file), { recursive: true })
     await writeAtomic(file, `${JSON.stringify({ projects }, null, 2)}\n`)
   }
-  const stored = (): Promise<readonly ProjectRecord[]> => readFolderProjects(file)
+  const stored = (): Promise<readonly ProjectRecord[]> => readFolderProjects(file, now)
 
-  function assertNotAdopted(folder: string, known: readonly ProjectRecord[]): void {
-    const taken = [general, ...known].some((project) => project.folder === folder)
+  async function assertNotAdopted(folder: string, known: readonly ProjectRecord[]): Promise<void> {
+    const keyOf = (path: string): string => folderKey(env.platform, path)
+    const used = [await generalFolder(), ...known.map((project) => project.folder)]
+    const taken = used.some((path) => keyOf(path) === keyOf(folder))
     if (taken) {
       throw new SirusError(
         'validation',
@@ -162,17 +183,18 @@ export function createProjectStore(options: ProjectStoreOptions): ProjectStore {
     generalFolder,
     async list() {
       await generalFolder()
-      return [general, ...(await stored())]
+      return [generalRecord(await generalFolder()), ...(await stored())]
     },
     ensure: (id) =>
       serial(async () => {
         if (id === GENERAL_PROJECT) {
-          await generalFolder()
-          return general
+          return generalRecord(await generalFolder())
         }
         const known = await stored()
         const found = known.find((project) => project.id === id)
         if (found !== undefined) return found
+        // A removed project's chats are General's now; only pre-folder names get a record.
+        if (isCreatedProjectId(id)) return generalRecord(await generalFolder())
         const record = parseContract(
           ProjectRecordSchema,
           { id, name: id, folder: await generalFolder(), kind: 'folder', createdAt: now() },
@@ -187,12 +209,15 @@ export function createProjectStore(options: ProjectStoreOptions): ProjectStore {
         const known = await stored()
         const folder = await made(input)
         // A created folder can be an empty one that is already a project, so check both modes.
-        assertNotAdopted(folder, known)
+        await assertNotAdopted(folder, known)
         const record: ProjectRecord = parseContract(
           ProjectRecordSchema,
           {
             id: idGen.next('proj'),
-            name: sanitizeProjectName(input.name ?? basename(folder)),
+            name:
+              input.name === undefined
+                ? nameFromFolder(basename(folder))
+                : sanitizeProjectName(input.name),
             folder,
             kind: 'folder',
             createdAt: now(),

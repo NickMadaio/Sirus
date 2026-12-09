@@ -32,6 +32,24 @@ const WINDOWS_SYSTEM = /^[a-z]:\\(windows|program files|program files \(x86\)|pr
 // eslint-disable-next-line no-control-regex
 const BAD_NAME_CHARS = /[/\\:\u0000-\u001f]/
 
+// eslint-disable-next-line no-control-regex
+const BAD_NAME_CHARS_ALL = /[/\\:\u0000-\u001f]/g
+
+/** A safe project name taken from a folder's own name, for when the user gave none. */
+export function nameFromFolder(base: string): string {
+  const cleaned = base
+    .replace(BAD_NAME_CHARS_ALL, '-')
+    .replace(/^\.+/, '')
+    .trim()
+    .slice(0, NAME_LIMIT)
+    .trim()
+  return cleaned === '' ? 'Project' : cleaned
+}
+
+/** The key two folders are compared by: case does not tell folders apart on macOS and Windows. */
+export const folderKey = (platform: NodeJS.Platform, path: string): string =>
+  platform === 'darwin' || platform === 'win32' ? path.toLowerCase() : path
+
 /** True when `child` is `parent` or lives anywhere under it. */
 export function isInside(parent: string, child: string): boolean {
   const path = relative(parent, child)
@@ -92,6 +110,13 @@ function isSystem(env: FolderEnv, target: string, rules: RealRules): boolean {
   return target === '/Volumes' || SYSTEM_FOLDERS.some((folder) => isInside(folder, target))
 }
 
+/** `~/Library` and any dot-folder in the home folder hold settings and secrets, not projects. */
+function isHiddenInHome(target: string, home: string): boolean {
+  if (!isInside(home, target)) return false
+  const first = relative(home, target).split(sep)[0] ?? ''
+  return first.startsWith('.') || first.toLowerCase() === 'library'
+}
+
 const refuse = (message: string): never => {
   throw new SirusError('validation', message)
 }
@@ -103,6 +128,9 @@ function assertAllowed(env: FolderEnv, target: string, rules: RealRules): void {
   }
   if (isInside(target, rules.home)) {
     refuse("A project can't be your whole home folder, or a folder above it. Pick one inside it.")
+  }
+  if (isHiddenInHome(target, rules.home)) {
+    refuse("A project can't be a hidden or system folder in your home.")
   }
   if (isInside(rules.data, target) || isInside(target, rules.data)) {
     refuse("A project can't be SIRUS's own data folder, or hold it.")

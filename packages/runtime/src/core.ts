@@ -197,10 +197,21 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
     emitSession,
   }
 
+  const isBusy = (id: string): boolean => claimed.has(id) || active.bySession(id) !== undefined
+  const claimChats = (ids: readonly string[]): (() => void) => {
+    if (ids.some(isBusy)) {
+      throw conflict('A chat in this project is still running. Stop it first, then remove it.')
+    }
+    claimed = new Set([...claimed, ...ids])
+    return () => {
+      claimed = new Set([...claimed].filter((id) => !ids.includes(id)))
+    }
+  }
   const projects = createCoreProjects({
     store,
     projects: projectStore,
-    active,
+    busy: isBusy,
+    claim: claimChats,
     emit,
     emitSession,
   })

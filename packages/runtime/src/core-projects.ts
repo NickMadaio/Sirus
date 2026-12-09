@@ -1,31 +1,41 @@
 import { SirusError } from '@sirus/contracts'
-import type { ActiveTurns } from './active-turns.js'
 import type { SirusCoreProjects } from './core.js'
-import { GENERAL_PROJECT, type ProjectStore, type ProjectWithCount } from './project-store.js'
+import {
+  GENERAL_PROJECT,
+  isCreatedProjectId,
+  type ProjectStore,
+  type ProjectWithCount,
+} from './project-store.js'
 import type { SessionStore } from './session-store.js'
 import type { CoreEvent } from './turn-types.js'
 
 export interface CoreProjectsDeps {
   readonly store: SessionStore
   readonly projects: ProjectStore
-  readonly active: ActiveTurns
+  /** True while the chat has a turn running or starting. */
+  readonly busy: (sessionId: string) => boolean
+  /** Hold these chats so no turn can start in them; throws a conflict if one is busy. */
+  readonly claim: (sessionIds: readonly string[]) => () => void
   readonly emit: (event: CoreEvent) => void
   readonly emitSession: (sessionId: string) => void
 }
-
-const conflict = (message: string): SirusError =>
-  new SirusError('validation', message, { details: { conflict: true } })
 
 /** Every project with its chat count; ids that only chats name get their record here. */
 export async function listProjectsWithCounts(
   store: SessionStore,
   projects: ProjectStore,
 ): Promise<readonly ProjectWithCount[]> {
-  const counts = new Map((await store.listProjects()).map((p) => [p.id, p.sessionCount]))
-  for (const id of counts.keys()) await projects.ensure(id)
+  const counted = await store.listProjects()
+  const known = new Set((await projects.list()).map((record) => record.id))
+  // A created id without a record is a removed project: its chats count as General's, and it is
+  // never given a record. Older names (such as "Inbox") are given one.
+  const strayIds = counted.filter((p) => isCreatedProjectId(p.id) && !known.has(p.id))
+  for (const { id } of counted) if (!strayIds.some((p) => p.id === id)) await projects.ensure(id)
+  const counts = new Map(counted.map((p) => [p.id, p.sessionCount]))
+  const strays = strayIds.reduce((sum, p) => sum + p.sessionCount, 0)
   return (await projects.list()).map((record) => ({
     ...record,
-    sessionCount: counts.get(record.id) ?? 0,
+    sessionCount: (counts.get(record.id) ?? 0) + (record.id === GENERAL_PROJECT ? strays : 0),
   }))
 }
 
@@ -39,7 +49,7 @@ export async function requireProject(
   id: string,
 ): Promise<void> {
   const known = (await projects.list()).some((record) => record.id === id)
-  if (known || (await store.list(id)).length > 0) {
+  if (known || (!isCreatedProjectId(id) && (await store.list(id)).length > 0)) {
     await projects.ensure(id)
     return
   }
@@ -47,7 +57,22 @@ export async function requireProject(
 }
 
 export function createCoreProjects(deps: CoreProjectsDeps): SirusCoreProjects {
-  const { store, projects, active, emit, emitSession } = deps
+  const { store, projects, claim, emit, emitSession } = deps
+  /** Moves each chat on its own, so one failure leaves the others moved. Returns the failures. */
+  const moveToGeneral = async (ids: readonly string[]): Promise<number> => {
+    const results = await Promise.all(
+      ids.map((id) =>
+        store.update(id, { projectId: GENERAL_PROJECT }).then(
+          () => {
+            emitSession(id)
+            return true
+          },
+          () => false,
+        ),
+      ),
+    )
+    return results.filter((moved) => !moved).length
+  }
   const withCount = async (id: string): Promise<ProjectWithCount> => {
     const found = (await listProjectsWithCounts(store, projects)).find((p) => p.id === id)
     if (found === undefined) throw new SirusError('validation', `No project "${id}".`)
@@ -70,13 +95,18 @@ export function createCoreProjects(deps: CoreProjectsDeps): SirusCoreProjects {
       if (id === GENERAL_PROJECT) throw new SirusError('validation', 'General cannot be removed.')
       await requireProject(store, projects, id)
       const chats = await store.list(id)
-      if (chats.some((chat) => active.bySession(chat.id) !== undefined)) {
-        throw conflict('A chat in this project is still running. Stop it first, then remove it.')
-      }
-      await projects.remove(id)
-      for (const chat of chats) {
-        await store.update(chat.id, { projectId: GENERAL_PROJECT })
-        emitSession(chat.id)
+      const release = claim(chats.map((chat) => chat.id))
+      try {
+        const failed = await moveToGeneral(chats.map((chat) => chat.id))
+        if (failed > 0) {
+          throw new SirusError(
+            'validation',
+            `Could not move ${String(failed)} of ${String(chats.length)} chats to General, so the project was kept. Try again.`,
+          )
+        }
+        await projects.remove(id)
+      } finally {
+        release()
       }
       emit({ type: 'project.removed', projectId: id })
     },

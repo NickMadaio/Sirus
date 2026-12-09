@@ -1,3 +1,4 @@
+import { stat } from 'node:fs/promises'
 import {
   SirusError,
   createToolRegistry,
@@ -94,9 +95,21 @@ const kitOf = (assembly: Assembly, scoped: ScopedTools): Assembly['kit'] => ({
   coding: scoped.coding,
 })
 
+/** A project's folder must still be there; a missing one fails the turn before any tool runs. */
+async function requireFolder(folder: string): Promise<void> {
+  const info = await stat(folder).catch(() => null)
+  if (info?.isDirectory() !== true) {
+    throw new SirusError(
+      'validation',
+      `This project's folder is missing: ${folder}. Choose it again or remove the project.`,
+    )
+  }
+}
+
 /** The folder a session's project gives its turns, made on first use. */
 async function turnScope(ctx: StartContext, projectId: string): Promise<TurnScope> {
   const project = await ctx.projects.ensure(projectId)
+  if (project.kind !== 'general') await requireFolder(project.folder)
   return scopeFor({
     project,
     generalFolder: await ctx.projects.generalFolder(),

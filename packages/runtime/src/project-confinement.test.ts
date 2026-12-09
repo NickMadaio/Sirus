@@ -176,6 +176,20 @@ describe('the confined gate', () => {
     expect((await decide(name, args)).action).toBe('block')
   })
 
+  it.each([
+    ['run_shell', { command: 'cp a "$DEST"' }],
+    ['run_shell', { command: 'echo hi > "$OUT/x.txt"' }],
+    ['run_shell', { command: 'rm -rf $TARGET' }],
+  ])('blocks %s when the changed path cannot be resolved', async (name, args) => {
+    const { decide } = gateFor(true)
+    expect((await decide(name, args)).action).toBe('block')
+  })
+
+  it('leaves commands with no changing effects to the gate', async () => {
+    const { decide } = gateFor(true)
+    expect((await decide('run_shell', { command: 'npm test' })).action).not.toBe('block')
+  })
+
   it('does not block changes inside the folder (the usual card still applies)', async () => {
     const { decide, folder } = gateFor(true)
     expect((await decide('write_file', { path: `${folder}/a.txt`, content: 'x' })).action).toBe(

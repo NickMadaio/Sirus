@@ -1,6 +1,7 @@
 import {
   mkdirSync,
   readdirSync,
+  readFileSync,
   realpathSync,
   symlinkSync,
   writeFileSync,
@@ -207,9 +208,84 @@ describe('migration', () => {
     expect(readdirSync(dataDir).filter((n) => n.endsWith('.tmp'))).toEqual([])
   })
 
-  it('reports a damaged file instead of silently dropping projects', async () => {
+  it('sets a damaged file aside and carries on with an empty list', async () => {
     const { dataDir, store } = setup()
     writeFileSync(join(dataDir, 'projects.json'), '{not json')
-    await expect(store.list()).rejects.toThrow()
+    expect((await store.list()).map((p) => p.id)).toEqual(['general'])
+    const aside = readdirSync(dataDir).filter((n) => n.startsWith('projects.json.bad-'))
+    expect(aside).toHaveLength(1)
+    expect(readFileSync(join(dataDir, aside[0] ?? ''), 'utf8')).toBe('{not json')
+    expect(existsSync(join(dataDir, 'projects.json'))).toBe(false)
+    expect((await store.create({ mode: 'create', name: 'After' })).id).toBe('proj_1')
+  })
+
+  it('sets aside a file that parses but breaks the schema', async () => {
+    const { dataDir, store } = setup()
+    writeFileSync(join(dataDir, 'projects.json'), JSON.stringify({ projects: [{ id: 1 }] }))
+    expect((await store.list()).map((p) => p.id)).toEqual(['general'])
+    expect(readdirSync(dataDir).some((n) => n.startsWith('projects.json.bad-'))).toBe(true)
+  })
+
+  it('never mints a record for an id that looks like a created project', async () => {
+    const { store } = setup()
+    const general = await store.ensure('general')
+    expect(await store.ensure('proj_gone')).toEqual(general)
+    expect((await store.list()).map((p) => p.id)).toEqual(['general'])
+  })
+})
+
+describe('duplicates and sensitive folders', () => {
+  it('compares by real path, ignoring case on macOS', async () => {
+    const { root, store } = setup()
+    const real = join(root, 'Repo')
+    mkdirSync(real)
+    symlinkSync(real, join(root, 'alias'))
+    await store.create({ mode: 'select', folder: real })
+    await rejects(
+      store.create({ mode: 'select', folder: join(root, 'alias') }),
+      /already a project/,
+    )
+    await rejects(
+      store.create({ mode: 'select', folder: join(root, 'REPO') }),
+      /already a project|no folder/,
+    )
+  })
+
+  it('reports the General folder by its real path', async () => {
+    const { root, home, dataDir } = setup()
+    const real = join(root, 'real-general')
+    mkdirSync(real)
+    symlinkSync(real, join(root, 'link-general'))
+    const store = createProjectStore({
+      file: join(dataDir, 'projects.json'),
+      env: { home, dataDir, platform: 'darwin' },
+      generalFolder: join(root, 'link-general'),
+      clock: createFixedClock(0, 1),
+      idGen: createSequentialIdGen(),
+    })
+    expect(await store.generalFolder()).toBe(real)
+    expect((await store.list())[0]?.folder).toBe(real)
+    await rejects(store.create({ mode: 'select', folder: real }), /already a project/)
+  })
+
+  it.each(['Library/Foo', '.ssh', '.config/app'])('refuses ~/%s', async (sub) => {
+    const { home, store } = setup()
+    mkdirSync(join(home, sub), { recursive: true })
+    await rejects(
+      store.create({ mode: 'select', folder: join(home, sub) }),
+      /hidden or system folder in your home/,
+    )
+    await rejects(
+      store.create({ mode: 'create', name: 'X', parent: join(home, sub) }),
+      /hidden or system folder in your home/,
+    )
+  })
+
+  it('names a selected folder with no name safely', async () => {
+    const { root, store } = setup()
+    const odd = join(root, '.hid:den')
+    mkdirSync(odd)
+    expect((await store.create({ mode: 'select', folder: odd })).name).toBe('hid-den')
+    await rejects(store.create({ mode: 'select', folder: join(root, 'x'), name: '.bad' }), /./)
   })
 })

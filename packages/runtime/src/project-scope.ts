@@ -39,7 +39,7 @@ export function scopeFor(input: ScopeInput): TurnScope {
   return { cwd: project.folder, roots: [project.folder], confined: true }
 }
 
-/** Effects that change something; reading elsewhere still asks, it is not blocked here. */
+/** Effects that change something (a path zone of `unknown` is one that could not be worked out); reading elsewhere still asks, it is not blocked here. */
 const CHANGING = new Set(['write', 'delete', 'move', 'copy', 'permissions'])
 
 /**
@@ -54,14 +54,14 @@ export function confineWrites(gate: AssessingPolicyGate): PolicyGate {
         .flatMap((part) => part.effects)
         .filter((effect) => CHANGING.has(effect.kind))
         .flatMap((effect) => effect.paths)
-        .find((entry) => entry.zone === 'elsewhere')
+        .find((entry) => entry.zone !== 'workspace')
       if (outside === undefined) {
         const { decision, lines } = assessment
         return Promise.resolve(lines.length === 0 ? decision : { ...decision, lines })
       }
       const blocked: PolicyDecision = {
         action: 'block',
-        reason: `Blocked: ${call.name} would change ${outside.path}, outside this project's folder`,
+        reason: `Blocked: ${call.name} would change ${outside.path}, which is outside this project's folder or cannot be placed inside it`,
       }
       return Promise.resolve({
         ...blocked,
