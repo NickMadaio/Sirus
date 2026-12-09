@@ -15,6 +15,7 @@ import type {
   TurnEnvelope,
 } from './schemas.js'
 import type { BrainNotesQuery } from './brain-schemas.js'
+import type { BrowserInfo } from './browser-schemas.js'
 import type {
   RuntimeChoice,
   SetupAccountsBody,
@@ -53,6 +54,8 @@ export interface StreamHandlers {
   readonly onProjectChanged?: (project: ProjectSummary) => void
   /** A project was removed; its chats moved to General. */
   readonly onProjectRemoved?: (projectId: string) => void
+  /** The browser download moved on: progress, ready, failed or removed. */
+  readonly onBrowserStatus?: (info: BrowserInfo) => void
 }
 
 type Out<Name extends RouteName> = z.output<(typeof ROUTES)[Name]['response']>
@@ -83,6 +86,14 @@ export interface BrainClient {
   backlinks(path: string): Promise<Out<'brainBacklinks'>>
 }
 
+/** SIRUS's own browser: where it stands, and the explicit download and removal. */
+export interface BrowserClient {
+  info(): Promise<Out<'browser'>>
+  /** Start the download (returns at once; watch `onBrowserStatus`). Rejects with 409 while the setting is off. */
+  install(): Promise<Out<'browserInstall'>>
+  remove(): Promise<Out<'browserRemove'>>
+}
+
 /** One method per endpoint; the UI codes against this, so a mock can stand in. */
 export interface AppClient {
   health(): Promise<Out<'health'>>
@@ -111,6 +122,7 @@ export interface AppClient {
   putSettings(settings: Settings): Promise<Settings>
   readonly setup: SetupClient
   readonly brain: BrainClient
+  readonly browser: BrowserClient
   stream(
     onEvent: (envelope: TurnEnvelope) => void,
     onSession: (session: SessionSummary) => void,
@@ -246,6 +258,11 @@ export function createAppClient(options: AppClientOptions): AppClient {
       note: (path) => call('brainNote', { query: { path } }),
       backlinks: (path) => call('brainBacklinks', { query: { path } }),
     },
+    browser: {
+      info: () => call('browser'),
+      install: () => call('browserInstall'),
+      remove: () => call('browserRemove'),
+    },
     stream: (onEvent, onSession, handlers = {}) =>
       openStream({
         baseUrl: options.baseUrl,
@@ -257,6 +274,7 @@ export function createAppClient(options: AppClientOptions): AppClient {
         onSessionRemoved: handlers.onSessionRemoved,
         onProjectChanged: handlers.onProjectChanged,
         onProjectRemoved: handlers.onProjectRemoved,
+        onBrowserStatus: handlers.onBrowserStatus,
       }),
   }
 }

@@ -1,5 +1,5 @@
 import type { ServerResponse } from 'node:http'
-import type { ProjectSummary, SessionSummary } from '@sirus/app-api'
+import type { BrowserInfo, ProjectSummary, SessionSummary } from '@sirus/app-api'
 import type { TurnEvent } from '@sirus/contracts'
 
 /** What `event: turn` carries (the events are the core's own, so read-only). */
@@ -25,6 +25,8 @@ export interface SseConnection {
   sessionRemoved(sessionId: string): void
   project(project: ProjectSummary): void
   projectRemoved(projectId: string): void
+  /** The browser download moved on. */
+  browser(info: BrowserInfo): void
   /** The server is shutting down: finish the response. */
   end(): void
 }
@@ -49,6 +51,10 @@ export function projectFrame(project: ProjectSummary): string {
 
 export function projectRemovedFrame(projectId: string): string {
   return `event: project-removed\ndata: ${JSON.stringify({ projectId })}\n\n`
+}
+
+export function browserFrame(info: BrowserInfo): string {
+  return `event: browser-status\ndata: ${JSON.stringify(info)}\n\n`
 }
 
 /**
@@ -132,6 +138,9 @@ export function openSse(
     },
     projectRemoved: (projectId) => {
       send(projectRemovedFrame(projectId))
+    },
+    browser: (info) => {
+      send(browserFrame(info))
     },
     end: () => {
       if (!closed) response.end()

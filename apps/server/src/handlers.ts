@@ -19,6 +19,7 @@ import {
   toApiSkill,
 } from './mappers.js'
 import type { BrainService } from './brain-service.js'
+import type { BrowserService } from './browser-service.js'
 import { createBrainHandlers } from './brain-handlers.js'
 import { createSetupHandlers } from './setup-handlers.js'
 import type { SettingsStore } from './settings-store.js'
@@ -39,6 +40,8 @@ export interface HandlerDeps {
   readonly setup: SetupService
   /** The read-only brain viewer. */
   readonly brain: BrainService
+  /** SIRUS's own browser: status, download and removal. */
+  readonly browser: BrowserService
 }
 
 const param = (input: RouteInput, name: string): string => input.params[name] ?? ''
@@ -95,6 +98,9 @@ export function createHandlers(deps: HandlerDeps): Record<RouteName, Handler> {
   return {
     ...createSetupHandlers(deps.setup),
     ...createBrainHandlers(deps.brain),
+    browser: () => deps.browser.info(),
+    browserInstall: () => deps.browser.install(),
+    browserRemove: () => deps.browser.remove(),
     health: async () => toApiHealth(await core.health(), version),
     models: async () => toApiModels(await core.models()),
     unloadModel: async (input) => {

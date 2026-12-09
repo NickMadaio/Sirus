@@ -4,6 +4,7 @@ import { STREAM_PATH } from '@sirus/app-api'
 import type { ProjectWithCount, SirusCore } from '@sirus/runtime'
 import type { SetupService } from '@sirus/setup'
 import type { BrainService } from './brain-service.js'
+import type { BrowserService } from './browser-service.js'
 import { HttpError, toHttpError } from './errors.js'
 import { toApiProject, toApiSession } from './mappers.js'
 import { createHandlers, type Handler } from './handlers.js'
@@ -31,6 +32,7 @@ export interface AppServerOptions {
   readonly settingsStore: SettingsStore
   readonly setup: SetupService
   readonly brain: BrainService
+  readonly browser: BrowserService
   readonly version: string
   /** Origins that may call the API besides callers that send none. */
   readonly allowedOrigins: readonly string[]
@@ -111,6 +113,10 @@ export function createAppServer(options: AppServerOptions): AppServer {
     const connection = openSse(ctx.response, ctx.cors, options.heartbeatMs ?? HEARTBEAT_MS, () => {
       streams = new Set([...streams].filter((entry) => entry !== connection))
       unsubscribe()
+      unsubscribeBrowser()
+    })
+    const unsubscribeBrowser = options.browser.subscribe((info) => {
+      connection.browser(info)
     })
     const inOrder = projectFrames()
     const unsubscribe = options.core.subscribe((event) => {

@@ -12,6 +12,8 @@ import {
 } from '@sirus/app-api'
 import type { SetupDeps, SetupService } from '@sirus/setup'
 import { createBrainService, type BrainService } from '../brain-service.js'
+import { createBrowserService, type BrowserService } from '../browser-service.js'
+import { createBrowserManager, type BrowserManager } from '@sirus/browser'
 import { createAppServer, type AppServer } from '../server.js'
 import { createFileSettingsStore, type SettingsStore } from '../settings-store.js'
 import { createFakeCore, type FakeCore } from './fake-core.js'
@@ -37,6 +39,9 @@ export interface TestServer {
   readonly store: SettingsStore
   readonly setup: SetupService
   readonly brain: BrainService
+  readonly browser: BrowserService
+  /** The browser manager behind `browser`, with a fake download. */
+  readonly browserManager: BrowserManager
   /** A request with the right token unless `headers` replaces it. */
   request(path: string, init?: RequestInit): Promise<Response>
   stop(): Promise<void>
@@ -48,6 +53,8 @@ export interface TestServerOptions {
   readonly onSaved?: (settings: Settings) => void
   /** Replace parts of what first-run setup uses. */
   readonly setup?: Partial<SetupDeps>
+  /** What the fake Chrome for Testing serves. */
+  readonly browserFetch?: (url: string) => Promise<Response>
 }
 
 /** `EventSource` over `fetch`, enough for the client's stream (Node has none). */
@@ -118,11 +125,22 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
   })
   const { setup } = await createTestSetup(store, options.setup)
   const brain = createBrainService({ settings: store, dataDir: join(dir, 'data') })
+  const browserManager = createBrowserManager({
+    dataDir: join(dir, 'data'),
+    platform: 'darwin',
+    arch: 'arm64',
+    fetch: options.browserFetch ?? (() => Promise.resolve(new Response('', { status: 503 }))),
+    now: () => Date.now(),
+    consent: async () => (await store.load()).browser?.enabled === true,
+    vetHost: () => Promise.resolve(undefined),
+  })
+  const browser = createBrowserService({ settings: store, manager: browserManager })
   const server = createAppServer({
     core,
     settingsStore: store,
     setup,
     brain,
+    browser,
     version: '1.2.3',
     allowedOrigins: ['tauri://localhost', 'http://tauri.localhost', DEV_ORIGIN],
     ...(options.heartbeatMs === undefined ? {} : { heartbeatMs: options.heartbeatMs }),
@@ -140,6 +158,8 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
     store,
     setup,
     brain,
+    browser,
+    browserManager,
     request: (path, init = {}) =>
       fetch(`${base}${path}`, {
         ...init,
@@ -148,6 +168,7 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
     stop: async () => {
       await server.close()
       brain.close()
+      await browser.close()
       await rm(dir, { recursive: true, force: true })
     },
   }

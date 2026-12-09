@@ -163,8 +163,14 @@ describe('settings to core config', () => {
       social: { x: false },
       computer: { enabled: false },
       screen: { enabled: false },
+      browser: { enabled: false },
       skills: { disabled: [], trustedProjects: [] },
     })
+  })
+
+  it('passes the browser switch to the core', () => {
+    const on = toCoreConfig({ ...DEFAULT_SETTINGS, browser: { enabled: true } }, '/data', {}, '/h')
+    expect(on).toMatchObject({ browser: { enabled: true } })
   })
 
   it('passes social X, roles and the router policy to the core', () => {

@@ -20,6 +20,7 @@ import { researchScript } from './research-script.js'
 import { GENERAL_ID, SEED_MODELS, SEED_SETTINGS } from './seed.js'
 import { createMockProjects } from './mock-projects.js'
 import { createMockBrain } from './mock-brain.js'
+import { createMockBrowser } from './mock-browser.js'
 import { createMockSkills } from './mock-skills.js'
 import { createMockSetup, type MockSetupMode } from './mock-setup.js'
 import type { AskReply, Script } from './script-kit.js'
@@ -112,6 +113,7 @@ export function createMockCore(options: MockOptions = {}): AppClient {
   let sessions: ReadonlyMap<string, MockSession> = new Map()
   let turns: ReadonlyMap<string, RunningTurn> = new Map()
   let settings: Settings = SEED_SETTINGS
+  const mockBrowser = createMockBrowser(() => settings.browser?.enabled === true)
   /** What the real core does with a leading `/name`: the turn follows that skill. */
   const slashSkill = (body: StartTurnBody): string | undefined => {
     if (body.userSkill !== undefined) return body.userSkill
@@ -411,6 +413,7 @@ export function createMockCore(options: MockOptions = {}): AppClient {
       }),
     setup: createMockSetup(options.setup ?? 'done', now),
     brain: createMockBrain(now),
+    browser: mockBrowser.client,
     skills: (projectId) => run(() => mockSkills.list(projectId)),
     createSkill: (body) => run(() => mockSkills.create(body)),
     settings: () => run(() => settings),
@@ -424,12 +427,14 @@ export function createMockCore(options: MockOptions = {}): AppClient {
       sessionListeners.add(onSession)
       const offChanged = projects.onChanged((project) => handlers?.onProjectChanged?.(project))
       const offRemoved = projects.onRemoved((id) => handlers?.onProjectRemoved?.(id))
+      const offBrowser = mockBrowser.onStatus((info) => handlers?.onBrowserStatus?.(info))
       queueMicrotask(() => handlers?.onStatus?.('open'))
       return () => {
         turnListeners.delete(onEvent)
         sessionListeners.delete(onSession)
         offChanged()
         offRemoved()
+        offBrowser()
         handlers?.onStatus?.('closed')
       }
     },

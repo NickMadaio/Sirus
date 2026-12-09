@@ -1,14 +1,18 @@
 import { mkdirSync } from 'node:fs'
 import { mkdir, rm, writeFile, chmod } from 'node:fs/promises'
+import { lookup as dnsLookup } from 'node:dns/promises'
 import { homedir, totalmem } from 'node:os'
 import { join } from 'node:path'
 import { systemClock } from '@sirus/contracts'
+import { createBrowserManager } from '@sirus/browser'
 import { createOwnership, probeModel } from '@sirus/models'
 import { nodeExec } from '@sirus/platform'
 import { createBrainSource, createSirusCore, resolveSirusHome } from '@sirus/runtime'
 import { createSetupService, type SetupDeps } from '@sirus/setup'
+import { checkHost } from '@sirus/web'
 import { APP_ORIGINS, type ServerArgs } from './args.js'
 import { createBrainService } from './brain-service.js'
+import { createBrowserService } from './browser-service.js'
 import { createCoreSwitch } from './core-switch.js'
 import { createAppServer, type Logger } from './server.js'
 import {
@@ -61,13 +65,24 @@ export async function startServer(options: RunOptions): Promise<RunningServer> {
   const ownership = createOwnership()
   // The brain's tools follow the brain path in settings, which can change without a new core.
   const brainSource = createBrainSource({ readPath: async () => (await store.load()).brainPath })
+  // One browser for the life of the process: a download must survive a settings change that
+  // rebuilds the core. It starts nothing until a tool needs it, and downloads only on request.
+  const browser = createBrowserManager({
+    dataDir,
+    platform: process.platform,
+    arch: process.arch,
+    fetch: (url, init) => fetch(url, init),
+    now: () => Date.now(),
+    consent: async () => (await store.load()).browser?.enabled === true,
+    vetHost: (host) => checkHost(host, (name, opts) => dnsLookup(name, opts)),
+  })
   const build = (settings: Parameters<typeof toCoreConfig>[0]) => {
     const config = toCoreConfig(settings, dataDir, env, home)
     // The default workspace is made the first time a core needs it.
     if (settings.workspaceRoots.every((root) => root === '')) {
       mkdirSync(defaultWorkspace(home), { recursive: true })
     }
-    return createSirusCore(config, { ownership, brainSource })
+    return createSirusCore(config, { ownership, brainSource, browser })
   }
 
   const defaults = defaultSettings(env)
@@ -105,11 +120,13 @@ export async function startServer(options: RunOptions): Promise<RunningServer> {
     ...options.setup,
   })
   const brain = createBrainService({ settings: store, dataDir })
+  const browserService = createBrowserService({ settings: store, manager: browser })
   const server = createAppServer({
     core,
     settingsStore: store,
     setup,
     brain,
+    browser: browserService,
     version: options.version,
     allowedOrigins: [...APP_ORIGINS, ...args.devOrigins],
     logger: options.logger,
@@ -125,6 +142,7 @@ export async function startServer(options: RunOptions): Promise<RunningServer> {
       await core.close()
       await server.close()
       brain.close()
+      await browserService.close()
       await rm(serverFile, { force: true })
     },
   }

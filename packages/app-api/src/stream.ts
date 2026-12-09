@@ -1,3 +1,5 @@
+import type { BrowserInfo } from './browser-schemas.js'
+import { BrowserInfoSchema } from './browser-schemas.js'
 import type { ProjectSummary, SessionSummary, TurnEnvelope } from './schemas.js'
 import {
   ProjectChangedSchema,
@@ -33,6 +35,8 @@ export interface StreamOptions {
   readonly onProjectChanged?: ((project: ProjectSummary) => void) | undefined
   /** A project was removed; its chats moved to General. */
   readonly onProjectRemoved?: ((projectId: string) => void) | undefined
+  /** The browser download moved on (progress, ready, failed, removed). */
+  readonly onBrowserStatus?: ((info: BrowserInfo) => void) | undefined
   /** First retry delay; doubles up to `maxDelayMs`. */
   readonly baseDelayMs?: number
   readonly maxDelayMs?: number
@@ -96,6 +100,10 @@ export function openStream(options: StreamOptions): () => void {
     current.addEventListener('project-changed', (message) => {
       const parsed = ProjectChangedSchema.safeParse(parseJson(message.data))
       if (parsed.success) options.onProjectChanged?.(parsed.data)
+    })
+    current.addEventListener('browser-status', (message) => {
+      const parsed = BrowserInfoSchema.safeParse(parseJson(message.data))
+      if (parsed.success) options.onBrowserStatus?.(parsed.data)
     })
     current.addEventListener('project-removed', (message) => {
       const parsed = ProjectRemovedSchema.safeParse(parseJson(message.data))

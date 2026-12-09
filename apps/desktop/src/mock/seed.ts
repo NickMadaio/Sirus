@@ -55,4 +55,5 @@ export const SEED_SETTINGS: Settings = {
   shortcut: 'Control+Option+Space',
   workspaceRoots: ['~/Projects'],
   screen: { enabled: false },
+  browser: { enabled: false },
 }

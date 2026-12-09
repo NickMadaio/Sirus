@@ -126,6 +126,11 @@ export const SettingsSchema = z.object({
   /** Let SIRUS read the front window as text when asked (macOS only; read-only). Off unless true. */
   screen: z.object({ enabled: z.boolean() }).optional(),
   /**
+   * SIRUS's own headless browser (reads JavaScript-heavy pages, clicks through sites). Off unless
+   * true. Turning it on downloads nothing by itself: the download starts from `POST /api/browser/install`.
+   */
+  browser: z.object({ enabled: z.boolean() }).optional(),
+  /**
    * Skills the user switched off by name: left out of the prompt and refused by `use_skill`.
    * `trustedProjects` are the ids of projects whose own `.sirus/skills` may be used (none by default).
    */
