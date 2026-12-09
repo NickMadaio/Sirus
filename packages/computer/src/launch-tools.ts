@@ -23,7 +23,8 @@ export function createLaunchTools(runtime: ComputerRuntime): readonly ToolDefini
     description:
       'Open or switch to an app by name or bundle id. It then needs permission before SIRUS can look at it.',
     inputSchema: OpenAppInput,
-    tier: 'auto',
+    // The target app has no grant yet, so the general gate asks before it is opened.
+    tier: 'confirm',
     sideEffects: 'local',
     async run(input, ctx) {
       const isBundle = LOOKS_LIKE_BUNDLE_ID.test(input.app)

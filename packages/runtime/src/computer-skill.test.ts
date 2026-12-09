@@ -25,6 +25,7 @@ const kitWith = (availability: ComputerKit['availability']): ToolKit => ({
     availability,
     prepare: () => Promise.resolve([]),
     close: () => undefined,
+    takeNotice: () => undefined,
     helperRunning: false,
   },
 })

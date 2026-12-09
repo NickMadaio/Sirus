@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import { readFile, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
@@ -31,6 +31,7 @@ async function setup(options: Options) {
       os: { ...MAC, platform: options.platform ?? MAC.platform },
       computerHelper: {
         exists: () => options.helperFound ?? true,
+        trust: () => Promise.resolve({ ok: true }),
         connect: () => {
           spawned.push(helper)
           return helper
@@ -230,5 +231,166 @@ describe('the policy gate and the computer tools', () => {
     expect((await decide('computer_snapshot', {})).action).toBe('run')
     expect((await decide('computer_click', { n: 1 })).action).toBe('run')
     expect((await decide('computer_open_url', { url: 'https://example.com' })).action).toBe('ask')
+  })
+})
+
+describe('safety around cards and the end of a turn', () => {
+  it('a cancelled turn closes its card, stays a valid stream, and a lingering tool adds nothing', async () => {
+    const helper = createFakeHelper()
+    let release: () => void = () => undefined
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const held = {
+      ...helper,
+      call: async (...args: Parameters<typeof helper.call>) => {
+        await gate
+        return helper.call(...args)
+      },
+    } as typeof helper
+    const t = await createTestCore({
+      script: [call('c1', 'computer_snapshot', {}), say('never')],
+      config: { computer: { enabled: true } },
+      deps: {
+        os: MAC,
+        computerHelper: {
+          exists: () => true,
+          trust: () => Promise.resolve({ ok: true }),
+          connect: () => held,
+        },
+      },
+    })
+    const session = await t.core.sessions.create()
+    const turn = await t.core.startTurn(session.id, { text: 'look', skill: 'computer' })
+    await waitFor(
+      () => helper.methods().length === 0 && t.core.pendingAsk(turn.turnId) === undefined,
+    )
+    t.core.cancel(turn.turnId)
+    const events = await collect(turn.events)
+    await turn.done
+    expect(checkTurnStream(events)).toEqual([])
+    const stored = (await t.core.sessions.get(session.id)).events.length
+    release()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect((await t.core.sessions.get(session.id)).events).toHaveLength(stored)
+    expect(events.at(-1)?.type).toBe('turn.state')
+  })
+
+  it('closes the card with a denied verdict when the turn is cancelled while it is open', async () => {
+    const { t, session } = await setup({
+      script: [call('c1', 'computer_snapshot', {}), say('never')],
+    })
+    const turn = await t.core.startTurn(session.id, { text: 'look', skill: 'computer' })
+    await waitFor(() => t.core.pendingAsk(turn.turnId) !== undefined)
+    t.core.cancel(turn.turnId)
+    const events = await collect(turn.events)
+    expect(checkTurnStream(events)).toEqual([])
+    const verdict = events.find((e) => e.type === 'approval.verdict')
+    expect(verdict).toMatchObject({ verdict: { decision: 'deny_all' } })
+    expect(t.core.pendingAsk(turn.turnId)).toBeUndefined()
+  })
+
+  it('a stale answer to an earlier card cannot answer a re-asked one', async () => {
+    const { t, session } = await setup({
+      script: [
+        call('c1', 'computer_snapshot', {}),
+        call('c2', 'computer_snapshot', {}),
+        say('done'),
+      ],
+    })
+    const turn = await t.core.startTurn(session.id, { text: 'look', skill: 'computer' })
+    await waitFor(() => t.core.pendingAsk(turn.turnId) !== undefined)
+    const first = approvalOf(t.core.pendingAsk(turn.turnId))
+    await t.core.answer(turn.turnId, { kind: 'approval', askId: first.id, decision: 'deny_all' })
+    await waitFor(() => {
+      const next = t.core.pendingAsk(turn.turnId)
+      return next !== undefined && approvalOf(next).id !== first.id
+    })
+    const second = approvalOf(t.core.pendingAsk(turn.turnId))
+    expect(second.id).not.toBe(first.id)
+    await expect(
+      t.core.answer(turn.turnId, { kind: 'approval', askId: first.id, decision: 'approve_all' }),
+    ).rejects.toMatchObject({ code: 'validation' })
+    await t.core.answer(turn.turnId, { kind: 'approval', askId: second.id, decision: 'deny_all' })
+    await collect(turn.events)
+  })
+
+  it('the computer tools outlast the default tool timeout, and opening an app asks the gate', async () => {
+    const assembly = assemble(
+      {
+        runtime: { kind: 'ollama', baseUrl: 'http://127.0.0.1:11434' },
+        dataDir: '/Users/tester/data',
+        workspaceRoots: ['/Users/tester/w'],
+        ddgs: false,
+        search: {},
+        keepAliveSeconds: 1800,
+        allowColdLoad: false,
+        computer: { enabled: true },
+      },
+      { env: { HOME: '/Users/tester' }, realpath: (p) => p, os: MAC },
+    )
+    const tools = await assembly.kit.computer.prepare(() => Promise.reject(new Error('unused')))
+    expect(tools.every((tool) => (tool.timeoutMs ?? 0) >= 10 * 60_000)).toBe(true)
+    expect(tools.find((tool) => tool.spec.name === 'computer_open_app')?.tier).toBe('confirm')
+  })
+
+  it('the shell gate does not let a command write into the helpers folder', async () => {
+    const data = '/Users/tester/Library/Application Support/SIRUS'
+    const assembly = assemble(
+      {
+        runtime: { kind: 'ollama', baseUrl: 'http://127.0.0.1:11434' },
+        dataDir: data,
+        workspaceRoots: ['/Users/tester/w'],
+        ddgs: false,
+        search: {},
+        keepAliveSeconds: 1800,
+        allowColdLoad: false,
+      },
+      { env: { HOME: '/Users/tester' }, realpath: (p) => p, os: MAC },
+    )
+    const shell = assembly.kit.coding.find((tool) => tool.spec.name === 'run_shell')
+    if (shell === undefined) throw new Error('no run_shell')
+    const decide = (command: string) =>
+      assembly.policy.decide(
+        { id: 'c', name: 'run_shell', arguments: { command } } satisfies ToolCall,
+        shell,
+        {
+          turnId: 't',
+          cwd: '/Users/tester/w',
+        } as unknown as TurnInput,
+      )
+    for (const command of [
+      `touch "${data}/helpers/x"`,
+      `cp /bin/ls "${data}/helpers/SIRUS Helper.app"`,
+      `echo hi > "${data}/helpers/x"`,
+      `rm -rf "${data}/helpers"`,
+      `echo {} > "${data}/computer-grants.json"`,
+    ]) {
+      expect((await decide(command)).action, command).not.toBe('run')
+    }
+  })
+
+  it('moves a corrupt grants file aside, tells the user once, and does not lose it', async () => {
+    const { t, session } = await setup({
+      script: [call('c1', 'computer_snapshot', {}), say('x'), say('y')],
+    })
+    await writeFile(join(t.dataDir, 'computer-grants.json'), '{not json')
+    const turn = await t.core.startTurn(session.id, { text: 'look', skill: 'computer' })
+    await waitFor(() => t.core.pendingAsk(turn.turnId) !== undefined)
+    const card = approvalOf(t.core.pendingAsk(turn.turnId))
+    await t.core.answer(turn.turnId, { kind: 'approval', askId: card.id, decision: 'deny_all' })
+    const events = await collect(turn.events)
+    const notes = events.flatMap((e) => (e.type === 'progress.note' ? [e.text] : []))
+    expect(
+      notes.some((text) =>
+        text.includes('could not read the saved app permissions'.replace('could', 'Could')),
+      ),
+    ).toBe(true)
+    expect(events[0]?.type).toBe('turn.started')
+    const kept = (await readdir(t.dataDir)).filter((name) =>
+      name.startsWith('computer-grants.corrupt-'),
+    )
+    expect(kept).toHaveLength(1)
+    expect(await readFile(join(t.dataDir, kept[0] ?? ''), 'utf8')).toBe('{not json')
   })
 })

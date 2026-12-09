@@ -81,7 +81,7 @@ export interface SirusCoreDeps {
   /** Offer exactly these tools in every turn, whatever the skill (demos and tests). */
   readonly tools?: readonly ToolDefinition[]
   /** Replace how the computer helper is started and found (tests). Nothing real runs otherwise. */
-  readonly computerHelper?: Pick<ComputerKitOptions, 'connect' | 'exists' | 'sleep'>
+  readonly computerHelper?: Pick<ComputerKitOptions, 'connect' | 'exists' | 'sleep' | 'trust'>
 }
 
 export interface DataDirs {
@@ -278,6 +278,8 @@ export function assemble(config: SirusCoreConfig, deps: SirusCoreDeps = {}): Ass
     env: platform.env,
     moduleDir: dirname(fileURLToPath(import.meta.url)),
     clock,
+    exec: platform.exec,
+    platform: platform.os.platform,
     ...deps.computerHelper,
   })
   return {

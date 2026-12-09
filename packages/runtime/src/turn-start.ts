@@ -312,6 +312,8 @@ async function prepare(
     skill === 'computer' && ctx.deps.tools === undefined
       ? await ctx.assembly.kit.computer.prepare(announcingAsk(spec.ask, side))
       : undefined
+  const notice = computerTools === undefined ? undefined : ctx.assembly.kit.computer.takeNotice()
+  if (notice !== undefined) side.emit({ type: 'progress.note', text: notice })
   const setup = setupAttempts(
     ctx,
     spec,

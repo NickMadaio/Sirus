@@ -41,7 +41,18 @@ describe('helper discovery', () => {
   })
 
   it('falls back to the dev checkout, found relative to the module', () => {
-    expect(discoverHelper(lookup({ exists: (p) => p === IN_CHECKOUT }))).toBe(IN_CHECKOUT)
+    expect(
+      discoverHelper(lookup({ exists: (p) => p === IN_CHECKOUT || p === '/work/checkout/.git' })),
+    ).toBe(IN_CHECKOUT)
+  })
+
+  it('ignores the checkout when there is no .git above the module', () => {
+    expect(helperCandidates(lookup({ exists: (p) => !p.endsWith('.git') }))).toEqual([IN_DATA])
+  })
+
+  it('ignores the checkout when the code is installed under node_modules', () => {
+    const installed = '/work/app/node_modules/@sirus/runtime/dist'
+    expect(helperCandidates(lookup({ moduleDir: installed }))).toEqual([IN_DATA])
   })
 
   it('returns undefined when nothing exists', () => {

@@ -132,15 +132,22 @@ export function createPendingAsks(): PendingAsks {
           reject(cancelled())
           return
         }
+        if (waiting.has(turnId)) {
+          // One card at a time: a second ask must not displace the one the user is looking at.
+          reject(new SirusError('validation', 'The turn is already waiting on another card.'))
+          return
+        }
+        const mine: Pending = { request, resolve }
+        set(turnId, mine)
         signal.addEventListener(
           'abort',
           () => {
-            set(turnId, undefined)
+            // Only clear the slot if it is still this ask's (an answer may have moved on).
+            if (waiting.get(turnId)?.request === request) set(turnId, undefined)
             reject(cancelled())
           },
           { once: true },
         )
-        set(turnId, { request, resolve })
       }),
     pending: (turnId) => waiting.get(turnId)?.request,
     async answer(turnId, rawPayload, reader) {

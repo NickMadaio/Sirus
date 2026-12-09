@@ -1,3 +1,4 @@
+import { SirusError } from '@sirus/contracts'
 import { describe, expect, it } from 'vitest'
 import { createLazyHelper } from './lazy-helper.js'
 import { createFakeHelper, type FakeHelper } from './testing/fake-helper.js'
@@ -6,7 +7,10 @@ function setup(path: string | null = '/helper') {
   const made: FakeHelper[] = []
   const state = { bornDead: false }
   const lazy = createLazyHelper({
-    locate: () => path ?? undefined,
+    locate: () =>
+      path === null
+        ? Promise.reject(new SirusError('unsupported', 'helpers/mac/scripts/bundle.sh'))
+        : Promise.resolve(path),
     connect: () => {
       const helper = createFakeHelper()
       if (state.bornDead) helper.crash()
@@ -79,6 +83,48 @@ describe('the lazy helper', () => {
   it('close before any call spawns nothing', () => {
     const { lazy, made } = setup()
     lazy.close()
+    expect(made).toHaveLength(0)
+  })
+})
+
+describe('the lazy helper: vetting and concurrency', () => {
+  it('surfaces the reason when the helper may not be started, and spawns nothing', async () => {
+    const made: unknown[] = []
+    const lazy = createLazyHelper({
+      locate: () =>
+        Promise.reject(new SirusError('policy_denied', 'its code signature does not verify')),
+      connect: () => {
+        made.push(1)
+        return createFakeHelper()
+      },
+    })
+    await expect(lazy.call('frontmost', {})).rejects.toThrow('code signature')
+    expect(made).toHaveLength(0)
+  })
+
+  it('two first calls at once start one helper', async () => {
+    const { lazy, made } = setup()
+    await Promise.all([lazy.call('frontmost', {}), lazy.call('frontmost', {})])
+    expect(made).toHaveLength(1)
+  })
+
+  it('does not start a helper that finished locating after close', async () => {
+    const made: unknown[] = []
+    let release: (path: string) => void = () => undefined
+    const lazy = createLazyHelper({
+      locate: () =>
+        new Promise<string>((resolve) => {
+          release = resolve
+        }),
+      connect: () => {
+        made.push(1)
+        return createFakeHelper()
+      },
+    })
+    const pending = lazy.call('frontmost', {})
+    lazy.close()
+    release('/helper')
+    await expect(pending).rejects.toThrow('shut down')
     expect(made).toHaveLength(0)
   })
 })

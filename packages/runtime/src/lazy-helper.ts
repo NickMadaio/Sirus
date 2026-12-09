@@ -1,10 +1,9 @@
 import { SirusError } from '@sirus/contracts'
 import type { HelperClient } from '@sirus/computer'
-import { HELPER_MISSING_MESSAGE } from './helper-discovery.js'
 
 export interface LazyHelperDeps {
-  /** Where the helper is, or undefined when it is not installed. Called at each start. */
-  readonly locate: () => string | undefined
+  /** The helper's path, vetted; rejects with the reason when there is none. Called at each start. */
+  readonly locate: () => Promise<string>
   /** Start the helper at `path` and return its client. The only place a process is spawned. */
   readonly connect: (path: string) => HelperClient
 }
@@ -27,22 +26,32 @@ export function createLazyHelper(deps: LazyHelperDeps): LazyHelper {
   let starts = 0
   let shutDown = false
 
-  function ensure(): HelperClient {
+  /** Concurrent first calls share one start. */
+  let starting: Promise<HelperClient> | undefined
+
+  async function start(): Promise<HelperClient> {
+    const path = await deps.locate()
     if (shutDown) throw new SirusError('tool_failed', 'The SIRUS helper was shut down.')
-    if (current !== undefined && !current.closed) return current
-    const path = deps.locate()
-    if (path === undefined) throw new SirusError('unsupported', HELPER_MISSING_MESSAGE)
-    if (starts >= MAX_STARTS) {
-      throw new SirusError('tool_failed', 'The SIRUS helper keeps stopping, so SIRUS gave up.')
-    }
     starts += 1
     current = deps.connect(path)
     return current
   }
 
+  async function ensure(): Promise<HelperClient> {
+    if (shutDown) throw new SirusError('tool_failed', 'The SIRUS helper was shut down.')
+    if (current !== undefined && !current.closed) return current
+    if (starts >= MAX_STARTS) {
+      throw new SirusError('tool_failed', 'The SIRUS helper keeps stopping, so SIRUS gave up.')
+    }
+    starting ??= start().finally(() => {
+      starting = undefined
+    })
+    return starting
+  }
+
   return {
     async call(method, params, options) {
-      const client = ensure()
+      const client = await ensure()
       const result = await client.call(method, params, options)
       starts = 1
       return result

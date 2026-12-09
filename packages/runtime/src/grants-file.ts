@@ -58,3 +58,18 @@ export function createGrantsFile(path: string): GrantPersistence {
     write: (data) => writeFileAtomic(path, `${JSON.stringify(data, null, 2)}\n`),
   }
 }
+
+/**
+ * Keep an unreadable grants file instead of letting the next save overwrite it: it moves to
+ * `computer-grants.corrupt-<time>.json` beside it. Returns the new path, or undefined if it
+ * could not be moved.
+ */
+export async function moveAsideCorrupt(path: string, nowMs: number): Promise<string | undefined> {
+  const target = join(dirname(path), `computer-grants.corrupt-${String(nowMs)}.json`)
+  try {
+    await rename(path, target)
+    return target
+  } catch {
+    return undefined
+  }
+}

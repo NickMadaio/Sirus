@@ -96,16 +96,18 @@ export async function pumpTurn(job: PumpJob): Promise<TurnResult | undefined> {
   }
   const mine = (event: TurnEvent): boolean =>
     event.turnId === input.turnId && event.parentId === undefined
-  job.side?.attach((payload: TurnEventPayload) => {
+  const sideSink = (payload: TurnEventPayload): void => {
     const ts = toIsoTimestamp(assembly.clock.now())
     take({ ...payload, turnId: input.turnId, seq, ts })
     seq += 1
-  })
+  }
   try {
     for await (const raw of (job.run ?? assembly.runTurn)(input, deps)) {
       const event = withSources(raw, seen, job)
       take(mine(event) ? { ...event, seq } : event)
       if (mine(event)) seq += 1
+      // Side events (cards, notes) may follow once the turn has opened.
+      if (seen.length === 1) job.side?.attach(sideSink)
     }
   } catch (error) {
     assembly.trace.write({
@@ -115,6 +117,8 @@ export async function pumpTurn(job: PumpJob): Promise<TurnResult | undefined> {
       data: { where: 'turn', message: toSirusError(error).message },
     })
   } finally {
+    // A tool still waiting on the user may not add events once the turn's own are done.
+    job.side?.close()
     await Promise.all(writes)
     await commit(job, seen, result).catch(() => undefined)
     await assembly.trace.flush().catch(() => undefined)

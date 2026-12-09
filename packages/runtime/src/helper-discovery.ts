@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { dirname, join, sep } from 'node:path'
 
 /** The helper's executable inside its app bundle, relative to the folder that holds the bundle. */
 export const HELPER_BINARY = join('SIRUS Helper.app', 'Contents', 'MacOS', 'sirus-helper')
@@ -22,16 +22,29 @@ const present = (value: string | undefined): string | undefined =>
   value === undefined || value === '' ? undefined : value
 
 /**
+ * Whether this code runs from a source checkout: a `.git` somewhere above it, and not installed
+ * under `node_modules` (a package there could carry a helper nobody built).
+ */
+export function inGitCheckout(moduleDir: string, exists: (path: string) => boolean): boolean {
+  if (moduleDir.split(sep).includes('node_modules')) return false
+  for (let dir = moduleDir; ; dir = dirname(dir)) {
+    if (exists(join(dir, '.git'))) return true
+    if (dirname(dir) === dir) return false
+  }
+}
+
+/**
  * Where the helper may be, best first: the configured path, `SIRUS_HELPER_PATH`, the data
  * folder, then a build inside the repository this code runs from. Pure; nothing is touched.
  */
 export function helperCandidates(lookup: HelperLookup): readonly string[] {
   const checkout = join(lookup.moduleDir, '..', '..', '..', 'helpers', 'mac', 'build')
+  const fromCheckout = inGitCheckout(lookup.moduleDir, lookup.exists)
   return [
     present(lookup.explicit),
     present(lookup.env[HELPER_ENV_VAR]),
     join(lookup.dataDir, 'helpers', HELPER_BINARY),
-    join(checkout, HELPER_BINARY),
+    ...(fromCheckout ? [join(checkout, HELPER_BINARY)] : []),
   ].filter((path): path is string => path !== undefined)
 }
 
