@@ -9,9 +9,11 @@
 //
 // The Node that becomes the executable must be an official build (nodejs.org, or the one
 // `actions/setup-node` installs): it has to carry the SEA fuse and link nothing outside the
-// system. Homebrew's Node does neither. Point `SIRUS_SEA_NODE` at one if the running Node is not.
+// system. Homebrew's Node does neither. The script uses, in order: `SIRUS_SEA_NODE`, the newest
+// official Node unpacked under apps/desktop/.cache/sea-node/, then the running Node.
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import process from 'node:process'
@@ -21,21 +23,60 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
 const entry = join(root, 'apps', 'server', 'src', 'bin.ts')
 const workDir = join(root, 'apps', 'desktop', 'node_modules', '.cache', 'sidecar')
 const binDir = join(root, 'apps', 'desktop', 'src-tauri', 'binaries')
+const seaCache = join(root, 'apps', 'desktop', '.cache', 'sea-node')
 const SEA_FUSE = 'NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2'
 
+// Tauri names sidecars by Rust target triple. Derived from Node, so no Rust is needed here.
+const TRIPLES = {
+  'darwin-arm64': 'aarch64-apple-darwin',
+  'darwin-x64': 'x86_64-apple-darwin',
+  'win32-x64': 'x86_64-pc-windows-msvc',
+  'win32-arm64': 'aarch64-pc-windows-msvc',
+  'linux-x64': 'x86_64-unknown-linux-gnu',
+  'linux-arm64': 'aarch64-unknown-linux-gnu',
+}
+
 function hostTriple() {
-  const out = execFileSync('rustc', ['-vV'], { encoding: 'utf8' })
-  const host = /^host: (\S+)$/m.exec(out)?.[1]
-  if (host === undefined) throw new Error('could not read the host target triple from `rustc -vV`')
-  return host
+  const triple = TRIPLES[`${process.platform}-${process.arch}`]
+  if (triple === undefined)
+    throw new Error(`no target triple for ${process.platform}-${process.arch}`)
+  return triple
+}
+
+// The Tauri step after this one needs cargo. Fail now, with the fix, rather than after the build.
+function checkCargo() {
+  const candidates = ['cargo', join(homedir(), '.cargo', 'bin', 'cargo')]
+  if (candidates.some((c) => runs(c))) return
+  throw new Error(
+    'Rust (cargo) was not found. Install it from rustup.rs, or run `source ~/.cargo/env`.',
+  )
+}
+
+function runs(command) {
+  try {
+    execFileSync(command, ['--version'], { stdio: 'ignore' })
+    return true
+  } catch {
+    return false
+  }
+}
+
+function cachedNode() {
+  if (!existsSync(seaCache)) return undefined
+  const found = readdirSync(seaCache)
+    .filter((name) => name.startsWith('node-v'))
+    .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
+    .map((name) => join(seaCache, name, 'bin', process.platform === 'win32' ? 'node.exe' : 'node'))
+    .filter((path) => existsSync(path))
+  return found.at(-1)
 }
 
 function seaNode() {
-  const node = process.env.SIRUS_SEA_NODE || process.execPath
+  const node = process.env.SIRUS_SEA_NODE || cachedNode() || process.execPath
   if (!readFileSync(node).includes(SEA_FUSE)) {
     throw new Error(
       `${node} cannot build a single executable (no SEA fuse; Homebrew's Node is built this way). ` +
-        'Use an official Node build from nodejs.org and set SIRUS_SEA_NODE to it.',
+        'Unpack an official Node build from nodejs.org into apps/desktop/.cache/sea-node/, or set SIRUS_SEA_NODE to one.',
     )
   }
   return node
@@ -81,8 +122,10 @@ function resign(output) {
 }
 
 async function main() {
+  checkCargo()
   const triple = hostTriple()
   const node = seaNode()
+  process.stdout.write(`sidecar: building with ${node}\n`)
   mkdirSync(workDir, { recursive: true })
   mkdirSync(binDir, { recursive: true })
   const script = join(workDir, 'server.cjs')

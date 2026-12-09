@@ -74,3 +74,5 @@ Thumbs.db
 
 # Sidecar binaries built by apps/desktop/scripts/build-sidecar.mjs
 apps/*/src-tauri/binaries/
+# Official Node builds used to make the sidecar (see build-sidecar.mjs)
+apps/desktop/.cache/

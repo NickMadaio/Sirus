@@ -35,7 +35,11 @@ an in-memory mock core; add `?mock=1` to force it.
     (git-ignored), then builds the app with `src-tauri/tauri.bundle.conf.json`, which adds
     `bundle.externalBin`. That config is separate so `cargo test` and `pnpm app:dev` need no
     sidecar. The Node that becomes the executable must be an official build (nodejs.org or
-    `actions/setup-node`); Homebrew's Node cannot do it, so set `SIRUS_SEA_NODE` to one.
+    `actions/setup-node`); Homebrew's Node cannot do it. The script uses `SIRUS_SEA_NODE` if
+    set, else the newest official Node unpacked under `apps/desktop/.cache/sea-node/`
+    (git-ignored), else the running Node. To set one up, download the darwin-arm64 tarball
+    from nodejs.org, check it against the release's `SHASUMS256.txt`, and unpack it there.
+    The bundle step adds `~/.cargo/bin` to PATH when `cargo` is not already on it.
     A release build uses `SIRUS_SERVER_ENTRY` instead only when it is set.
 - **Shortcut.** Control+Option+Space toggles the chat bar. The core's `shortcut`
   setting overrides it at the next launch. If the key cannot be registered, home
