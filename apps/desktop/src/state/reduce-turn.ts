@@ -17,6 +17,7 @@ function openTurn(event: Extract<TurnEvent, { type: 'turn.started' }>): TurnView
     activeStepId: null,
     timeline: [],
     pending: null,
+    draft: '',
     answer: null,
     sources: [],
     assumptions: [],
@@ -78,9 +79,13 @@ function applyEvent(view: TurnView, event: TurnEvent): TurnView {
         activeStepId: view.activeStepId === event.stepId ? null : view.activeStepId,
         plan: withStep(view.plan, event.stepId, event.status),
       }
+    case 'answer.delta':
+      return { ...view, draft: event.reset === true ? event.text : view.draft + event.text }
     case 'tool.call':
       return {
         ...view,
+        // Words written before a tool call were not the answer.
+        draft: '',
         timeline: [
           ...view.timeline,
           {
@@ -173,10 +178,12 @@ function applyEvent(view: TurnView, event: TurnEvent): TurnView {
         ...view,
         state: event.state,
         pending: TERMINAL.has(event.state) ? null : view.pending,
+        draft: TERMINAL.has(event.state) ? '' : view.draft,
       }
     case 'final':
       return {
         ...view,
+        draft: '',
         answer: event.result.summary,
         sources: event.result.sources,
         assumptions: event.result.assumptions,
@@ -187,6 +194,7 @@ function applyEvent(view: TurnView, event: TurnEvent): TurnView {
     case 'error':
       return {
         ...view,
+        draft: '',
         error: {
           code: event.error.code,
           message: event.error.message,
@@ -203,7 +211,12 @@ function applyEvent(view: TurnView, event: TurnEvent): TurnView {
  */
 export function reduceTurn(state: TurnView | null, event: TurnEvent): TurnView | null {
   if (state === null) return event.type === 'turn.started' ? openTurn(event) : null
-  if (event.turnId !== state.turnId || event.seq <= state.seq) return state
+  if (event.turnId !== state.turnId) return state
+  // Streamed words are not saved and share the last saved event's seq; everything else moves on.
+  if (event.type === 'answer.delta') {
+    return event.seq < state.seq ? state : applyEvent(state, event)
+  }
+  if (event.seq <= state.seq) return state
   return { ...applyEvent(state, event), seq: event.seq }
 }
 

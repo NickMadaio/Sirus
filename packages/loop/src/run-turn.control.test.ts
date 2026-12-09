@@ -34,6 +34,7 @@ describe('cancellation', () => {
       'turn.started',
       'turn.state',
       'step.started',
+      'answer.delta',
       'step.finished',
       'final',
       'turn.state',

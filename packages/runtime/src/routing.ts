@@ -14,6 +14,7 @@ import {
   type RouterModel,
 } from '@sirus/router'
 import type { Skill } from './config.js'
+import type { RosterCache } from './roster-cache.js'
 
 /** What is installed and what is in memory, read once per turn. */
 export interface ModelView {
@@ -25,6 +26,8 @@ export interface ModelView {
 
 export interface RoutingDeps {
   readonly provider: ModelProvider
+  /** Installed models and their details, kept briefly; without it the runtime is asked each time. */
+  readonly roster?: RosterCache
   readonly profiles: ProfileStore
   readonly clock: Clock
   readonly keepAliveSeconds: number
@@ -72,16 +75,16 @@ export interface Routing {
 /** Models that chat; an embedding model is never a candidate. Remembered by digest. */
 function chatFilter(
   provider: ModelProvider,
+  roster: RosterCache | undefined,
 ): (info: ModelInfo, signal?: AbortSignal) => Promise<boolean> {
   let known: ReadonlyMap<string, boolean> = new Map()
   return async (info, signal) => {
     const key = `${info.name}@${info.digest}`
     const cached = known.get(key)
     if (cached !== undefined) return cached
-    const chats = await provider
-      .showModel(info.name, signal)
-      .then((details) => !details.capabilities.embedding)
-      .catch(() => true)
+    const details =
+      roster === undefined ? provider.showModel(info.name, signal) : roster.show(info.name)
+    const chats = await details.then((details) => !details.capabilities.embedding).catch(() => true)
     known = new Map([...known, [key, chats]])
     return chats
   }
@@ -132,11 +135,11 @@ export function createRouting(deps: RoutingDeps): Routing {
   const loaded = loadPolicy(deps.policy)
   const { warning } = loaded
   const table = deps.computerAvailable === false ? withoutComputerRules(loaded.table) : loaded.table
-  const isChat = chatFilter(deps.provider)
+  const isChat = chatFilter(deps.provider, deps.roster)
   async function view(signal?: AbortSignal): Promise<ModelView> {
     const { provider } = deps
     const [all, resident] = await Promise.all([
-      provider.listModels(signal),
+      deps.roster === undefined ? provider.listModels(signal) : deps.roster.list(),
       provider.loadedModels(signal),
     ])
     const flags = await Promise.all(all.map((info) => isChat(info, signal)))

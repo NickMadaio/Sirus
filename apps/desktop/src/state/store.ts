@@ -12,7 +12,8 @@ import {
   type StreamStatus,
   type TurnEnvelope,
 } from '@sirus/app-api'
-import type { TurnEvent } from '@sirus/contracts'
+import type { TurnEvent, TurnEventOf } from '@sirus/contracts'
+import { frameScheduler, mergeDeltas, type Scheduler } from './frame-batch.js'
 import { needsYou } from './selectors.js'
 import { applyToThread, replayThread, type Thread } from './thread.js'
 
@@ -78,7 +79,13 @@ export function deriveProjects(
   })
 }
 
-export function createStore(client: AppClient): Store {
+export interface StoreOptions {
+  /** When a burst of streamed words is drawn; default the next animation frame. */
+  readonly schedule?: Scheduler
+}
+
+export function createStore(client: AppClient, options: StoreOptions = {}): Store {
+  const schedule = options.schedule ?? frameScheduler
   const projects = signal<readonly ProjectSummary[]>([])
   const sessions = signal<readonly SessionSummary[]>([])
   const models = signal<readonly ModelSummary[]>([])
@@ -107,14 +114,49 @@ export function createStore(client: AppClient): Store {
     }
   }
 
+  /** Streamed words wait here, merged, until the next frame: one render per frame, not per piece. */
+  let waiting: ReadonlyMap<string, TurnEventOf<'answer.delta'>> = new Map()
+  let cancelFrame: (() => void) | undefined
+
+  const apply = (sessionId: string, event: TurnEvent): void => {
+    const thread = threads.value.get(sessionId)
+    if (thread !== undefined) setThread(sessionId, applyToThread(thread, event))
+  }
+
+  const drawWaiting = (): void => {
+    cancelFrame?.()
+    cancelFrame = undefined
+    const batch = waiting
+    waiting = new Map()
+    for (const [sessionId, delta] of batch) apply(sessionId, delta)
+  }
+
+  const holdDelta = (sessionId: string, delta: TurnEventOf<'answer.delta'>): void => {
+    const earlier = waiting.get(sessionId)
+    const next = earlier === undefined ? delta : mergeDeltas(earlier, delta)
+    waiting = new Map([...waiting, [sessionId, next]])
+    cancelFrame ??= schedule(drawWaiting)
+  }
+
   const onTurn = ({ sessionId, event }: TurnEnvelope): void => {
     const buffered = loading.get(sessionId)
     if (buffered !== undefined) {
       loading.set(sessionId, [...buffered, event])
       return
     }
-    const thread = threads.value.get(sessionId)
-    if (thread !== undefined) setThread(sessionId, applyToThread(thread, event))
+    // Words are held for the frame; anything else (a tool card, the final answer) goes after the
+    // words that came before it. A delta of another turn never merges into a waiting one.
+    const held = waiting.get(sessionId)
+    if (
+      event.type === 'answer.delta' &&
+      event.parentId === undefined &&
+      (held === undefined || held.turnId === event.turnId)
+    ) {
+      holdDelta(sessionId, event)
+      return
+    }
+    drawWaiting()
+    apply(sessionId, event)
   }
 
   const onSession = (session: SessionSummary): void => {
@@ -216,7 +258,7 @@ export function createStore(client: AppClient): Store {
 
     connect: () => {
       let wasDown = false
-      return client.stream(onTurn, onSession, {
+      const close = client.stream(onTurn, onSession, {
         onStatus: (status) => {
           connection.value = status
           if (status === 'reconnecting') wasDown = true
@@ -228,6 +270,11 @@ export function createStore(client: AppClient): Store {
           }
         },
       })
+      return () => {
+        // Words still waiting for a frame are drawn, not lost, when the stream is closed.
+        drawWaiting()
+        close()
+      }
     },
   }
   return store

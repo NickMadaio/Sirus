@@ -1,7 +1,8 @@
-import { toSirusError, type ChatStats } from '@sirus/contracts'
+import { toSirusError, type ChatStats, type TurnEventPayload } from '@sirus/contracts'
 import { withMessages, withStats, type LoopState, type TurnContext } from './context.js'
 import type { ModelReply, ParsedReply } from './modes/index.js'
-import { collectReply } from './reply.js'
+import { streamReply } from './reply.js'
+import { filterFor } from './stream-filter.js'
 import { thinkFor } from './think.js'
 
 export interface Attempt {
@@ -14,8 +15,13 @@ export interface Attempt {
 export const RETRY_NUDGE =
   'Your last reply could not be processed. Reply again; do not use XML tags.'
 
-/** One model request, its trace, and its parse. */
-export async function requestAttempt(ctx: TurnContext, state: LoopState): Promise<Attempt> {
+/** The fewest milliseconds between two `answer.delta` events: about twenty a second. */
+export const DELTA_INTERVAL_MS = 50
+
+type AttemptGen = AsyncGenerator<TurnEventPayload, Attempt>
+
+/** One model request, its trace, and its parse; the reply's visible text is yielded as it arrives. */
+export async function* requestAttempt(ctx: TurnContext, state: LoopState): AttemptGen {
   const think = thinkFor(ctx.options.callMode, ctx.deps.profile)
   const request = ctx.strategy.buildRequest({
     model: ctx.input.model.name,
@@ -33,9 +39,14 @@ export async function requestAttempt(ctx: TurnContext, state: LoopState): Promis
     messages: request.messages.length,
     tools: ctx.specs.length,
   })
-  const reply = await collectReply(
+  const reply = yield* streamReply(
     ctx.deps.provider.chat(request, ctx.deps.signal),
     ctx.deps.signal,
+    {
+      filter: filterFor(ctx.strategy.stream),
+      now: () => ctx.deps.clock.now(),
+      minIntervalMs: DELTA_INTERVAL_MS,
+    },
   )
   const parsed = ctx.strategy.parseReply(
     reply,
@@ -54,18 +65,24 @@ export async function requestAttempt(ctx: TurnContext, state: LoopState): Promis
   return { state: withStats(state, stats), reply, parsed }
 }
 
+/** What a request came to, and whether it took the one retry. */
+export interface Requested {
+  readonly attempt: Attempt
+  readonly retried: boolean
+}
+
 /**
  * Like `requestAttempt`, but a retryable provider failure (for example Ollama's
  * HTTP 500 `EOF` on a `<tool_call>` tag) is retried once with a short nudge, when
  * `canRetry`. The retry is counted in the stats (as a repair) and written to the trace.
  */
-export async function requestWithRetry(
+export async function* requestWithRetry(
   ctx: TurnContext,
   state: LoopState,
   canRetry: boolean,
-): Promise<{ readonly attempt: Attempt; readonly retried: boolean }> {
+): AsyncGenerator<TurnEventPayload, Requested> {
   try {
-    return { attempt: await requestAttempt(ctx, state), retried: false }
+    return { attempt: yield* requestAttempt(ctx, state), retried: false }
   } catch (error) {
     const failure = toSirusError(error)
     if (!canRetry || !failure.retryable || ctx.deps.signal.aborted) throw error
@@ -78,7 +95,7 @@ export async function requestWithRetry(
     const nudged = withStats(withMessages(state, [{ role: 'user', content: RETRY_NUDGE }]), {
       repairs: 1,
     })
-    return { attempt: await requestAttempt(ctx, nudged), retried: true }
+    return { attempt: yield* requestAttempt(ctx, nudged), retried: true }
   }
 }
 

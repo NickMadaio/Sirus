@@ -57,6 +57,8 @@ describe('progress notes', () => {
   it('uses templates for known tools and a plain form for the rest', () => {
     expect(noteForTool('read_file', 1)).toBe('Reading a file…')
     expect(noteForTool('read_file', 3)).toBe('Reading 3 files…')
+    expect(noteForTool('web_search', 1)).toBe('Searching the web…')
+    expect(noteForTool('run_shell', 2)).toBe('Running 2 commands…')
     expect(noteForTool('price_check', 1)).toBe('Using price check…')
     expect(noteForTool('price_check', 2)).toBe('Using price check (2 times)…')
     expect(progressNote(['read_file', 'read_file', 'read_file', 'search'])).toBe(
@@ -64,8 +66,19 @@ describe('progress notes', () => {
     )
   })
 
+  it('writes the label as what is happening, from the tool and its main argument', () => {
+    expect(labelFor('web_search', { query: 'rust 2026' })).toBe('Searching the web for rust 2026')
+    expect(labelFor('read_page', { url: 'https://a.test/x' })).toBe('Reading https://a.test/x')
+    expect(labelFor('run_shell', { command: 'pnpm test' })).toBe('Running pnpm test')
+    expect(labelFor('delete_paths', { paths: ['a.txt', 'b.txt'] })).toBe('Deleting a.txt, b.txt')
+    expect(labelFor('list_dir', {})).toBe('Listing the working folder')
+    expect(labelFor('get_time', {})).toBe('Checking the time')
+    expect(labelFor('read_file', {})).toBe('Reading a file')
+    expect(labelFor('computer_click', { id: 3 })).toBe('computer click')
+  })
+
   it('labels and summarises briefly', () => {
-    expect(labelFor('read_file', { path: 'notes.txt' })).toBe('read file notes.txt')
+    expect(labelFor('read_file', { path: 'notes.txt' })).toBe('Reading notes.txt')
     expect(labelFor('now', { n: 1 })).toBe('now')
     expect(labelFor('x', { p: 'y'.repeat(100) })).toHaveLength(2 + 48 + 1)
     expect(summarizeContent('\n\nfirst\nsecond')).toBe('first')

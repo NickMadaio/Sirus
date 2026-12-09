@@ -8,7 +8,7 @@ import {
 } from '@sirus/contracts'
 import { executeCalls } from './execute-calls.js'
 import { callKey, recordCall, type CallCounts } from './guards.js'
-import { isTruncated, requestWithRetry, type Attempt } from './attempt.js'
+import { isTruncated, requestWithRetry, type Attempt, type Requested } from './attempt.js'
 import { withMessages, withStats, type LoopState, type TurnContext } from './context.js'
 import { answered, contextFilled, loopDetected, type Outcome } from './outcome.js'
 import type { RawCall } from './raw-call.js'
@@ -196,7 +196,7 @@ async function* stepBody(ctx: TurnContext, state: LoopState, stepId: string): St
   let current = withStats(state, { steps: 1 })
   let providerRetried = false
   for (let retries = 0; ; retries += 1) {
-    const requested = await requestWithRetry(ctx, current, !providerRetried)
+    const requested: Requested = yield* requestWithRetry(ctx, current, !providerRetried)
     providerRetried = providerRetried || requested.retried
     const { attempt } = requested
     const { parsed } = attempt

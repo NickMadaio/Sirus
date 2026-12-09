@@ -56,6 +56,7 @@ function parseAction(value: unknown): ParsedReply | undefined {
 /** The reply is a JSON object chosen by `format`; repair covers fences, quotes and commas. */
 export const jsonMode: CallModeStrategy = {
   mode: 'json',
+  stream: 'jsonAnswer',
   systemPrompt,
   buildRequest: (state) => ({
     ...baseRequest(state),

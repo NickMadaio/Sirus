@@ -88,6 +88,8 @@ const HANDLERS: { readonly [Type in TurnEvent['type']]: Handler<Type> } = {
   'tool.call': toolCall,
   'tool.result': toolResult,
   'progress.note': (event, state) => line(state.style.dim(`  … ${event.text}`), state),
+  // The terminal prints the answer once, from `final`; the words as they are written are for windows.
+  'answer.delta': (_event, state) => same(state),
   'context.compacted': (event, state) =>
     line(state.style.dim(`  … ${compactionNote(event)}`), state),
   question: (event, state) => ({ text: renderQuestion(event.question, state.style), state }),

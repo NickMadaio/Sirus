@@ -63,6 +63,7 @@ function parseText(content: string, offered: readonly string[]): ParsedReply {
 /** SIRUS's own protocol: a fenced ```tool block with JSON, parsed with repair. */
 export const textMode: CallModeStrategy = {
   mode: 'text',
+  stream: 'none',
   systemPrompt,
   buildRequest: (state) => baseRequest(state),
   parseReply: (reply, offered) => parseText(stripThinkTags(reply.content), offered),

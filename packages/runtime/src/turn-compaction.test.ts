@@ -43,6 +43,7 @@ function target(numCtx: number, thinking: 'none' | 'optional' = 'none'): TurnTar
     numCtx,
     profile: sampleProfile({ model: 'turn:7b', thinking }),
     measured: true,
+    coldLoad: false,
     keepAlive: 1800,
     notice: undefined,
   }

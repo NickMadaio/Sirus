@@ -4,10 +4,16 @@ const TEMPLATES: Readonly<Record<string, readonly [singular: string, plural: str
   write_file: ['Writing a file', 'Writing {n} files'],
   edit_file: ['Editing a file', 'Editing {n} files'],
   list_dir: ['Listing a folder', 'Listing {n} folders'],
+  search_files: ['Searching files', 'Running {n} file searches'],
   search: ['Searching', 'Running {n} searches'],
   web_search: ['Searching the web', 'Running {n} web searches'],
+  read_page: ['Reading a web page', 'Reading {n} web pages'],
+  read_document: ['Reading a document', 'Reading {n} documents'],
   fetch_url: ['Reading a web page', 'Reading {n} web pages'],
+  run_shell: ['Running a command', 'Running {n} commands'],
   run_command: ['Running a command', 'Running {n} commands'],
+  delete_paths: ['Deleting files', 'Deleting files'],
+  get_time: ['Checking the time', 'Checking the time'],
 }
 
 const humanize = (name: string): string => name.replace(/[_.-]+/g, ' ').trim()
@@ -42,13 +48,51 @@ export function progressNote(names: readonly string[]): string {
 
 const MAX_LABEL_VALUE = 48
 
-/** A short card label: the tool name plus its first string argument, e.g. "read file notes.txt". */
+/** How a card reads while a tool runs: a verb phrase, the argument it is about, and a fallback. */
+interface LabelRule {
+  readonly verb: string
+  readonly arg?: string
+  /** What to say when the argument is missing. */
+  readonly bare: string
+}
+
+const LABELS: Readonly<Record<string, LabelRule>> = {
+  read_file: { verb: 'Reading', arg: 'path', bare: 'Reading a file' },
+  read_document: { verb: 'Reading', arg: 'path', bare: 'Reading a document' },
+  write_file: { verb: 'Writing', arg: 'path', bare: 'Writing a file' },
+  edit_file: { verb: 'Editing', arg: 'path', bare: 'Editing a file' },
+  list_dir: { verb: 'Listing', arg: 'path', bare: 'Listing the working folder' },
+  search_files: { verb: 'Searching files for', arg: 'pattern', bare: 'Searching files' },
+  web_search: { verb: 'Searching the web for', arg: 'query', bare: 'Searching the web' },
+  read_page: { verb: 'Reading', arg: 'url', bare: 'Reading a web page' },
+  run_shell: { verb: 'Running', arg: 'command', bare: 'Running a command' },
+  delete_paths: { verb: 'Deleting', arg: 'paths', bare: 'Deleting files' },
+  get_time: { verb: 'Checking the time', bare: 'Checking the time' },
+}
+
+const shorten = (value: string): string =>
+  value.length > MAX_LABEL_VALUE ? `${value.slice(0, MAX_LABEL_VALUE)}…` : value
+
+function argText(value: unknown): string | undefined {
+  if (typeof value === 'string') return value === '' ? undefined : value
+  if (!Array.isArray(value)) return undefined
+  const names = value.filter((item): item is string => typeof item === 'string' && item !== '')
+  return names.length === 0 ? undefined : names.join(', ')
+}
+
+/**
+ * A short card label saying what is happening, e.g. "Reading notes.txt" or "Searching the web for
+ * rust". A tool with no known wording gets its name plus its first string argument.
+ */
 export function labelFor(name: string, args: Readonly<Record<string, unknown>>): string {
+  const rule = LABELS[name]
+  if (rule !== undefined) {
+    const value = rule.arg === undefined ? undefined : argText(args[rule.arg])
+    return value === undefined ? rule.bare : `${rule.verb} ${shorten(value)}`
+  }
   const first = Object.values(args).find((value): value is string => typeof value === 'string')
   const base = humanize(name)
-  if (first === undefined || first === '') return base
-  const short = first.length > MAX_LABEL_VALUE ? `${first.slice(0, MAX_LABEL_VALUE)}…` : first
-  return `${base} ${short}`
+  return first === undefined || first === '' ? base : `${base} ${shorten(first)}`
 }
 
 const MAX_SUMMARY = 160

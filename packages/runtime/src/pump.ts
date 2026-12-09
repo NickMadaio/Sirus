@@ -117,6 +117,15 @@ export async function pumpTurn(job: PumpJob): Promise<TurnResult | undefined> {
   }
   const mine = (event: TurnEvent): boolean =>
     event.turnId === input.turnId && event.parentId === undefined
+  /**
+   * The words of a reply being written are for whoever is watching now: they are published to
+   * subscribers, and not saved, traced or put in the turn's feed (the `final` replaces them). They reuse the last saved event's seq so the
+   * saved numbering has no gaps.
+   */
+  const liveOnly = (event: TurnEvent): void => {
+    const live = mine(event) ? { ...event, seq: Math.max(0, seq - 1) } : event
+    job.publish(live)
+  }
   const sideSink = (payload: TurnEventPayload): void => {
     const ts = toIsoTimestamp(assembly.clock.now())
     take({ ...payload, turnId: input.turnId, seq, ts })
@@ -125,6 +134,10 @@ export async function pumpTurn(job: PumpJob): Promise<TurnResult | undefined> {
   try {
     for await (const raw of (job.run ?? assembly.runTurn)(input, deps)) {
       const event = withSources(raw, seen, job)
+      if (event.type === 'answer.delta') {
+        liveOnly(event)
+        continue
+      }
       take(mine(event) ? { ...event, seq } : event)
       if (mine(event)) seq += 1
       // Side events (cards, notes) may follow once the turn has opened.

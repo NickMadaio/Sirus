@@ -8,6 +8,7 @@ import { SirusCoreConfigSchema, type SirusCoreConfig, type SirusCoreConfigInput 
 import { summarizeModels, type ModelsReport } from './models-summary.js'
 import { createPendingAsks } from './pending-asks.js'
 import { trackOwnership } from './owned-provider.js'
+import { createRosterCache, forgetMissing } from './roster-cache.js'
 import { createRouting } from './routing.js'
 import { createSessionNotes } from './session-memory.js'
 import { createSessionStore, type SessionPatch, type SessionStore } from './session-store.js'
@@ -87,10 +88,9 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
   const config: SirusCoreConfig = parseContract(SirusCoreConfigSchema, input, 'SIRUS config')
   const ownership = deps.ownership ?? createOwnership()
   const assembled = assemble(config, deps)
-  const assembly = {
-    ...assembled,
-    provider: trackOwnership(assembled.provider, ownership, () => assembled.clock.now()),
-  }
+  const tracked = trackOwnership(assembled.provider, ownership, () => assembled.clock.now())
+  const roster = createRosterCache(tracked, () => assembled.clock.now())
+  const assembly = { ...assembled, provider: forgetMissing(tracked, roster) }
   const store = createSessionStore({
     dir: assembly.dirs.sessions,
     clock: assembly.clock,
@@ -117,6 +117,7 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
   }
   const routing = createRouting({
     provider: assembly.provider,
+    roster,
     profiles: assembly.profiles,
     clock: assembly.clock,
     keepAliveSeconds: config.keepAliveSeconds,
@@ -136,6 +137,7 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
   const stopWatching = watchOwnership(assembly, ownership)
   const startContext: StartContext = {
     assembly,
+    roster,
     config,
     deps,
     store,

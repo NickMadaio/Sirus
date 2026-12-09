@@ -25,7 +25,10 @@ describe('startTurn', () => {
     const events = await collect(first.events)
     await first.done
     expect(finalOf(events).summary).toBe('Hello!')
-    expect(heard.filter((e) => e.type === 'turn')).toHaveLength(events.length)
+    // Streamed words reach subscribers only; they are not part of the saved turn.
+    const turns = heard.filter((e) => e.type === 'turn')
+    expect(turns.filter((e) => e.event.type !== 'answer.delta')).toHaveLength(events.length)
+    expect(turns.some((e) => e.event.type === 'answer.delta')).toBe(true)
     expect(heard.some((e) => e.type === 'session')).toBe(true)
     off()
     const second = await t.core.startTurn(session.id, { text: 'what did I say?' })
