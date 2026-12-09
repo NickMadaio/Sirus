@@ -7,8 +7,9 @@
 // (POST /api/models/unload, which refuses anything SIRUS did not load, or while a turn runs).
 //
 // "Keep loaded" is the default: closing the dialog keeps the model, and so does any failure.
+use std::cell::Cell;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 use tauri::{AppHandle, Manager};
@@ -16,7 +17,10 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 use crate::core_sidecar::{CoreInfo, CoreState};
 
+/// The longest one request may take.
 const WAIT: Duration = Duration::from_secs(10);
+/// The longest all the requests of one quit may take together: the app must always be quittable.
+const BUDGET: Duration = Duration::from_secs(15);
 const SETTING_KEY: &str = "unloadOnQuit";
 
 /// `started` while the prompt runs; `finished` after it, so the exit it asks for is let through.
@@ -30,6 +34,37 @@ pub struct QuitState {
 pub struct OwnedModel {
     pub name: String,
     pub bytes: u64,
+}
+
+/// What is left of the time the requests of one quit may use. Time spent in dialogs, waiting for
+/// the user, is not counted: only requests are.
+pub struct Budget {
+    left: Cell<Duration>,
+}
+
+impl Budget {
+    pub fn new(total: Duration) -> Self {
+        Self { left: Cell::new(total) }
+    }
+
+    /// How long the next request may take, or `None` when the time is used up.
+    pub fn timeout(&self) -> Option<Duration> {
+        let left = self.left.get();
+        if left.is_zero() { None } else { Some(left.min(WAIT)) }
+    }
+
+    pub fn spend(&self, used: Duration) {
+        self.left.set(self.left.get().saturating_sub(used));
+    }
+}
+
+/// Runs the closure when dropped, which includes unwinding from a panic.
+struct OnDrop<F: FnMut()>(F);
+
+impl<F: FnMut()> Drop for OnDrop<F> {
+    fn drop(&mut self) {
+        (self.0)();
+    }
 }
 
 /// The saved "when I quit" choice.
@@ -133,43 +168,55 @@ pub fn with_choice(mut settings: Value, choice: Remembered) -> Value {
     settings
 }
 
-fn get(info: &CoreInfo, path: &str) -> Result<String, String> {
-    ureq::get(&format!("{}{path}", info.core_url))
-        .set("Authorization", &format!("Bearer {}", info.token))
-        .timeout(WAIT)
-        .call()
-        .map_err(|e| e.to_string())?
-        .into_string()
-        .map_err(|e| e.to_string())
+fn timed<T>(budget: &Budget, call: impl FnOnce(Duration) -> Result<T, String>) -> Result<T, String> {
+    let Some(timeout) = budget.timeout() else { return Err("out of time".to_owned()) };
+    let started = Instant::now();
+    let result = call(timeout);
+    budget.spend(started.elapsed());
+    result
 }
 
-fn send(info: &CoreInfo, method: &str, path: &str, body: &Value) -> Result<(), String> {
-    ureq::request(method, &format!("{}{path}", info.core_url))
-        .set("Authorization", &format!("Bearer {}", info.token))
-        .set("Content-Type", "application/json")
-        .timeout(WAIT)
-        .send_string(&body.to_string())
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+fn get(info: &CoreInfo, budget: &Budget, path: &str) -> Result<String, String> {
+    timed(budget, |timeout| {
+        ureq::get(&format!("{}{path}", info.core_url))
+            .set("Authorization", &format!("Bearer {}", info.token))
+            .timeout(timeout)
+            .call()
+            .map_err(|e| e.to_string())?
+            .into_string()
+            .map_err(|e| e.to_string())
+    })
 }
 
-fn read_settings(info: &CoreInfo) -> Value {
-    get(info, "/api/settings").ok().and_then(|b| serde_json::from_str(&b).ok()).unwrap_or(Value::Null)
+fn send(info: &CoreInfo, budget: &Budget, method: &str, path: &str, body: &Value) -> Result<(), String> {
+    timed(budget, |timeout| {
+        ureq::request(method, &format!("{}{path}", info.core_url))
+            .set("Authorization", &format!("Bearer {}", info.token))
+            .set("Content-Type", "application/json")
+            .timeout(timeout)
+            .send_string(&body.to_string())
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    })
 }
 
-fn remember(info: &CoreInfo, choice: Remembered) {
-    let settings = read_settings(info);
+fn read_settings(info: &CoreInfo, budget: &Budget) -> Value {
+    get(info, budget, "/api/settings").ok().and_then(|b| serde_json::from_str(&b).ok()).unwrap_or(Value::Null)
+}
+
+fn remember(info: &CoreInfo, budget: &Budget, choice: Remembered) {
+    let settings = read_settings(info, budget);
     if settings.is_object() {
-        if let Err(e) = send(info, "PUT", "/api/settings", &with_choice(settings, choice)) {
+        if let Err(e) = send(info, budget, "PUT", "/api/settings", &with_choice(settings, choice)) {
             eprintln!("[sirus] could not save the quit choice: {e}");
         }
     }
 }
 
-fn unload_all(info: &CoreInfo, owned: &[OwnedModel]) {
+fn unload_all(info: &CoreInfo, budget: &Budget, owned: &[OwnedModel]) {
     for model in owned {
         // The core refuses anything SIRUS did not load, or while a chat is running.
-        if let Err(e) = send(info, "POST", "/api/models/unload", &json!({ "model": model.name })) {
+        if let Err(e) = send(info, budget, "POST", "/api/models/unload", &json!({ "model": model.name })) {
             eprintln!("[sirus] {} was left loaded: {e}", model.name);
         }
     }
@@ -198,18 +245,19 @@ fn ask_remember(app: &AppHandle, unload: bool) -> bool {
 }
 
 fn run_prompt(app: &AppHandle, info: &CoreInfo) {
-    let owned = get(info, "/api/models").map(|body| parse_owned(&body)).unwrap_or_default();
-    let remembered = Remembered::parse(&read_settings(info));
+    let budget = Budget::new(BUDGET);
+    let owned = get(info, &budget, "/api/models").map(|body| parse_owned(&body)).unwrap_or_default();
+    let remembered = Remembered::parse(&read_settings(info, &budget));
     match plan(&owned, remembered) {
         Plan::QuitNow => {}
-        Plan::Unload => unload_all(info, &owned),
+        Plan::Unload => unload_all(info, &budget, &owned),
         Plan::Ask => {
             let unload = ask_unload(app, &owned);
             if unload {
-                unload_all(info, &owned);
+                unload_all(info, &budget, &owned);
             }
             if ask_remember(app, unload) {
-                remember(info, if unload { Remembered::Unload } else { Remembered::Keep });
+                remember(info, &budget, if unload { Remembered::Unload } else { Remembered::Keep });
             }
         }
     }
@@ -229,9 +277,12 @@ pub fn begin(app: &AppHandle) -> bool {
     }
     let handle = app.clone();
     std::thread::spawn(move || {
+        // Whatever happens below, even a panic, the app goes on to exit.
+        let _exit = OnDrop(|| {
+            handle.state::<QuitState>().finished.store(true, Ordering::SeqCst);
+            handle.exit(0);
+        });
         run_prompt(&handle, &info);
-        handle.state::<QuitState>().finished.store(true, Ordering::SeqCst);
-        handle.exit(0);
     });
     true
 }
@@ -299,6 +350,35 @@ mod tests {
         assert_eq!(format_bytes(800_000_000), "800 MB");
         assert_eq!(format_bytes(2_500_000_000), "2.5 GB");
         assert_eq!(format_bytes(42_600_000_000), "43 GB");
+    }
+
+    #[test]
+    fn the_requests_of_one_quit_share_a_deadline() {
+        let budget = Budget::new(Duration::from_secs(15));
+        assert_eq!(budget.timeout(), Some(Duration::from_secs(10)));
+        budget.spend(Duration::from_secs(8));
+        assert_eq!(budget.timeout(), Some(Duration::from_secs(7)));
+        budget.spend(Duration::from_secs(60));
+        assert_eq!(budget.timeout(), None);
+    }
+
+    #[test]
+    fn a_request_with_no_time_left_fails_without_being_made() {
+        let budget = Budget::new(Duration::ZERO);
+        let result = timed(&budget, |_| -> Result<(), String> { panic!("must not run") });
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn the_exit_still_happens_when_the_prompt_panics() {
+        use std::sync::atomic::AtomicBool;
+        static EXITED: AtomicBool = AtomicBool::new(false);
+        let outcome = std::panic::catch_unwind(|| {
+            let _exit = OnDrop(|| EXITED.store(true, Ordering::SeqCst));
+            panic!("the prompt broke");
+        });
+        assert!(outcome.is_err());
+        assert!(EXITED.load(Ordering::SeqCst));
     }
 
     #[test]
