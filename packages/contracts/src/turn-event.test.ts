@@ -57,6 +57,14 @@ const payloads = {
   'approval.verdict': {
     verdict: { requestId: 'appr_1', decision: 'deny_all', itemVerdicts: [], source: 'user' },
   },
+  'context.compacted': {
+    numCtx: 16384,
+    tokensBefore: 12000,
+    tokensAfter: 4000,
+    condensedToolOutputs: 3,
+    turnsFrom: 1,
+    turnsTo: 18,
+  },
   'subtask.started': {
     subtaskId: 'turn_2',
     title: 'Deep comparison',

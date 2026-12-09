@@ -1,5 +1,5 @@
 import type { TurnEvent } from '@sirus/contracts'
-import { isTerminalTurnState } from '@sirus/contracts'
+import { compactionNote, isTerminalTurnState } from '@sirus/contracts'
 import { MAX_LINES, type TaskEntry, type TaskRecord } from './task-types.js'
 
 /** One line of narration for an event, or nothing when it adds nothing for a poller. */
@@ -7,6 +7,8 @@ export function lineFor(event: TurnEvent): string | undefined {
   switch (event.type) {
     case 'progress.note':
       return event.text
+    case 'context.compacted':
+      return compactionNote(event)
     case 'plan.proposed':
       return `plan: ${String(event.plan.steps.length)} steps`
     case 'step.started':

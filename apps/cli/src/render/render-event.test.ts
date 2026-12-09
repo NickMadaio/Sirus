@@ -146,6 +146,21 @@ describe('renderEvent', () => {
     )
   })
 
+  it('renders a compaction as a dim note', () => {
+    const event = ev({
+      type: 'context.compacted',
+      numCtx: 4096,
+      tokensBefore: 2868,
+      tokensAfter: 817,
+      condensedToolOutputs: 0,
+      turnsFrom: 1,
+      turnsTo: 54,
+    })
+    expect(renderEvent(event, plain).text).toBe(
+      '  … Context compacted: turns 1–54 summarized (2868 → 817 of 4096 tokens).\n',
+    )
+  })
+
   it('renders questions with numbered choices and answers', () => {
     const question = {
       id: 'q1',

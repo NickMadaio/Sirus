@@ -5,10 +5,10 @@ import { reduceTurn, replayTurn } from './reduce-turn.js'
 import { isRunning, isTerminal } from './turn-view.js'
 
 describe('reduceTurn', () => {
-  it('the full turn exercises every event type but the two covered below', () => {
+  it('the full turn exercises every event type but the three covered below', () => {
     const types = new Set<string>(fullTurn().map((event) => event.type))
     const rest = TURN_EVENT_TYPES.filter((type) => !types.has(type))
-    expect(rest.sort()).toEqual(['error', 'plan.updated'])
+    expect(rest.sort()).toEqual(['context.compacted', 'error', 'plan.updated'])
   })
 
   it('ignores events before turn.started and for other turns', () => {
@@ -17,6 +17,26 @@ describe('reduceTurn', () => {
     const view = replayTurn(fullTurn().slice(0, 2))
     const other = stamp('turn_other', [{ type: 'progress.note', text: 'x' }])[0]
     expect(view && other && reduceTurn(view, other)).toBe(view)
+  })
+
+  it('shows a compaction as a note in the timeline', () => {
+    const open = replayTurn(fullTurn().slice(0, 1))
+    const [event] = stamp('turn_1', [
+      {
+        type: 'context.compacted',
+        numCtx: 4096,
+        tokensBefore: 2868,
+        tokensAfter: 817,
+        condensedToolOutputs: 0,
+        turnsFrom: 1,
+        turnsTo: 54,
+      },
+    ])
+    const view = open && event && reduceTurn(open, { ...event, seq: 1 })
+    expect(view?.timeline.at(-1)).toMatchObject({
+      kind: 'note',
+      text: 'Context compacted to fit the model (2868 → 817 tokens).',
+    })
   })
 
   it('opens a turn from turn.started', () => {

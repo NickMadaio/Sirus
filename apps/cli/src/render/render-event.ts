@@ -1,4 +1,4 @@
-import type { TurnEvent, TurnEventOf } from '@sirus/contracts'
+import { compactionNote, type TurnEvent, type TurnEventOf } from '@sirus/contracts'
 import { renderApprovalCard, renderPlan, renderQuestion } from './cards.js'
 import { renderFinal } from './final.js'
 import { compactArgs, formatDuration } from './format.js'
@@ -88,6 +88,8 @@ const HANDLERS: { readonly [Type in TurnEvent['type']]: Handler<Type> } = {
   'tool.call': toolCall,
   'tool.result': toolResult,
   'progress.note': (event, state) => line(state.style.dim(`  … ${event.text}`), state),
+  'context.compacted': (event, state) =>
+    line(state.style.dim(`  … ${compactionNote(event)}`), state),
   question: (event, state) => ({ text: renderQuestion(event.question, state.style), state }),
   'question.answered': (event, state) =>
     line(`  ${state.style.green('→')} ${answerText(event)}`, state),

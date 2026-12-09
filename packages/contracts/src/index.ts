@@ -241,6 +241,7 @@ export {
   type EventStamper,
 } from './turn-event-sequencer.js'
 export { checkTurnStream } from './turn-stream.js'
+export { compactionNote } from './compaction-note.js'
 export {
   TURN_COMMAND_TYPES,
   TurnCommandSchema,

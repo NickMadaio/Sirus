@@ -80,6 +80,19 @@ export const TurnEventSchema = z.discriminatedUnion('type', [
   /** A permission card for a capability. */
   event('approval.request', { request: ApprovalRequestSchema }),
   event('approval.verdict', { verdict: ApprovalVerdictSchema }),
+  /**
+   * The context was made smaller before the model call: old tool output condensed and/or the
+   * middle of the chat summarized (turns `turnsFrom`-`turnsTo`, which stay in the session log).
+   */
+  event('context.compacted', {
+    numCtx: z.number().int().positive(),
+    tokensBefore: z.number().int().nonnegative(),
+    tokensAfter: z.number().int().nonnegative(),
+    condensedToolOutputs: z.number().int().nonnegative(),
+    /** Absent when only tool output was condensed. */
+    turnsFrom: z.number().int().positive().optional(),
+    turnsTo: z.number().int().positive().optional(),
+  }),
   /** A delegated sub-agent; its own events carry `parentId` = this turn. */
   event('subtask.started', {
     subtaskId: IdSchema,

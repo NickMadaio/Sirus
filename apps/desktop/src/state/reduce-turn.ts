@@ -120,6 +120,12 @@ function applyEvent(view: TurnView, event: TurnEvent): TurnView {
           },
         ],
       }
+    case 'context.compacted': {
+      // A value import from contracts would pull its schemas into the window, so the line is made here.
+      const sizes = `${String(event.tokensBefore)} → ${String(event.tokensAfter)} tokens`
+      const text = `Context compacted to fit the model (${sizes}).`
+      return { ...view, timeline: [...view.timeline, { kind: 'note', seq: event.seq, text }] }
+    }
     case 'question':
       return { ...view, pending: { kind: 'question', question: event.question } }
     case 'question.answered':

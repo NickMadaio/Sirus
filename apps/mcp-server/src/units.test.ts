@@ -144,6 +144,19 @@ describe('task events', () => {
         summary: 'why',
       }),
     ).toBe('step failed: why')
+    expect(
+      lineFor({
+        ...base,
+        seq: 0,
+        type: 'context.compacted',
+        numCtx: 4096,
+        tokensBefore: 3000,
+        tokensAfter: 900,
+        condensedToolOutputs: 0,
+        turnsFrom: 1,
+        turnsTo: 20,
+      }),
+    ).toContain('turns 1–20 summarized')
     expect(lineFor({ ...base, seq: 0, type: 'step.finished', stepId: 's', status: 'done' })).toBe(
       'step done',
     )
