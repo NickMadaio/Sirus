@@ -1,0 +1,99 @@
+import type { StartTurnBody } from '@sirus/app-api'
+import { useEffect, useState } from 'preact/hooks'
+import { chipFor } from '../state/selectors.js'
+import type { Store } from '../state/store.js'
+import { isRunning } from '../state/turn-view.js'
+import { latestTurn } from '../state/thread.js'
+import { StatusChip } from '../ui/StatusChip.js'
+import { Composer } from './Composer.js'
+import { SettingsSheet } from './SettingsSheet.js'
+import { Sidebar, type SidebarView } from './Sidebar.js'
+import { Thread } from './Thread.js'
+
+/** The home window: sidebar, centred thread, composer. */
+export function HomeApp({
+  store,
+  initialSession,
+}: {
+  readonly store: Store
+  readonly initialSession?: string | null
+}) {
+  const [view, setView] = useState<SidebarView>('projects')
+  const [sheet, setSheet] = useState(false)
+  const selectedId = store.selectedId.value
+  const session = store.sessions.value.find((s) => s.id === selectedId)
+  const turns = (selectedId === null ? undefined : store.threads.value.get(selectedId)) ?? []
+  const last = latestTurn(turns)
+  const running = last !== null && isRunning(last)
+  const settings = store.settings.value
+  const chip = session === undefined ? null : chipFor(session.state)
+
+  useEffect(() => {
+    void store.refresh().then(() => {
+      if (initialSession !== undefined && initialSession !== null)
+        void store.openSession(initialSession)
+    })
+    return store.connect()
+  }, [store, initialSession])
+
+  const send = async (body: StartTurnBody): Promise<void> => {
+    const id = selectedId ?? (await store.newSession())?.id
+    if (id !== undefined) await store.send(id, body)
+  }
+
+  return (
+    <div class="home">
+      <Sidebar
+        projects={store.projectRows.value}
+        sessions={store.sessions.value}
+        needs={store.needsYouSessions.value}
+        selectedId={selectedId}
+        view={view}
+        now={Date.now()}
+        onView={setView}
+        onSelect={(id) => void store.openSession(id)}
+        onNew={(projectId) => void store.newSession(projectId)}
+        onMove={(id, projectId) => void store.moveSession(id, projectId)}
+        onSettings={() => {
+          setSheet(true)
+        }}
+      />
+      <div class="vline" aria-hidden="true" />
+      <main class="main">
+        <header class="topbar">
+          <h1 class="topbar-title">{session?.title ?? 'New chat'}</h1>
+          {chip !== null && <StatusChip chip={chip} />}
+          {store.connection.value === 'reconnecting' && <span class="offline">Reconnecting</span>}
+        </header>
+        <Thread
+          turns={turns}
+          onAnswer={(turnId, body) => void store.answer(turnId, body)}
+          onSuggest={(text) => void send({ text, skill: 'auto' })}
+        />
+        {store.error.value !== null && (
+          <p class="toast" role="alert">
+            {store.error.value}
+          </p>
+        )}
+        <Composer
+          running={running}
+          models={store.models.value}
+          defaultModel={settings?.defaultModel}
+          defaultOrchestrator={settings?.orchestrator ?? false}
+          onSend={(body) => void send(body)}
+          onStop={() => last !== null && void store.cancel(last.turnId)}
+        />
+      </main>
+      {sheet && settings !== null && (
+        <SettingsSheet
+          settings={settings}
+          models={store.models.value}
+          onSave={(next) => void store.saveSettings(next)}
+          onClose={() => {
+            setSheet(false)
+          }}
+        />
+      )}
+    </div>
+  )
+}

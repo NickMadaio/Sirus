@@ -1,0 +1,163 @@
+import {
+  CallModeSchema,
+  ModelCapabilitiesSchema,
+  ModelTierSchema,
+  TurnEventSchema,
+  TurnStateSchema,
+} from '@sirus/contracts'
+import { z } from 'zod'
+
+const Id = z.string().min(1).max(128)
+const Count = z.number().int().nonnegative()
+
+/** What a session is doing, as the sidebar shows it. `idle` means no turn yet. */
+export const SessionStateSchema = z.union([TurnStateSchema, z.literal('idle')])
+export type SessionState = z.infer<typeof SessionStateSchema>
+
+export const SKILLS = ['auto', 'chat', 'research', 'code'] as const
+export const SkillSchema = z.enum(SKILLS)
+export type Skill = z.infer<typeof SkillSchema>
+
+// ── Errors ───────────────────────────────────────────────────────────
+
+/** Every non-2xx answer carries this body. */
+export const ErrorBodySchema = z.object({
+  error: z.object({ code: z.string(), message: z.string() }),
+})
+export type ErrorBody = z.infer<typeof ErrorBodySchema>
+
+export const AcceptedSchema = z.object({ accepted: z.literal(true) })
+export type Accepted = z.infer<typeof AcceptedSchema>
+
+// ── Resources ────────────────────────────────────────────────────────
+
+export const HealthSchema = z.object({
+  ok: z.boolean(),
+  version: z.string(),
+  runtime: z.object({
+    kind: z.string(),
+    url: z.string(),
+    reachable: z.boolean(),
+  }),
+})
+export type Health = z.infer<typeof HealthSchema>
+
+export const ModelProfileSummarySchema = z.object({
+  callMode: CallModeSchema,
+  tier: ModelTierSchema,
+  toolBudget: z.number().int().positive(),
+})
+
+export const ModelSummarySchema = z.object({
+  name: z.string().min(1),
+  sizeBytes: Count,
+  family: z.string().min(1).optional(),
+  capabilities: ModelCapabilitiesSchema,
+  loaded: z.boolean(),
+  contextLength: z.number().int().positive().optional(),
+  profile: ModelProfileSummarySchema.optional(),
+})
+export type ModelSummary = z.infer<typeof ModelSummarySchema>
+
+export const ProjectSummarySchema = z.object({
+  id: Id,
+  name: z.string().min(1),
+  sessionCount: Count,
+  /** How many of its chats are waiting on the user. */
+  needsYou: Count,
+})
+export type ProjectSummary = z.infer<typeof ProjectSummarySchema>
+
+export const SessionSummarySchema = z.object({
+  id: Id,
+  title: z.string(),
+  projectId: Id,
+  updatedAt: z.iso.datetime(),
+  state: SessionStateSchema,
+  lastNote: z.string().optional(),
+})
+export type SessionSummary = z.infer<typeof SessionSummarySchema>
+
+export const SessionDetailSchema = z.object({
+  session: SessionSummarySchema,
+  events: z.array(TurnEventSchema),
+})
+export type SessionDetail = z.infer<typeof SessionDetailSchema>
+
+export const SettingsSchema = z.object({
+  runtime: z.object({
+    kind: z.enum(['ollama', 'openai-compatible']),
+    baseUrl: z.string(),
+  }),
+  defaultModel: z.string().optional(),
+  orchestrator: z.boolean(),
+  search: z.object({ searxngUrl: z.string().optional(), ddgs: z.boolean() }),
+  /** Global shortcut. Default `Control+Option+Space`; Option+Space clashes with ChatGPT. */
+  shortcut: z.string().min(1),
+  brainPath: z.string().optional(),
+  workspaceRoots: z.array(z.string()),
+})
+export type Settings = z.infer<typeof SettingsSchema>
+
+export const DEFAULT_SHORTCUT = 'Control+Option+Space'
+
+// ── Request bodies ───────────────────────────────────────────────────
+
+export const CreateSessionBodySchema = z.object({
+  projectId: Id.optional(),
+  title: z.string().optional(),
+})
+export type CreateSessionBody = z.infer<typeof CreateSessionBodySchema>
+
+export const PatchSessionBodySchema = z.object({
+  title: z.string().optional(),
+  projectId: Id.optional(),
+})
+export type PatchSessionBody = z.infer<typeof PatchSessionBodySchema>
+
+export const StartTurnBodySchema = z.object({
+  text: z.string().min(1),
+  model: z.string().min(1).optional(),
+  numCtx: z.number().int().positive().optional(),
+  callMode: CallModeSchema.optional(),
+  skill: SkillSchema.optional(),
+  orchestrator: z.boolean().optional(),
+})
+export type StartTurnBody = z.infer<typeof StartTurnBodySchema>
+
+export const StartTurnResponseSchema = z.object({ turnId: Id })
+export type StartTurnResponse = z.infer<typeof StartTurnResponseSchema>
+
+export const ApprovalAnswerBodySchema = z.object({
+  askId: Id,
+  kind: z.literal('approval'),
+  decision: z.enum(['approve_all', 'deny_all', 'partial']).optional(),
+  itemIds: z.array(Id).optional(),
+  text: z.string().optional(),
+})
+
+export const QuestionAnswerBodySchema = z.object({
+  askId: Id,
+  kind: z.literal('question'),
+  text: z.string().optional(),
+  choice: Id.optional(),
+})
+
+export const AnswerBodySchema = z.discriminatedUnion('kind', [
+  ApprovalAnswerBodySchema,
+  QuestionAnswerBodySchema,
+])
+export type AnswerBody = z.infer<typeof AnswerBodySchema>
+
+export const SteerBodySchema = z.object({ text: z.string().min(1) })
+export type SteerBody = z.infer<typeof SteerBodySchema>
+
+// ── Stream ───────────────────────────────────────────────────────────
+
+/** `event: turn` data. */
+export const TurnEnvelopeSchema = z.object({ sessionId: Id, event: TurnEventSchema })
+export type TurnEnvelope = z.infer<typeof TurnEnvelopeSchema>
+
+/** `event: session` data. */
+export const SessionUpdateSchema = SessionSummarySchema
+export type SessionUpdate = SessionSummary

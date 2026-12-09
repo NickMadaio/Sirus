@@ -1,0 +1,162 @@
+import type { z } from 'zod'
+import { ErrorBodySchema } from './schemas.js'
+import type {
+  AnswerBody,
+  CreateSessionBody,
+  PatchSessionBody,
+  SessionSummary,
+  Settings,
+  StartTurnBody,
+  TurnEnvelope,
+} from './schemas.js'
+import { ROUTES, buildPath, type Route, type RouteName } from './routes.js'
+import { openStream, type EventSourceCtor, type StreamStatus } from './stream.js'
+
+/** A failed call: the server's error body, a network failure or a reply that broke the contract. */
+export class AppApiError extends Error {
+  readonly code: string
+  readonly status: number
+
+  constructor(code: string, message: string, status: number) {
+    super(message)
+    this.name = 'AppApiError'
+    this.code = code
+    this.status = status
+  }
+}
+
+export interface AppClientOptions {
+  readonly baseUrl: string
+  readonly token: string
+  readonly fetch?: typeof fetch
+  readonly EventSourceImpl?: EventSourceCtor
+}
+
+export interface StreamHandlers {
+  readonly onStatus?: (status: StreamStatus) => void
+}
+
+type Out<Name extends RouteName> = z.output<(typeof ROUTES)[Name]['response']>
+
+/** One method per endpoint; the UI codes against this, so a mock can stand in. */
+export interface AppClient {
+  health(): Promise<Out<'health'>>
+  models(): Promise<Out<'models'>>
+  projects(): Promise<Out<'projects'>>
+  sessions(project?: string): Promise<Out<'sessions'>>
+  createSession(body?: CreateSessionBody): Promise<SessionSummary>
+  session(id: string): Promise<Out<'session'>>
+  patchSession(id: string, body: PatchSessionBody): Promise<SessionSummary>
+  startTurn(sessionId: string, body: StartTurnBody): Promise<Out<'startTurn'>>
+  answer(turnId: string, body: AnswerBody): Promise<Out<'answer'>>
+  cancel(turnId: string): Promise<Out<'cancel'>>
+  steer(turnId: string, text: string): Promise<Out<'steer'>>
+  settings(): Promise<Settings>
+  putSettings(settings: Settings): Promise<Settings>
+  stream(
+    onEvent: (envelope: TurnEnvelope) => void,
+    onSession: (session: SessionSummary) => void,
+    handlers?: StreamHandlers,
+  ): () => void
+}
+
+async function readError(response: Response): Promise<AppApiError> {
+  const parsed = ErrorBodySchema.safeParse(await response.json().catch(() => undefined))
+  if (parsed.success) {
+    const { code, message } = parsed.data.error
+    return new AppApiError(code, message, response.status)
+  }
+  return new AppApiError(
+    'http_error',
+    `Request failed with status ${String(response.status)}`,
+    response.status,
+  )
+}
+
+function resolveFetch(options: AppClientOptions): typeof fetch {
+  const impl = options.fetch ?? globalThis.fetch
+  return impl.bind(globalThis)
+}
+
+function resolveEventSource(options: AppClientOptions): EventSourceCtor {
+  const ctor =
+    options.EventSourceImpl ??
+    (globalThis as unknown as { EventSource?: EventSourceCtor }).EventSource
+  if (ctor === undefined) throw new AppApiError('unsupported', 'EventSource is not available', 0)
+  return ctor
+}
+
+function queryString(route: Route, query: Readonly<Record<string, string | undefined>>): string {
+  const checked = route.query?.parse(query) as Record<string, string | undefined> | undefined
+  const entries = Object.entries(checked ?? {}).filter(
+    (entry): entry is [string, string] => entry[1] !== undefined,
+  )
+  return entries.length === 0 ? '' : `?${new URLSearchParams(entries).toString()}`
+}
+
+export function createAppClient(options: AppClientOptions): AppClient {
+  const doFetch = resolveFetch(options)
+
+  async function call<Name extends RouteName>(
+    name: Name,
+    input: {
+      readonly params?: Readonly<Record<string, string>>
+      readonly query?: Readonly<Record<string, string | undefined>>
+      readonly body?: unknown
+    } = {},
+  ): Promise<Out<Name>> {
+    const route: Route = ROUTES[name]
+    const body =
+      route.body === undefined ? undefined : JSON.stringify(route.body.parse(input.body ?? {}))
+    const url = `${options.baseUrl}${buildPath(route.path, input.params)}${queryString(route, input.query ?? {})}`
+    let response: Response
+    try {
+      response = await doFetch(url, {
+        method: route.method,
+        headers: {
+          Authorization: `Bearer ${options.token}`,
+          ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        },
+        ...(body === undefined ? {} : { body }),
+      })
+    } catch (cause) {
+      const reason = cause instanceof Error ? cause.message : 'unknown error'
+      throw new AppApiError('network', `Could not reach the SIRUS core: ${reason}`, 0)
+    }
+    if (!response.ok) throw await readError(response)
+    const parsed = route.response.safeParse(await response.json().catch(() => undefined))
+    if (!parsed.success) {
+      throw new AppApiError(
+        'invalid_response',
+        `The core sent an unexpected reply to ${route.path}`,
+        response.status,
+      )
+    }
+    return parsed.data as Out<Name>
+  }
+
+  return {
+    health: () => call('health'),
+    models: () => call('models'),
+    projects: () => call('projects'),
+    sessions: (project) => call('sessions', { query: { project } }),
+    createSession: (body = {}) => call('createSession', { body }),
+    session: (id) => call('session', { params: { id } }),
+    patchSession: (id, body) => call('patchSession', { params: { id }, body }),
+    startTurn: (id, body) => call('startTurn', { params: { id }, body }),
+    answer: (turnId, body) => call('answer', { params: { turnId }, body }),
+    cancel: (turnId) => call('cancel', { params: { turnId } }),
+    steer: (turnId, text) => call('steer', { params: { turnId }, body: { text } }),
+    settings: () => call('settings'),
+    putSettings: (settings) => call('putSettings', { body: settings }),
+    stream: (onEvent, onSession, handlers = {}) =>
+      openStream({
+        baseUrl: options.baseUrl,
+        token: options.token,
+        EventSourceImpl: resolveEventSource(options),
+        onEvent,
+        onSession,
+        onStatus: handlers.onStatus,
+      }),
+  }
+}

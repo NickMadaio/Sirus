@@ -1,0 +1,188 @@
+// @vitest-environment happy-dom
+/* eslint-disable @typescript-eslint/no-non-null-assertion -- tests poke at partial doubles */
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact'
+import { h } from 'preact'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { createMockCore } from '../mock/mock-core.js'
+import { createStore } from '../state/store.js'
+import { HomeApp } from './HomeApp.js'
+
+beforeEach(() => {
+  // happy-dom has no layout, so give the thread a scroll box to write to.
+  Element.prototype.scrollTo = () => undefined
+})
+afterEach(cleanup)
+
+const draw = (initialSession?: string) => {
+  const store = createStore(createMockCore({ speed: Infinity }))
+  render(h(HomeApp, { store, initialSession: initialSession ?? null }))
+  return store
+}
+
+describe('HomeApp', () => {
+  it('lists the seeded projects and chats', async () => {
+    draw()
+    expect(await screen.findByText('Compare local embedding models')).toBeTruthy()
+    expect(screen.getByText('Fix the flaky retry test', { selector: '.row-title' })).toBeTruthy()
+    expect(screen.getByText('What should we work on?')).toBeTruthy()
+  })
+
+  it('opens a finished chat and shows plan, tool cards, answer, sources and stats', async () => {
+    draw('s_seed_1')
+    expect(await screen.findByText('Short answer')).toBeTruthy()
+    expect(screen.getByText('All 5 steps')).toBeTruthy()
+    expect(screen.getAllByText('web_read').length).toBe(3)
+    expect(screen.getByText('A benchmark of open embedding models')).toBeTruthy()
+    expect(screen.getByText(/5 steps · 5 tool calls/)).toBeTruthy()
+    fireEvent.click(screen.getByText('All 5 steps'))
+    expect(screen.getByText('Cross-check the figures')).toBeTruthy()
+  })
+
+  it('opens a chat from the sidebar', async () => {
+    draw()
+    fireEvent.click(await screen.findByText('Fix the flaky retry test', { selector: '.row-title' }))
+    expect(await screen.findByText(/Fixed the flaky retry test/)).toBeTruthy()
+  })
+
+  it('runs a turn from a suggestion, asks for approval, and finishes after the answer', async () => {
+    const store = draw()
+    fireEvent.click(await screen.findByText('Compare local embedding models for my notes'))
+    expect(await screen.findByText('Needs your OK', {}, { timeout: 3000 })).toBeTruthy()
+    expect(store.needsYouSessions.value).toHaveLength(1)
+    expect(screen.getByLabelText('Stop')).toBeTruthy()
+    fireEvent.click(screen.getByText('Approve all'))
+    expect(await screen.findByText('Short answer', {}, { timeout: 3000 })).toBeTruthy()
+    await waitFor(() => {
+      expect(screen.queryByLabelText('Stop')).toBeNull()
+    })
+    expect(store.needsYouSessions.value).toHaveLength(0)
+  })
+
+  it('the Needs you view lists waiting chats', async () => {
+    draw()
+    fireEvent.click(await screen.findByText('Fix the flaky retry test', { selector: '.row-title' }))
+    fireEvent.click(
+      await screen
+        .findByText('Compare local embedding models for my notes')
+        .catch(() => screen.getByText('Needs you')),
+    )
+    const needs = screen.getByRole('button', { name: /Needs you/ })
+    fireEvent.click(needs)
+    expect(screen.getByText('Nothing is waiting on you.')).toBeTruthy()
+    fireEvent.click(needs)
+    expect(screen.getByText('Projects')).toBeTruthy()
+  })
+
+  it('types a message in the composer and stops a running turn', async () => {
+    const store = draw()
+    await screen.findByText('Compare local embedding models')
+    const box = screen.getByLabelText('Message')
+    fireEvent.input(box, { target: { value: 'research embedding models' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    await screen.findByText('Needs your OK', {}, { timeout: 3000 })
+    fireEvent.click(screen.getByLabelText('Stop'))
+    await waitFor(
+      () => {
+        expect(store.threads.value.get(store.selectedId.value ?? '')?.[0]?.state).toBe('cancelled')
+      },
+      { timeout: 3000 },
+    )
+  })
+
+  it('shows errors from the core', async () => {
+    const store = draw()
+    await screen.findByText('Compare local embedding models')
+    store.error.value = 'The core said no'
+    expect(await screen.findByRole('alert')).toBeTruthy()
+  })
+
+  it('opens settings, edits them and saves', async () => {
+    const store = draw()
+    await screen.findByText('Compare local embedding models')
+    fireEvent.click(screen.getByLabelText('Settings'))
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    expect(screen.getByText(/Option\+Space clashes with ChatGPT/)).toBeTruthy()
+    expect(screen.getByText('Coming in the memory milestone.')).toBeTruthy()
+    fireEvent.input(screen.getByLabelText('Runtime URL', { exact: false }), {
+      target: { value: 'http://127.0.0.1:9999' },
+    })
+    fireEvent.input(screen.getByLabelText('Workspace roots', { exact: false }), {
+      target: { value: ' ~/a \n\n ~/b ' },
+    })
+    fireEvent.click(screen.getByLabelText('Use DuckDuckGo as a fallback'))
+    fireEvent.input(screen.getByLabelText('SearXNG URL', { exact: false }), {
+      target: { value: 'http://localhost:8080' },
+    })
+    fireEvent.change(screen.getByLabelText('Default model'), { target: { value: 'gemma3:12b' } })
+    fireEvent.click(screen.getByText('Save'))
+    await waitFor(() => {
+      expect(store.settings.value?.runtime.baseUrl).toBe('http://127.0.0.1:9999')
+    })
+    expect(store.settings.value).toMatchObject({
+      workspaceRoots: ['~/a', '~/b'],
+      defaultModel: 'gemma3:12b',
+      search: { ddgs: false, searxngUrl: 'http://localhost:8080' },
+    })
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('settings close on Escape, the backdrop and Cancel without saving', async () => {
+    const store = draw()
+    await screen.findByText('Compare local embedding models')
+    for (const close of [
+      () => fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' }),
+      () => fireEvent.pointerDown(document.querySelector('.scrim')!),
+      () => fireEvent.click(screen.getByText('Cancel')),
+    ]) {
+      fireEvent.click(screen.getByLabelText('Settings'))
+      close()
+      expect(screen.queryByRole('dialog')).toBeNull()
+    }
+    fireEvent.click(screen.getByLabelText('Settings'))
+    fireEvent.pointerDown(screen.getByRole('dialog'))
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    expect(store.settings.value?.runtime.baseUrl).toBe('http://127.0.0.1:11434')
+  })
+
+  it('clears optional settings when their fields are emptied', async () => {
+    const store = draw()
+    await screen.findByText('Compare local embedding models')
+    fireEvent.click(screen.getByLabelText('Settings'))
+    fireEvent.change(screen.getByLabelText('Default model'), { target: { value: '' } })
+    fireEvent.input(screen.getByLabelText('Shortcut', { exact: false }), {
+      target: { value: 'Control+Option+K' },
+    })
+    fireEvent.click(screen.getByText('Save'))
+    await waitFor(() => {
+      expect(store.settings.value?.shortcut).toBe('Control+Option+K')
+    })
+    expect(store.settings.value?.defaultModel).toBeUndefined()
+  })
+
+  it('moves a chat by dragging it onto another project', async () => {
+    const store = draw()
+    const row = (await screen.findByText('Summarize the paper stack')).closest(
+      'button',
+    ) as HTMLElement
+    const group = screen.getByText('Code').closest('section')!
+    const transfer = { getData: () => 's_seed_3', setData: () => undefined, effectAllowed: '' }
+    fireEvent.dragStart(row, { dataTransfer: transfer })
+    fireEvent.drop(group, { dataTransfer: transfer })
+    await waitFor(() => {
+      expect(store.sessions.value.find((s) => s.id === 's_seed_3')?.projectId).toBe('p_code')
+    })
+  })
+
+  it('creates a chat in a project', async () => {
+    const store = draw()
+    await screen.findByText('Compare local embedding models')
+    fireEvent.click(screen.getByLabelText('New chat in Research'))
+    await waitFor(() => {
+      expect(
+        store.sessions.value.some(
+          (s) => s.projectId === 'p_research' && s.state === 'idle' && s.title === 'New chat',
+        ),
+      ).toBe(true)
+    })
+  })
+})

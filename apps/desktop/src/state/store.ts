@@ -1,0 +1,219 @@
+import { computed, signal, type ReadonlySignal, type Signal } from '@preact/signals'
+import {
+  AppApiError,
+  type AnswerBody,
+  type AppClient,
+  type ModelSummary,
+  type ProjectSummary,
+  type SessionSummary,
+  type Settings,
+  type StartTurnBody,
+  type StreamStatus,
+  type TurnEnvelope,
+} from '@sirus/app-api'
+import type { TurnEvent } from '@sirus/contracts'
+import { needsYou } from './selectors.js'
+import { applyToThread, replayThread, type Thread } from './thread.js'
+
+export type Threads = ReadonlyMap<string, Thread>
+
+export interface Store {
+  readonly client: AppClient
+  readonly projects: Signal<readonly ProjectSummary[]>
+  readonly sessions: Signal<readonly SessionSummary[]>
+  readonly models: Signal<readonly ModelSummary[]>
+  readonly settings: Signal<Settings | null>
+  readonly threads: Signal<Threads>
+  readonly selectedId: Signal<string | null>
+  readonly connection: Signal<StreamStatus>
+  readonly error: Signal<string | null>
+  /** Projects with live counts derived from the session list. */
+  readonly projectRows: ReadonlySignal<readonly ProjectSummary[]>
+  readonly needsYouSessions: ReadonlySignal<readonly SessionSummary[]>
+  refresh(): Promise<void>
+  openSession(id: string): Promise<void>
+  newSession(projectId?: string): Promise<SessionSummary | null>
+  send(sessionId: string, body: StartTurnBody): Promise<void>
+  answer(turnId: string, body: AnswerBody): Promise<void>
+  cancel(turnId: string): Promise<void>
+  moveSession(id: string, projectId: string): Promise<void>
+  saveSettings(next: Settings): Promise<void>
+  connect(): () => void
+}
+
+function messageOf(error: unknown): string {
+  if (error instanceof AppApiError) return error.message
+  return error instanceof Error ? error.message : 'Something went wrong'
+}
+
+/** Newest first. */
+function byRecent(a: SessionSummary, b: SessionSummary): number {
+  return Date.parse(b.updatedAt) - Date.parse(a.updatedAt)
+}
+
+export function upsertSession(
+  list: readonly SessionSummary[],
+  next: SessionSummary,
+): readonly SessionSummary[] {
+  const exists = list.some((session) => session.id === next.id)
+  const merged = exists ? list.map((s) => (s.id === next.id ? next : s)) : [...list, next]
+  return [...merged].sort(byRecent)
+}
+
+export function deriveProjects(
+  projects: readonly ProjectSummary[],
+  sessions: readonly SessionSummary[],
+): readonly ProjectSummary[] {
+  return projects.map((project) => {
+    const mine = sessions.filter((session) => session.projectId === project.id)
+    return {
+      ...project,
+      sessionCount: mine.length,
+      needsYou: mine.filter((session) => needsYou(session.state)).length,
+    }
+  })
+}
+
+export function createStore(client: AppClient): Store {
+  const projects = signal<readonly ProjectSummary[]>([])
+  const sessions = signal<readonly SessionSummary[]>([])
+  const models = signal<readonly ModelSummary[]>([])
+  const settings = signal<Settings | null>(null)
+  const threads = signal<Threads>(new Map())
+  const selectedId = signal<string | null>(null)
+  const connection = signal<StreamStatus>('connecting')
+  const error = signal<string | null>(null)
+  /** Live events that arrive while a session's history is still loading. */
+  const loading = new Map<string, readonly TurnEvent[]>()
+
+  const projectRows = computed(() => deriveProjects(projects.value, sessions.value))
+  const needsYouSessions = computed(() => sessions.value.filter((s) => needsYou(s.state)))
+
+  const setThread = (sessionId: string, thread: Thread): void => {
+    threads.value = new Map([...threads.value, [sessionId, thread]])
+  }
+
+  const guard = async (work: () => Promise<void>): Promise<void> => {
+    try {
+      await work()
+      error.value = null
+    } catch (caught) {
+      error.value = messageOf(caught)
+    }
+  }
+
+  const onTurn = ({ sessionId, event }: TurnEnvelope): void => {
+    const buffered = loading.get(sessionId)
+    if (buffered !== undefined) {
+      loading.set(sessionId, [...buffered, event])
+      return
+    }
+    const thread = threads.value.get(sessionId)
+    if (thread !== undefined) setThread(sessionId, applyToThread(thread, event))
+  }
+
+  const onSession = (session: SessionSummary): void => {
+    sessions.value = upsertSession(sessions.value, session)
+    if (!projects.value.some((project) => project.id === session.projectId)) {
+      void client
+        .projects()
+        .then((next) => (projects.value = next))
+        .catch(() => undefined)
+    }
+  }
+
+  const store: Store = {
+    client,
+    projects,
+    sessions,
+    models,
+    settings,
+    threads,
+    selectedId,
+    connection,
+    error,
+    projectRows,
+    needsYouSessions,
+
+    refresh: () =>
+      guard(async () => {
+        const [nextProjects, nextSessions, nextModels, nextSettings] = await Promise.all([
+          client.projects(),
+          client.sessions(),
+          client.models(),
+          client.settings(),
+        ])
+        projects.value = nextProjects
+        sessions.value = [...nextSessions].sort(byRecent)
+        models.value = nextModels
+        settings.value = nextSettings
+      }),
+
+    openSession: (id) =>
+      guard(async () => {
+        selectedId.value = id
+        loading.set(id, [])
+        try {
+          const detail = await client.session(id)
+          const live = loading.get(id) ?? []
+          setThread(id, live.reduce(applyToThread, replayThread(detail.events)))
+        } finally {
+          loading.delete(id)
+        }
+      }),
+
+    newSession: async (projectId) => {
+      let created: SessionSummary | null = null
+      await guard(async () => {
+        created = await client.createSession(projectId === undefined ? {} : { projectId })
+        sessions.value = upsertSession(sessions.value, created)
+        setThread(created.id, [])
+        selectedId.value = created.id
+      })
+      return created
+    },
+
+    send: (sessionId, body) =>
+      guard(async () => {
+        await client.startTurn(sessionId, body)
+      }),
+
+    answer: (turnId, body) =>
+      guard(async () => {
+        await client.answer(turnId, body)
+      }),
+
+    cancel: (turnId) =>
+      guard(async () => {
+        await client.cancel(turnId)
+      }),
+
+    moveSession: (id, projectId) =>
+      guard(async () => {
+        const moved = await client.patchSession(id, { projectId })
+        sessions.value = upsertSession(sessions.value, moved)
+      }),
+
+    saveSettings: (next) =>
+      guard(async () => {
+        settings.value = await client.putSettings(next)
+      }),
+
+    connect: () => {
+      let wasDown = false
+      return client.stream(onTurn, onSession, {
+        onStatus: (status) => {
+          connection.value = status
+          if (status === 'reconnecting') wasDown = true
+          // Events may have been missed while the stream was down: reload from the saved state.
+          if (status === 'open' && wasDown) {
+            wasDown = false
+            void store.refresh()
+            if (selectedId.value !== null) void store.openSession(selectedId.value)
+          }
+        },
+      })
+    },
+  }
+  return store
+}

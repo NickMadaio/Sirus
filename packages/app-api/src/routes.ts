@@ -1,0 +1,95 @@
+import { z } from 'zod'
+import {
+  AcceptedSchema,
+  AnswerBodySchema,
+  CreateSessionBodySchema,
+  HealthSchema,
+  ModelSummarySchema,
+  PatchSessionBodySchema,
+  ProjectSummarySchema,
+  SessionDetailSchema,
+  SessionSummarySchema,
+  SettingsSchema,
+  StartTurnBodySchema,
+  StartTurnResponseSchema,
+  SteerBodySchema,
+} from './schemas.js'
+
+export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'PUT'
+
+export interface Route {
+  readonly method: HttpMethod
+  /** Express-style path; `:name` segments are path params. */
+  readonly path: string
+  readonly body?: z.ZodType
+  readonly query?: z.ZodType
+  readonly response: z.ZodType
+}
+
+const SessionsQuerySchema = z.object({ project: z.string().min(1).optional() })
+
+/** The whole HTTP surface as data, so the server mounts exactly what the client calls. */
+export const ROUTES = {
+  health: { method: 'GET', path: '/api/health', response: HealthSchema },
+  models: { method: 'GET', path: '/api/models', response: z.array(ModelSummarySchema) },
+  projects: { method: 'GET', path: '/api/projects', response: z.array(ProjectSummarySchema) },
+  sessions: {
+    method: 'GET',
+    path: '/api/sessions',
+    query: SessionsQuerySchema,
+    response: z.array(SessionSummarySchema),
+  },
+  createSession: {
+    method: 'POST',
+    path: '/api/sessions',
+    body: CreateSessionBodySchema,
+    response: SessionSummarySchema,
+  },
+  session: { method: 'GET', path: '/api/sessions/:id', response: SessionDetailSchema },
+  patchSession: {
+    method: 'PATCH',
+    path: '/api/sessions/:id',
+    body: PatchSessionBodySchema,
+    response: SessionSummarySchema,
+  },
+  startTurn: {
+    method: 'POST',
+    path: '/api/sessions/:id/turns',
+    body: StartTurnBodySchema,
+    response: StartTurnResponseSchema,
+  },
+  answer: {
+    method: 'POST',
+    path: '/api/turns/:turnId/answer',
+    body: AnswerBodySchema,
+    response: AcceptedSchema,
+  },
+  cancel: { method: 'POST', path: '/api/turns/:turnId/cancel', response: AcceptedSchema },
+  steer: {
+    method: 'POST',
+    path: '/api/turns/:turnId/steer',
+    body: SteerBodySchema,
+    response: AcceptedSchema,
+  },
+  settings: { method: 'GET', path: '/api/settings', response: SettingsSchema },
+  putSettings: {
+    method: 'PUT',
+    path: '/api/settings',
+    body: SettingsSchema,
+    response: SettingsSchema,
+  },
+} as const satisfies Record<string, Route>
+
+export type RouteName = keyof typeof ROUTES
+
+/** The Server-Sent Events endpoint (not a JSON route). */
+export const STREAM_PATH = '/api/stream'
+
+/** Fill `:name` segments, URL-encoding each value. Throws if one is missing. */
+export function buildPath(path: string, params: Readonly<Record<string, string>> = {}): string {
+  return path.replace(/:([A-Za-z]+)/g, (_match, name: string) => {
+    const value = params[name]
+    if (value === undefined) throw new Error(`Missing path parameter "${name}" for ${path}`)
+    return encodeURIComponent(value)
+  })
+}

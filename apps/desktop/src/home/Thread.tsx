@@ -1,0 +1,69 @@
+import type { AnswerBody } from '@sirus/app-api'
+import { useEffect, useRef } from 'preact/hooks'
+import type { Thread as ThreadData } from '../state/thread.js'
+import { TurnBlock } from './TurnBlock.js'
+
+export const SUGGESTIONS: readonly string[] = [
+  'Compare local embedding models for my notes',
+  'Fix the flaky retry test',
+]
+
+interface Props {
+  readonly turns: ThreadData
+  readonly onAnswer: (turnId: string, body: AnswerBody) => void
+  readonly onSuggest: (text: string) => void
+}
+
+function Empty({ onSuggest }: { readonly onSuggest: (text: string) => void }) {
+  return (
+    <div class="empty">
+      <div class="orb-big" aria-hidden="true" />
+      <h1>What should we work on?</h1>
+      <p>One message is enough. SIRUS plans, works and asks only when it has to.</p>
+      <div class="suggest">
+        {SUGGESTIONS.map((text) => (
+          <button
+            key={text}
+            type="button"
+            class="pill pill-quiet"
+            onClick={() => {
+              onSuggest(text)
+            }}
+          >
+            {text}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** The centred reading column. Follows new content only while you are near the bottom. */
+export function Thread({ turns, onAnswer, onSuggest }: Props) {
+  const scroller = useRef<HTMLDivElement>(null)
+  const stick = useRef(true)
+
+  useEffect(() => {
+    const element = scroller.current
+    if (element !== null && stick.current) element.scrollTop = element.scrollHeight
+  }, [turns])
+
+  return (
+    <div
+      class="thread-scroll"
+      ref={scroller}
+      onScroll={(event) => {
+        const el = event.currentTarget
+        stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+      }}
+    >
+      <div class="thread">
+        {turns.length === 0 ? (
+          <Empty onSuggest={onSuggest} />
+        ) : (
+          turns.map((view) => <TurnBlock key={view.turnId} view={view} onAnswer={onAnswer} />)
+        )}
+      </div>
+    </div>
+  )
+}
