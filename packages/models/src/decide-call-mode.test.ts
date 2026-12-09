@@ -30,6 +30,18 @@ describe('decideCallMode', () => {
     expect(decideCallMode(results(passing))).toBe(expected)
   })
 
+  it('vetoes native when a measured leak rate is above 0, and falls to json', () => {
+    const tests = results(['T1', 'T3', 'T5', 'T6'])
+    expect(decideCallMode(tests, { nativeLeakRate: 0 })).toBe('native')
+    expect(decideCallMode(tests, { nativeLeakRate: 0.04 })).toBe('json')
+    expect(decideCallMode(tests)).toBe('native')
+  })
+
+  it('needs T6 for json and T7 for text, in that order', () => {
+    expect(decideCallMode(results(['T6', 'T7']))).toBe('json')
+    expect(decideCallMode(results(['T7']))).toBe('text')
+  })
+
   it('treats skipped and missing tests as failed', () => {
     expect(decideCallMode(results(['T1', 'T3', 'T5'], ['T5']))).toBe('chatOnly')
     expect(decideCallMode({})).toBe('chatOnly')

@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
@@ -10,13 +10,50 @@ import {
 } from '@sirus/contracts'
 import { PROBE_VERSION } from './probe-version.js'
 
+/** What OpenAI-compatible runtimes report in place of a content digest. */
+export const UNKNOWN_DIGEST = 'unknown'
+
+export interface ProfileKeyInput {
+  readonly digest: string
+  readonly runtimeId: string
+  /** The model name; only used when the runtime reports no digest. */
+  readonly model: string
+}
+
+const MAX_KEY_PART = 48
+
+/** Letters, digits, `_`, `.` and `-` only; everything else becomes `-`. */
+function sanitize(text: string): string {
+  const clean = text.replace(/[^A-Za-z0-9_.]+/g, '-').replace(/^[-.]+/, '')
+  return clean === '' ? 'x' : clean
+}
+
+/** A short hash, so two names that sanitize or truncate alike still get their own file. */
+const shortHash = (text: string): string =>
+  createHash('sha256').update(text).digest('hex').slice(0, 8)
+
+/**
+ * The file key of a profile. A real digest is the key. Runtimes that report no
+ * digest would all share `unknown.json`, so they are keyed `<runtimeId>__<model>`
+ * (sanitized, with a short hash of the exact pair when anything had to change).
+ */
+export function profileKey(input: ProfileKeyInput): string {
+  if (input.digest !== UNKNOWN_DIGEST) return input.digest
+  const runtime = sanitize(input.runtimeId).slice(0, MAX_KEY_PART)
+  const model = sanitize(input.model).slice(0, MAX_KEY_PART)
+  const plain = `${input.runtimeId}__${input.model}` === `${runtime}__${model}`
+  return plain
+    ? `${runtime}__${model}`
+    : `${runtime}__${model}-${shortHash(`${input.runtimeId}|${input.model}`)}`
+}
+
 export interface ProfileStore {
-  /** The stored profile, `undefined` if none. Throws a `validation` error if the file is invalid. */
-  read(digest: string): Promise<ModelProfile | undefined>
-  /** Validate, then write atomically (temp file, then rename). */
+  /** The stored profile for this key (see `profileKey`), `undefined` if none. Throws `validation` if invalid. */
+  read(key: string): Promise<ModelProfile | undefined>
+  /** Validate, then write atomically (temp file, then rename) under the profile's own key. */
   write(profile: ModelProfile): Promise<void>
   /** The profile only if it exists, parses and is not stale; otherwise `undefined` (re-probe). */
-  readFresh(digest: string): Promise<ModelProfile | undefined>
+  readFresh(ref: ProfileKeyInput): Promise<ModelProfile | undefined>
 }
 
 /** Stale when the probe changed since the profile was made, or it describes another digest. */
@@ -29,7 +66,7 @@ function isMissing(error: unknown): boolean {
 }
 
 export function createProfileStore(dir: string): ProfileStore {
-  const pathFor = (digest: string): string => join(dir, profileFileName(digest))
+  const pathFor = (key: string): string => join(dir, profileFileName(key))
 
   async function read(digest: string): Promise<ModelProfile | undefined> {
     let text: string
@@ -50,7 +87,7 @@ export function createProfileStore(dir: string): ProfileStore {
 
   async function write(profile: ModelProfile): Promise<void> {
     const valid = parseContract(ModelProfileSchema, profile, 'model profile')
-    const target = pathFor(valid.digest)
+    const target = pathFor(profileKey(valid))
     const temp = `${target}.${randomUUID()}.tmp`
     await mkdir(dir, { recursive: true })
     try {
@@ -62,10 +99,10 @@ export function createProfileStore(dir: string): ProfileStore {
     }
   }
 
-  async function readFresh(digest: string): Promise<ModelProfile | undefined> {
+  async function readFresh(ref: ProfileKeyInput): Promise<ModelProfile | undefined> {
     try {
-      const profile = await read(digest)
-      return profile && !isStale(profile, digest) ? profile : undefined
+      const profile = await read(profileKey(ref))
+      return profile && !isStale(profile, ref.digest) ? profile : undefined
     } catch {
       return undefined
     }

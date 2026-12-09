@@ -9,6 +9,7 @@ import {
   type AskResponse,
   type CallMode,
   type MemoryTraceSink,
+  type ModelProfile,
   type TurnCommand,
   type TurnDeps,
   type TurnEvent,
@@ -27,6 +28,7 @@ import {
 
 export interface HarnessOptions {
   readonly mode?: CallMode
+  readonly profile?: Partial<ModelProfile>
   readonly script: readonly ScriptedReply[]
   readonly ask?: (request: AskRequest) => AskResponse
   readonly inbox?: () => readonly TurnCommand[]
@@ -95,7 +97,7 @@ export function createHarness(config: HarnessOptions): Harness {
     if (config.ask === undefined) return Promise.reject(new Error('unexpected ask'))
     return Promise.resolve(config.ask(request))
   }
-  const profile = sampleProfile({ callMode: config.mode ?? 'native' })
+  const profile = sampleProfile({ callMode: config.mode ?? 'native', ...config.profile })
   const input: TurnInput = {
     turnId: 'turn_1',
     mode: 'work',

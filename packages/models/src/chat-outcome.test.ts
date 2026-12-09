@@ -39,6 +39,16 @@ describe('ask', () => {
     expect(provider.requests[0]).not.toHaveProperty('format')
   })
 
+  it('sends no think field to a model whose runtime does not list thinking', async () => {
+    const { ctx, provider } = makeContext(() => reply({ content: 'a' }))
+    const quiet = {
+      ...ctx,
+      details: { ...ctx.details, capabilities: { ...ctx.details.capabilities, thinking: false } },
+    }
+    await ask(quiet, { messages, think: false })
+    expect(provider.requests[0]).not.toHaveProperty('think')
+  })
+
   it('turns an ordinary failure into an error outcome', async () => {
     const { ctx } = makeContext(() => new SirusError('context_overflow', 'too long'))
     expect((await ask(ctx, { messages })).error).toBe('too long')

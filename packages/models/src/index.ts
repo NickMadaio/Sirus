@@ -1,6 +1,8 @@
 export { anyOfActionSchema, flatActionSchema } from './action-schema.js'
 export { buildProfile, type ProfileInputs } from './build-profile.js'
-export { decideCallMode } from './decide-call-mode.js'
+export { decideCallMode, type DecideOptions } from './decide-call-mode.js'
+export { shouldDowngrade, type CallRecord } from './downgrade.js'
+export * from './thresholds.js'
 export {
   deriveContext,
   deriveTier,
@@ -30,5 +32,12 @@ export {
 } from './plan-load.js'
 export { probeModel, type ProbeOptions, type ProbeProgress } from './probe.js'
 export { PROBE_VERSION } from './probe-version.js'
-export { createProfileStore, isStale, type ProfileStore } from './profile-store.js'
+export {
+  createProfileStore,
+  isStale,
+  profileKey,
+  UNKNOWN_DIGEST,
+  type ProfileKeyInput,
+  type ProfileStore,
+} from './profile-store.js'
 export { parseTextCall, textProtocolPrompt, type TextCall } from './text-call.js'

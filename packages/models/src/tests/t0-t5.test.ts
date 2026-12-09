@@ -246,11 +246,31 @@ describe('T5 dependent sequence', () => {
     expect((await runT5(makeContext(script).ctx)).pass).toBe(false)
   })
 
-  it('fails when the second step answers without converting', async () => {
+  it('fails when the second step answers with no number and no call', async () => {
     const script: Script = (r) =>
       r.messages.some((m) => m.role === 'tool')
         ? reply({ content: 'done' })
         : reply({ calls: [['lookup_price', { product: 'widget' }]] })
     expect((await runT5(makeContext(script).ctx)).pass).toBe(false)
+  })
+
+  it('does not fail a model that skips the trivial conversion and computes it directly', async () => {
+    const script: Script = (r) =>
+      r.messages.some((m) => m.role === 'tool')
+        ? reply({ content: '12.5 USD is about 11.5 EUR.' })
+        : reply({ calls: [['lookup_price', { product: 'widget' }]] })
+    const out = await runT5(makeContext(script).ctx)
+    expect(out.pass).toBe(true)
+    expect(out.measure).toMatchObject({ skippedTrivialTool: true, usedResult: false })
+  })
+
+  it('fails when only the dependent call fires in the first message', async () => {
+    const out = await runT5(
+      makeContext(() =>
+        reply({ calls: [['convert_currency', { amount: 1, from: 'USD', to: 'EUR' }]] }),
+      ).ctx,
+    )
+    expect(out.pass).toBe(false)
+    expect(out.measure.firedBoth).toBe(true)
   })
 })

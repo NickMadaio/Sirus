@@ -51,7 +51,11 @@ async function loadProfile(
   ctx: CommandContext,
   info: ModelInfo,
 ): Promise<{ readonly profile: ModelProfile; readonly measured: boolean }> {
-  const stored = await createProfileStore(ctx.dirs.profiles).readFresh(info.digest)
+  const stored = await createProfileStore(ctx.dirs.profiles).readFresh({
+    digest: info.digest,
+    runtimeId: ctx.provider.id,
+    model: info.name,
+  })
   if (stored !== undefined) return { profile: stored, measured: true }
   const profile = createDefaultProfile({
     info,

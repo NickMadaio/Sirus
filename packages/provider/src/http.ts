@@ -17,7 +17,11 @@ export interface HttpCall {
   readonly mapStatus: (status: number, body: string) => SirusError
 }
 
-/** The default status mapping: 404 means the model is missing, 5xx means the runtime is struggling. */
+/**
+ * The default status mapping: 404 means the model is missing; 408/429/502-504 mean busy;
+ * any other 5xx (for example Ollama's `500 {"error":"EOF"}` when a Qwen3.5 reply held a
+ * `<tool_call>` tag, S1 section 4.2) is an `internal` error that is retryable.
+ */
 export function mapHttpStatus(status: number, body: string): SirusError {
   const snippet = body.slice(0, 300)
   if (status === 404) {
@@ -33,6 +37,7 @@ export function mapHttpStatus(status: number, body: string): SirusError {
     )
   }
   return new SirusError('internal', `Runtime returned HTTP ${String(status)}: ${snippet}`, {
+    retryable: status >= 500,
     details: { status },
   })
 }

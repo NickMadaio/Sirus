@@ -7,11 +7,10 @@ import {
 } from '@sirus/contracts'
 import { executeCalls } from './execute-calls.js'
 import { callKey, recordCall, type CallCounts } from './guards.js'
+import { isTruncated, requestWithRetry, type Attempt } from './attempt.js'
 import { withMessages, withStats, type LoopState, type TurnContext } from './context.js'
-import type { ModelReply, ParsedReply } from './modes/index.js'
-import { answered, loopDetected, type Outcome } from './outcome.js'
+import { answered, contextFilled, loopDetected, type Outcome } from './outcome.js'
 import type { RawCall } from './raw-call.js'
-import { collectReply } from './reply.js'
 import { resolveCall, type CallResolution, type ResolvedCall } from './resolve-call.js'
 
 export interface StepResult {
@@ -20,51 +19,6 @@ export interface StepResult {
 }
 
 type StepGen = AsyncGenerator<TurnEventPayload, StepResult>
-
-interface Attempt {
-  readonly state: LoopState
-  readonly reply: ModelReply
-  readonly parsed: ParsedReply
-}
-
-/** One model request, its trace, and its parse. */
-async function requestAttempt(ctx: TurnContext, state: LoopState): Promise<Attempt> {
-  const request = ctx.strategy.buildRequest({
-    model: ctx.input.model.name,
-    messages: state.messages,
-    tools: ctx.specs,
-    numCtx: ctx.options.numCtx,
-    ...(ctx.deps.profile.sampling.temperature === undefined
-      ? {}
-      : { temperature: ctx.deps.profile.sampling.temperature }),
-    ...(ctx.options.callMode === 'json' && !ctx.deps.profile.jsonWithThinkOk
-      ? { think: false }
-      : {}),
-  })
-  ctx.trace('model.request', {
-    mode: ctx.options.callMode,
-    messages: request.messages.length,
-    tools: ctx.specs.length,
-  })
-  const reply = await collectReply(
-    ctx.deps.provider.chat(request, ctx.deps.signal),
-    ctx.deps.signal,
-  )
-  const parsed = ctx.strategy.parseReply(
-    reply,
-    ctx.specs.map((spec) => spec.name),
-  )
-  ctx.trace('model.response', {
-    content: reply.content,
-    toolCalls: reply.toolCalls.length,
-    kind: parsed.kind,
-  })
-  const stats = {
-    promptTokens: reply.stats?.promptTokens ?? 0,
-    evalTokens: reply.stats?.evalTokens ?? 0,
-  }
-  return { state: withStats(state, stats), reply, parsed }
-}
 
 /** Give every call an id the turn has not used yet, keeping the provider's when it is fresh. */
 function withIds(ctx: TurnContext, state: LoopState, calls: readonly RawCall[]) {
@@ -177,6 +131,25 @@ function failedStep(
   return [event, { state, outcome: { ending: 'failed', summary, error } }]
 }
 
+/** The reply was cut off at the window: end the turn honestly, using nothing from it. */
+function* truncatedStep(
+  ctx: TurnContext,
+  attempt: Attempt,
+  stepId: string,
+): Generator<TurnEventPayload, StepResult> {
+  const stats = attempt.reply.stats
+  ctx.trace('guard', {
+    kind: 'truncated',
+    doneReason: stats?.doneReason ?? 'stop',
+    promptTokens: stats?.promptTokens ?? 0,
+    evalTokens: stats?.evalTokens ?? 0,
+    numCtx: ctx.options.numCtx,
+  })
+  yield { type: 'step.finished', stepId, status: 'failed', summary: 'The context window filled up' }
+  const outcome = contextFilled(attempt.state, attempt.reply.content, ctx.options.numCtx)
+  return { state: attempt.state, outcome }
+}
+
 /** The notes sent back for a reply with a problem, one per call. */
 function problemNotes(resolutions: readonly CallResolution[]): readonly string[] {
   return resolutions.map((resolution) =>
@@ -195,9 +168,15 @@ export async function* runStep(ctx: TurnContext, state: LoopState, stepNo: numbe
   const stepId = ctx.deps.idGen.next('step')
   yield { type: 'step.started', stepId, title: `Step ${String(stepNo)}` }
   let current = withStats(state, { steps: 1 })
+  let providerRetried = false
   for (let retries = 0; ; retries += 1) {
-    const attempt = await requestAttempt(ctx, current)
+    const requested = await requestWithRetry(ctx, current, !providerRetried)
+    providerRetried = providerRetried || requested.retried
+    const { attempt } = requested
     const { parsed } = attempt
+    if (isTruncated(attempt.reply.stats, ctx.options.numCtx)) {
+      return yield* truncatedStep(ctx, attempt, stepId)
+    }
     if (parsed.kind === 'final') {
       yield { type: 'step.finished', stepId, status: 'done', summary: 'Answered' }
       return { state: attempt.state, outcome: answered(parsed.answer) }

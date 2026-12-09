@@ -1,5 +1,12 @@
 import type { LoadedModel, ModelProfile } from '@sirus/contracts'
-import { createProfileStore, discoverModels, isStale, type DiscoveredModel } from '@sirus/models'
+import {
+  createProfileStore,
+  discoverModels,
+  isStale,
+  profileKey,
+  type DiscoveredModel,
+  type ProfileKeyInput,
+} from '@sirus/models'
 import { formatBytes } from '../format-bytes.js'
 import { formatTable } from '../table.js'
 import { explainRuntimeError, type CommandContext } from './context.js'
@@ -84,10 +91,10 @@ function renderTable(rows: readonly ModelRow[]): string {
 
 async function readProfile(
   store: ReturnType<typeof createProfileStore>,
-  digest: string,
+  ref: ProfileKeyInput,
 ): Promise<ModelProfile | undefined> {
   try {
-    return await store.read(digest)
+    return await store.read(profileKey(ref))
   } catch {
     return undefined
   }
@@ -104,7 +111,15 @@ export async function modelsCommand(ctx: CommandContext, options: ModelsOptions)
     const resident = ctx.runtime.kind === 'ollama' ? loaded : []
     const rows = await Promise.all(
       discovery.models.map(async (model) =>
-        toRow(model, resident, await readProfile(store, model.info.digest)),
+        toRow(
+          model,
+          resident,
+          await readProfile(store, {
+            digest: model.info.digest,
+            runtimeId: ctx.provider.id,
+            model: model.info.name,
+          }),
+        ),
       ),
     )
     if (options.json === true) {

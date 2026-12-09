@@ -190,3 +190,31 @@ describe('chatOnly', () => {
     expect(mode.toolMessage({ id: 'c', name: 'n', arguments: {} }, 'o').role).toBe('user')
   })
 })
+
+describe('the system prompts never ask for a runtime-parsed tag (S1 4.2)', () => {
+  /** Tags Ollama's family parsers act on, plus any other angle-bracket tag at all. */
+  const ANY_TAG = /<\/?[A-Za-z_|]/
+  const FAMILY_TAGS = /tool_call|<function|<\/?tools?>|tool_response|python_tag|\[TOOL_CALLS\]/i
+
+  it.each(['native', 'json', 'text', 'chatOnly'] as const)('%s', (name) => {
+    const prompt = strategyFor(name).systemPrompt(tools)
+    expect(prompt).not.toMatch(ANY_TAG)
+    expect(prompt).not.toMatch(FAMILY_TAGS)
+    expect(prompt).not.toContain('{...}')
+  })
+
+  it('the text mode prompt names the tool block with a plain fence, not a tag', () => {
+    const prompt = strategyFor('text').systemPrompt(tools)
+    expect(prompt).toContain('```tool')
+  })
+})
+
+describe('placeholder calls are invalid, not answers', () => {
+  const sirusExample = 'CALL: {"name":"lookup","arguments":{...}}'
+
+  it.each(['native', 'text', 'json'] as const)('%s mode', (name) => {
+    const parsed = strategyFor(name).parseReply(reply(sirusExample), names)
+    expect(parsed.kind).toBe('invalid')
+    expect(parsed.kind === 'invalid' ? parsed.reason : '').toContain('placeholder')
+  })
+})

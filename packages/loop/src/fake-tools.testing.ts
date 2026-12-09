@@ -5,7 +5,7 @@ export interface FakeFs {
   readonly files: () => ReadonlyMap<string, string>
 }
 
-/** The tools the tests use: lookup, compute, write_file (confirm tier), fetch_page, slow. */
+/** The tools the tests use: lookup, compute, write_file (confirm tier), fetch_page, book_table, slow. */
 export function createFakeTools(): {
   readonly tools: readonly ToolDefinition[]
   readonly fs: FakeFs
@@ -54,6 +54,20 @@ export function createFakeTools(): {
         ),
       ),
   })
+  const bookTable = defineTool({
+    name: 'book_table',
+    description: 'Book a restaurant table.',
+    inputSchema: z.object({
+      restaurant: z.string(),
+      party: z.number(),
+      date: z.string(),
+      time: z.string(),
+      name: z.string(),
+    }),
+    tier: 'auto',
+    sideEffects: 'none',
+    run: ({ restaurant }) => Promise.resolve(toolOk(`booked ${restaurant}`)),
+  })
   const slow = defineTool({
     name: 'slow',
     description: 'Never finishes.',
@@ -63,5 +77,8 @@ export function createFakeTools(): {
     timeoutMs: 20,
     run: () => new Promise<ToolResult<never>>(() => undefined),
   })
-  return { tools: [lookup, compute, writeFile, fetchPage, slow], fs: { files: () => files } }
+  return {
+    tools: [lookup, compute, writeFile, fetchPage, bookTable, slow],
+    fs: { files: () => files },
+  }
 }

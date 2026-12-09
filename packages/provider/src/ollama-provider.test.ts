@@ -154,6 +154,37 @@ describe('chat errors', () => {
     }
   })
 
+  it('maps HTTP 500 {"error":"EOF"} (the Qwen3.5 parser hazard) to a retryable error', async () => {
+    const fake = fakeFetch(() => jsonResponse({ error: 'EOF' }, 500))
+    const provider = createOllamaProvider({ baseUrl: BASE, fetch: fake.fetch })
+    expect(await failure(collect(provider.chat(request, never)))).toMatchObject({
+      code: 'internal',
+      retryable: true,
+      details: { status: 500 },
+    })
+  })
+
+  it('keeps client errors that are not about the context non-retryable', async () => {
+    const fake = fakeFetch(() => jsonResponse({ error: 'bad request' }, 400))
+    const provider = createOllamaProvider({ baseUrl: BASE, fetch: fake.fetch })
+    expect(await failure(collect(provider.chat(request, never)))).toMatchObject({
+      code: 'internal',
+      retryable: false,
+    })
+  })
+
+  it('maps the HTTP 400 context-length message from Ollama 0.40 to context_overflow', async () => {
+    const message =
+      'the prompt is longer than the context length currently available to the model; ' +
+      'shorten the prompt, adjust the context length in settings, or use a model with a longer context length'
+    const fake = fakeFetch(() => jsonResponse({ error: message }, 400))
+    const provider = createOllamaProvider({ baseUrl: BASE, fetch: fake.fetch })
+    expect(await failure(collect(provider.chat(request, never)))).toMatchObject({
+      code: 'context_overflow',
+      retryable: false,
+    })
+  })
+
   it('maps a refused connection to provider_unreachable', async () => {
     const provider = createOllamaProvider({
       baseUrl: BASE,

@@ -2,6 +2,7 @@ import type { OutputFormat, ToolSpec } from '@sirus/contracts'
 import { anyOfActionSchema, flatActionSchema } from '../action-schema.js'
 import { ask, type ChatOutcome, type ProbeContext } from '../chat-outcome.js'
 import { pickTools } from '../fake-tools.js'
+import { JSON_MODE_MIN_PASSES } from '../thresholds.js'
 import { validateArgs } from '../validate-args.js'
 import { result, system, user } from './helpers.js'
 
@@ -91,7 +92,7 @@ export async function runT6(ctx: ProbeContext) {
   return result(
     'T6',
     'schema-constrained JSON',
-    off.passed === CASES.length,
+    off.passed >= JSON_MODE_MIN_PASSES,
     {
       jsonReliability,
       jsonWithThinkOk: on.passed === CASES.length,

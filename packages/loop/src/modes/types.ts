@@ -4,6 +4,7 @@ import type {
   ChatMessage,
   ChatRequest,
   ChatStats,
+  Think,
   ToolCall,
   ToolSpec,
 } from '@sirus/contracts'
@@ -34,7 +35,7 @@ export interface RequestState {
   readonly tools: readonly ToolSpec[]
   readonly numCtx: number
   readonly temperature?: number
-  readonly think?: boolean
+  readonly think?: Think
 }
 
 /** One way of getting tool calls out of a model. */

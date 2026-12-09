@@ -1,10 +1,10 @@
 import { ask, type ProbeContext } from '../chat-outcome.js'
 import { pickTools } from '../fake-tools.js'
+import { TEXT_MODE_MIN_PASSES } from '../thresholds.js'
 import { parseTextCall, textProtocolPrompt } from '../text-call.js'
 import { result, system, user } from './helpers.js'
 
-/** Provisional (R1 section 6): the parser must find the right call in this many of 5 prompts. */
-export const TEXT_MODE_MIN_PASSES = 4
+export { TEXT_MODE_MIN_PASSES }
 
 const CASES = [
   { prompt: 'What is the weather in Oslo?', tool: 'get_weather' },

@@ -65,6 +65,10 @@ export const FATAL_CODES: ReadonlySet<string> = new Set([
 
 const PROBE_SEED = 7
 
+/**
+ * `think` goes only to models whose runtime lists the thinking capability (S1 section 5,
+ * item 11): other models can reject the field. T8 still learns what the model does.
+ */
 function buildRequest(ctx: ProbeContext, options: AskOptions): ChatRequest {
   return {
     model: ctx.model,
@@ -76,7 +80,9 @@ function buildRequest(ctx: ProbeContext, options: AskOptions): ChatRequest {
     maxTokens: MAX_REPLY_TOKENS,
     ...(options.tools ? { tools: options.tools } : {}),
     ...(options.format !== undefined ? { format: options.format } : {}),
-    ...(options.think !== undefined ? { think: options.think } : {}),
+    ...(options.think !== undefined && ctx.details.capabilities.thinking
+      ? { think: options.think }
+      : {}),
   }
 }
 

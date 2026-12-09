@@ -1,4 +1,5 @@
 import { stripThinkTags } from '../strip.js'
+import { PLACEHOLDER_REASON, hasPlaceholderCall } from '../placeholder.js'
 import { extractRawCalls } from '../raw-call.js'
 import { baseRequest } from './shared.js'
 import type { CallModeStrategy, ParsedReply } from './types.js'
@@ -34,6 +35,9 @@ export const nativeMode: CallModeStrategy = {
       return { kind: 'calls', calls: leaked.calls, repairs: ['leaked-call', ...leaked.repairs] }
     }
     if (content === '') return { kind: 'invalid', reason: 'the reply was empty', repairs: [] }
+    if (hasPlaceholderCall(content, offered)) {
+      return { kind: 'invalid', reason: PLACEHOLDER_REASON, repairs: [] }
+    }
     return { kind: 'final', answer: content, repairs: [] }
   },
   assistantMessage: (reply, calls) => ({

@@ -1,9 +1,21 @@
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
 
+const packagesDir = fileURLToPath(new URL('./packages/', import.meta.url))
+
 export default defineConfig({
-  // Workspace packages export a `source` condition pointing at src/, so tests
-  // run against the TypeScript sources without building dependencies first.
-  resolve: { conditions: ['source'] },
+  // Tests run against workspace sources, never a stale or missing dist/.
+  // Workspace packages are symlinked into node_modules, which Vitest would
+  // otherwise externalize and let Node resolve to dist/ (default condition).
+  resolve: {
+    alias: [
+      {
+        find: /^@sirus\/contracts\/testing$/,
+        replacement: `${packagesDir}contracts/src/testing.ts`,
+      },
+      { find: /^@sirus\/([a-z-]+)$/, replacement: `${packagesDir}$1/src/index.ts` },
+    ],
+  },
   test: {
     include: ['packages/*/src/**/*.test.ts', 'apps/*/src/**/*.test.ts'],
     environment: 'node',

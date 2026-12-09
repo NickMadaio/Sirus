@@ -55,3 +55,23 @@ export function outcomeFromError(error: unknown, state: LoopState): Outcome {
   const sirus = toSirusError(error)
   return sirus.code === 'cancelled' ? cancelled(state) : failed(state, sirus)
 }
+
+const PARTIAL_CHARS = 200
+
+/**
+ * The reply stopped because the context window filled up. It is not an answer and
+ * not a call, so the turn ends here, honestly, with a note of what was cut off.
+ */
+export function contextFilled(state: LoopState, partial: string, numCtx: number): Outcome {
+  const text = partial.trim()
+  const shown = text.length > PARTIAL_CHARS ? `${text.slice(0, PARTIAL_CHARS)}…` : text
+  const note = text === '' ? 'The reply was empty.' : `The cut-off reply began: "${shown}"`
+  const message = `The context window (${String(numCtx)} tokens) filled up, so the model's reply was cut off and I did not use it. ${note}`
+  return {
+    ending: 'failed',
+    summary: `I could not finish: ${message} ${doneSoFar(state.ran)}`,
+    error: new SirusError('context_overflow', message, {
+      details: { numCtx, partialChars: text.length },
+    }),
+  }
+}

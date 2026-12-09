@@ -2,6 +2,7 @@ import type { ToolDefinition, ToolRegistry } from '@sirus/contracts'
 import { coerceToSchema } from './coerce.js'
 import { exampleFor } from './example-args.js'
 import { matchToolName } from './match-tool-name.js'
+import { findPlaceholder } from './placeholder.js'
 import type { RawCall } from './raw-call.js'
 
 /** A call that matched a tool and passed its input schema. */
@@ -32,7 +33,7 @@ function describeIssues(tool: ToolDefinition, args: unknown): string | undefined
 
 function invalid(tool: ToolDefinition, issues: string): CallResolution {
   const example = JSON.stringify(exampleFor(tool.spec.parameters))
-  const message = `Invalid arguments for ${tool.spec.name}: ${issues}. Example arguments: ${example}. Send the call again with corrected arguments.`
+  const message = `Invalid arguments for ${tool.spec.name}: ${issues}. Example arguments: ${example}. Send the call again with corrected arguments, using only values you were given; ask the user for any you do not have.`
   return { ok: false, name: tool.spec.name, message }
 }
 
@@ -48,6 +49,10 @@ export function resolveCall(raw: RawCall, id: string, registry: ToolRegistry): C
   if (match === undefined || tool === undefined) {
     const message = `Unknown tool "${raw.name}". Available tools: ${offered.join(', ') || 'none'}.`
     return { ok: false, name: raw.name, message }
+  }
+  const placeholder = findPlaceholder(raw.arguments)
+  if (placeholder !== undefined) {
+    return invalid(tool, `${placeholder} is a placeholder, not a real value`)
   }
   const repairs = match.repaired ? ['fuzzy-name'] : []
   const direct = tool.inputSchema.safeParse(raw.arguments)

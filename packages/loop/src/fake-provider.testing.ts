@@ -18,7 +18,25 @@ const STATS: ChatStats = {
 const done: ProviderChunk = { type: 'done', stats: STATS }
 
 /** A canned reply: plain chunks, or a stream that hangs until the turn is cancelled. */
-export type ScriptedReply = readonly ProviderChunk[] | { readonly hang: true }
+export type ScriptedReply =
+  readonly ProviderChunk[] | { readonly hang: true } | { readonly fail: SirusError }
+
+/** A text reply whose `done` line carries these stats (for example `doneReason: 'length'`). */
+export const sayWith = (text: string, stats: Partial<ChatStats>): ScriptedReply => [
+  { type: 'content', delta: text },
+  { type: 'done', stats: { ...STATS, ...stats } },
+]
+
+/** A native tool call whose `done` line carries these stats. */
+export const callNativeWith = (
+  id: string,
+  name: string,
+  args: Record<string, unknown>,
+  stats: Partial<ChatStats>,
+): ScriptedReply => [
+  { type: 'toolCalls', calls: [{ id, name, arguments: args } satisfies ToolCall] },
+  { type: 'done', stats: { ...STATS, ...stats } },
+]
 
 /** A text reply. */
 export const say = (text: string): ScriptedReply => [{ type: 'content', delta: text }, done]
@@ -62,6 +80,7 @@ export function createScriptedProvider(script: readonly ScriptedReply[]): Script
     const reply = script[seen.length]
     seen = [...seen, request]
     if (reply === undefined) throw new SirusError('internal', 'script ran out of replies')
+    if ('fail' in reply) throw reply.fail
     if ('hang' in reply) {
       try {
         yield { type: 'content', delta: 'partial' }
