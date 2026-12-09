@@ -3,9 +3,11 @@ import {
   AppApiError,
   type AnswerBody,
   type AppClient,
+  type BrowserInfo,
   type ModelSummary,
   type CreateProjectBody,
   type ProjectSummary,
+  type SearchToolsInfo,
   type SessionSummary,
   type Settings,
   type SetupStatus,
@@ -37,6 +39,10 @@ export interface Store {
   readonly settings: Signal<Settings | null>
   /** First-run progress; null until the core has answered (or if it cannot say). */
   readonly setup: Signal<SetupStatus | null>
+  /** SIRUS's own browser, as the core last said; null until asked. */
+  readonly browser: Signal<BrowserInfo | null>
+  /** The local search tools, as the core last said; null until asked. */
+  readonly searchTools: Signal<SearchToolsInfo | null>
   readonly threads: Signal<Threads>
   readonly selectedId: Signal<string | null>
   /** The project a not-yet-created chat will land in; null for the default. */
@@ -71,6 +77,8 @@ export interface Store {
   /** Saves settings. Resolves null when saved, else a message to show next to the Save button. */
   saveSettings(next: Settings): Promise<string | null>
   refreshSetup(): Promise<void>
+  /** Ask the core where the browser and the search tools stand (after a save, or on opening Settings). */
+  refreshWeb(): Promise<void>
   connect(): () => void
 }
 
@@ -129,6 +137,8 @@ export function createStore(client: AppClient, options: StoreOptions = {}): Stor
   const models = signal<readonly ModelSummary[]>([])
   const settings = signal<Settings | null>(null)
   const setup = signal<SetupStatus | null>(null)
+  const browser = signal<BrowserInfo | null>(null)
+  const searchTools = signal<SearchToolsInfo | null>(null)
   const threads = signal<Threads>(new Map())
   const selectedId = signal<string | null>(null)
   const draftProjectId = signal<string | null>(null)
@@ -263,6 +273,8 @@ export function createStore(client: AppClient, options: StoreOptions = {}): Stor
     models,
     settings,
     setup,
+    browser,
+    searchTools,
     threads,
     selectedId,
     draftProjectId,
@@ -391,10 +403,31 @@ export function createStore(client: AppClient, options: StoreOptions = {}): Stor
     saveSettings: async (next) => {
       try {
         settings.value = await client.putSettings(next)
+        // The browser's and the tools' "turned on" follows what was just saved.
+        void store.refreshWeb()
         return null
       } catch (caught) {
         return saveErrorMessage(caught)
       }
+    },
+
+    refreshWeb: async () => {
+      // A core that cannot say leaves what the app already knows.
+      const ask = async <T>(call: () => Promise<T>, fallback: T): Promise<T> => {
+        try {
+          return await call()
+        } catch {
+          return fallback
+        }
+      }
+      // A status event that arrives while we ask is newer than the answer, so it wins.
+      const before = { browser: browser.value, searchTools: searchTools.value }
+      const [nextBrowser, nextTools] = await Promise.all([
+        ask(() => client.browser.info(), before.browser),
+        ask(() => client.searchTools.info(), before.searchTools),
+      ])
+      if (browser.value === before.browser) browser.value = nextBrowser
+      if (searchTools.value === before.searchTools) searchTools.value = nextTools
     },
 
     refreshSetup: async () => {
@@ -407,6 +440,12 @@ export function createStore(client: AppClient, options: StoreOptions = {}): Stor
         onSessionRemoved: forget,
         onProjectChanged: projectChanged,
         onProjectRemoved: projectGone,
+        onBrowserStatus: (info) => {
+          browser.value = info
+        },
+        onSearchToolsStatus: (info) => {
+          searchTools.value = info
+        },
         onStatus: (status) => {
           connection.value = status
           if (status === 'reconnecting') wasDown = true

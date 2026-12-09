@@ -12,6 +12,8 @@ import {
 } from '@sirus/app-api'
 import type { TurnEvent, TurnEventPayload } from '@sirus/contracts'
 import { sessionRunning } from '../state/selectors.js'
+import { browserScript } from './browser-script.js'
+import { createMockSearchKeys } from './mock-search-keys.js'
 import { awarenessScript } from './awareness-script.js'
 import { codeScript } from './code-script.js'
 import { memoryScript } from './memory-script.js'
@@ -66,6 +68,7 @@ const CANCELLED_ENDING: readonly TurnEventPayload[] = [
 
 const CODE_HINT = /\b(code|fix|bug|test|refactor|function|compile|build)\b/i
 const MEMORY_HINT = /\b(remember|memory)\b/i
+const BROWSER_HINT = /\b(browser|browse|release notes|javascript)\b/i
 const AWARE_HINT = /\b(my mac|battery|disk space|find (my )?files?)\b/i
 
 export function pickScript(body: StartTurnBody): Script {
@@ -75,6 +78,7 @@ export function pickScript(body: StartTurnBody): Script {
   if (body.skill === undefined || body.skill === 'auto') {
     if (MEMORY_HINT.test(body.text)) return memoryScript
     if (AWARE_HINT.test(body.text)) return awarenessScript
+    if (BROWSER_HINT.test(body.text)) return browserScript
   }
   return CODE_HINT.test(body.text) ? codeScript : researchScript
 }
@@ -417,6 +421,7 @@ export function createMockCore(options: MockOptions = {}): AppClient {
     brain: createMockBrain(now),
     browser: mockBrowser.client,
     searchTools: mockSearchTools.client,
+    searchKeys: createMockSearchKeys(),
     skills: (projectId) => run(() => mockSkills.list(projectId)),
     createSkill: (body) => run(() => mockSkills.create(body)),
     settings: () => run(() => settings),

@@ -1,22 +1,22 @@
-import { GlobeIcon, SearchIcon } from '../../ui/icons.js'
+import { useEffect } from 'preact/hooks'
+import { GlobeIcon } from '../../ui/icons.js'
 import { optionalText } from '../settings-edit.js'
 import { ChoiceCard, ChoiceGrid, Field, SettingsCard } from '../settings-parts.js'
+import { BrowserCard } from './browser-card.js'
+import { SearchChainCard } from './search-chain-card.js'
 import type { SectionProps } from './types.js'
 
-export function SearchSection({ draft, onChange }: SectionProps) {
+export function SearchSection({ draft, onChange, web }: SectionProps) {
+  // Ask where the downloads stand each time the page opens.
+  useEffect(() => {
+    void web?.refresh()
+  }, [])
   return (
     <>
-      <SettingsCard title="Search engines">
+      <BrowserCard draft={draft} onChange={onChange} web={web} />
+      <SearchChainCard draft={draft} onChange={onChange} web={web} />
+      <SettingsCard title="Social search">
         <ChoiceGrid>
-          <ChoiceCard
-            kind="checkbox"
-            checked={draft.search.ddgs}
-            onChange={(on) => {
-              onChange({ ...draft, search: { ...draft.search, ddgs: on } })
-            }}
-            icon={<SearchIcon size={16} />}
-            title="Use DuckDuckGo as a fallback"
-          />
           <ChoiceCard
             kind="checkbox"
             checked={draft.socialX === true}

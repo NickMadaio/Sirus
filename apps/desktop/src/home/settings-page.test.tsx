@@ -329,7 +329,7 @@ describe('work and support pages', () => {
   it('saves search choices', () => {
     const { onSave } = draw()
     go('Web search')
-    fireEvent.click(screen.getByLabelText(/Use DuckDuckGo/))
+    fireEvent.click(screen.getByRole('switch', { name: 'Use local search tools' }))
     fireEvent.click(screen.getByLabelText(/Include X/))
     fireEvent.input(screen.getByLabelText(/SearXNG URL/), { target: { value: 'http://s' } })
     fireEvent.click(screen.getByText('Save'))

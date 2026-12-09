@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net'
 import { STREAM_PATH } from '@sirus/app-api'
 import type { ProjectWithCount, SirusCore } from '@sirus/runtime'
+import type { SecretStore } from '@sirus/platform'
 import type { SetupService } from '@sirus/setup'
 import type { BrainService } from './brain-service.js'
 import type { BrowserService } from './browser-service.js'
@@ -35,6 +36,7 @@ export interface AppServerOptions {
   readonly brain: BrainService
   readonly browser: BrowserService
   readonly searchTools: SearchToolsService
+  readonly secrets: SecretStore
   readonly version: string
   /** Origins that may call the API besides callers that send none. */
   readonly allowedOrigins: readonly string[]

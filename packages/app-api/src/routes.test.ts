@@ -33,7 +33,10 @@ describe('ROUTES', () => {
     expect(table).toContain('POST /api/search/tools/remove')
     expect(table).toContain('PATCH /api/projects/:id')
     expect(table).toContain('DELETE /api/projects/:id')
-    expect(table).toHaveLength(44)
+    expect(table).toContain('GET /api/search/keys')
+    expect(table).toContain('PUT /api/search/keys/:provider')
+    expect(table).toContain('DELETE /api/search/keys/:provider')
+    expect(table).toHaveLength(47)
   })
 
   it('carries body schemas only where the doc has bodies', () => {

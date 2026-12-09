@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks'
 import { formatDuration } from '../state/selectors.js'
 import type { ToolCardView } from '../state/turn-view.js'
 import { ChevronIcon, iconForTool } from '../ui/icons.js'
-import { PathList, doneTitle } from './tool-labels.js'
+import { PathList, doneTitle, sourceBadge } from './tool-labels.js'
 
 function pretty(value: unknown): string {
   return JSON.stringify(value, null, 2)
@@ -12,6 +12,7 @@ function pretty(value: unknown): string {
 export function ToolCard({ card }: { readonly card: ToolCardView }) {
   const [open, setOpen] = useState(false)
   const Icon = iconForTool(card.name)
+  const badge = sourceBadge(card)
   return (
     <div class={`tool tool-${card.status}`}>
       <button
@@ -27,6 +28,7 @@ export function ToolCard({ card }: { readonly card: ToolCardView }) {
         </span>
         <span class="tool-name">{card.name}</span>
         <span class="tool-line">{doneTitle(card) ?? card.summary ?? card.label}</span>
+        {badge !== null && <span class="tool-badge">{badge}</span>}
         <span class="tool-meta">
           {card.status === 'running' ? (
             <span class="spinner" role="status" aria-label="Running" />

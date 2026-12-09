@@ -60,3 +60,22 @@ describe('ToolCard for awareness and memory tools', () => {
     expect(names.every((name) => iconForTool(name) !== ToolIcon)).toBe(true)
   })
 })
+
+describe('ToolCard for searches and the browser', () => {
+  it('shows which source answered as a badge', () => {
+    render(
+      h(ToolCard, { card: card({ name: 'web_search', source: 'browser', summary: '5 results' }) }),
+    )
+    expect(screen.getByText('via browser', { selector: '.tool-badge' })).toBeTruthy()
+  })
+
+  it('has no badge without a source, and a title and icon for browser steps', () => {
+    render(h(ToolCard, { card: card({ name: 'web_search', summary: '5 results' }) }))
+    expect(document.querySelector('.tool-badge')).toBeNull()
+    cleanup()
+    render(h(ToolCard, { card: card({ name: 'browser_open', args: { url: 'https://a.test/x' } }) }))
+    expect(screen.getByText('Opened a.test', { selector: '.tool-line' })).toBeTruthy()
+    expect(iconForTool('browser_open')).not.toBe(ToolIcon)
+    expect(iconForTool('browser_read')).not.toBe(ToolIcon)
+  })
+})

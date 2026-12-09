@@ -108,7 +108,8 @@ async function* search(ctx: ScriptContext): AsyncGenerator<TurnEventPayload> {
     type: 'tool.result',
     callId: callId(ctx.turnId, 1),
     status: 'ok',
-    summary: '9 results from 2 engines, 6 unique domains',
+    summary: '9 results from Tavily',
+    source: 'tavily-keyless',
     untrusted: true,
     durationMs: 1180,
   }

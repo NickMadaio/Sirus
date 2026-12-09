@@ -1,8 +1,11 @@
 import type {
+  AppClient,
+  BrowserInfo,
   CreateSkillBody,
   ModelSummary,
   Settings,
   SkillInfo,
+  SearchToolsInfo,
   SkillsResponse,
 } from '@sirus/app-api'
 
@@ -13,6 +16,16 @@ export interface SkillsApi {
   readonly create: (body: CreateSkillBody) => Promise<SkillInfo>
   /** The projects that may have skills of their own. */
   readonly projects: readonly { readonly id: string; readonly name: string }[]
+}
+
+/** What the Web search page needs from the core: the download states, and the calls that change them. */
+export interface WebApi {
+  /** Null until the core has answered. */
+  readonly browser: BrowserInfo | null
+  readonly searchTools: SearchToolsInfo | null
+  readonly client: Pick<AppClient, 'browser' | 'searchTools' | 'searchKeys'>
+  /** Ask again where the downloads stand. */
+  readonly refresh: () => Promise<void>
 }
 
 /** What every settings page gets: the draft, how to change it, and what the app can do. */
@@ -31,4 +44,6 @@ export interface SectionProps {
   readonly onOpenBrain?: (() => void) | undefined
   /** The user's skills, from the core. Absent where there is no core to ask. */
   readonly skillsApi?: SkillsApi | undefined
+  /** The browser, search tools and keys. Absent where there is no core to ask. */
+  readonly web?: WebApi | undefined
 }

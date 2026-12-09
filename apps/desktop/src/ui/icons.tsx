@@ -190,6 +190,13 @@ const TOOL_ICONS: Readonly<Record<string, (p: IconProps) => preact.JSX.Element>>
   remember: NoteIcon,
   update_note: PencilIcon,
   use_skill: SparkleIcon,
+  browser_open: GlobeIcon,
+  browser_snapshot: EyeIcon,
+  browser_click: LinkIcon,
+  browser_type: PencilIcon,
+  browser_select: CheckIcon,
+  browser_back: GlobeIcon,
+  browser_read: FileIcon,
   read_skill_file: FileIcon,
 }
 

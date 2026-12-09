@@ -109,6 +109,7 @@ function applyEvent(view: TurnView, event: TurnEvent): TurnView {
           status: event.status,
           summary: event.summary,
           ...(event.paths === undefined ? {} : { paths: event.paths }),
+          ...(event.source === undefined ? {} : { source: event.source }),
           durationMs: event.durationMs,
           untrusted: event.untrusted,
           ...(event.error === undefined ? {} : { errorMessage: event.error.message }),

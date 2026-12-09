@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { systemClock } from '@sirus/contracts'
 import { createBrowserManager, extractZip } from '@sirus/browser'
 import { createOwnership, probeModel } from '@sirus/models'
-import { nodeExec } from '@sirus/platform'
+import { cacheSecrets, createSecretStore, nodeExec } from '@sirus/platform'
 import { createBrainSource, createSirusCore, resolveSirusHome } from '@sirus/runtime'
 import { createSearchToolsManager } from '@sirus/search-tools'
 import { createSetupService, type SetupDeps } from '@sirus/setup'
@@ -88,13 +88,23 @@ export async function startServer(options: RunOptions): Promise<RunningServer> {
     now: () => Date.now(),
     unzip: extractZip,
   })
+  // Search keys live in the OS keychain; reads are cached briefly and shared by every core and the routes.
+  const secrets = cacheSecrets(createSecretStore(process.platform, nodeExec), {
+    now: () => Date.now(),
+  })
   const build = (settings: Parameters<typeof toCoreConfig>[0]) => {
     const config = toCoreConfig(settings, dataDir, env, home)
     // The default workspace is made the first time a core needs it.
     if (settings.workspaceRoots.every((root) => root === '')) {
       mkdirSync(defaultWorkspace(home), { recursive: true })
     }
-    return createSirusCore(config, { ownership, brainSource, browser, version: options.version })
+    return createSirusCore(config, {
+      ownership,
+      brainSource,
+      browser,
+      secrets,
+      version: options.version,
+    })
   }
 
   const defaults = defaultSettings(env)
@@ -141,6 +151,7 @@ export async function startServer(options: RunOptions): Promise<RunningServer> {
     brain,
     browser: browserService,
     searchTools: searchToolsService,
+    secrets,
     version: options.version,
     allowedOrigins: [...APP_ORIGINS, ...args.devOrigins],
     logger: options.logger,

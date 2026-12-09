@@ -43,6 +43,16 @@ function pathsOf(result: { readonly data?: unknown }): { readonly paths?: readon
   return paths.length === 0 ? {} : { paths }
 }
 
+const SOURCE_ID = /^[a-z0-9-]{1,40}$/
+
+/** The search source a tool reports in `data.provider` (web_search), if any, for a badge on the card. */
+function sourceOf(result: { readonly data?: unknown }): { readonly source?: string } {
+  const data = result.data
+  if (typeof data !== 'object' || data === null || !('provider' in data)) return {}
+  const provider = data.provider
+  return typeof provider === 'string' && SOURCE_ID.test(provider) ? { source: provider } : {}
+}
+
 function deniedReport(call: ResolvedCall, decision: CallDecision, durationMs: number): CallReport {
   const error = { code: 'policy_denied' as const, message: decision.reason }
   const result = {
@@ -86,6 +96,7 @@ async function runAllowed(
     status: run.status,
     summary: result.ok ? summarizeContent(result.content) : result.error.message,
     ...pathsOf(result),
+    ...sourceOf(result),
     untrusted: result.untrusted,
     durationMs,
   }

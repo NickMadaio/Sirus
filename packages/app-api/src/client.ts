@@ -16,6 +16,7 @@ import type {
 } from './schemas.js'
 import type { BrainNotesQuery } from './brain-schemas.js'
 import type { BrowserInfo } from './browser-schemas.js'
+import type { SearchKeyProvider } from './search-keys-schemas.js'
 import type { SearchToolsInfo } from './search-tools-schemas.js'
 import type {
   RuntimeChoice,
@@ -105,6 +106,13 @@ export interface SearchToolsClient {
   remove(): Promise<Out<'searchToolsRemove'>>
 }
 
+/** The user's own search keys in the OS keychain. Only whether a key is set ever comes back. */
+export interface SearchKeysClient {
+  list(): Promise<Out<'searchKeys'>>
+  set(provider: SearchKeyProvider, key: string): Promise<Out<'putSearchKey'>>
+  remove(provider: SearchKeyProvider): Promise<Out<'deleteSearchKey'>>
+}
+
 /** One method per endpoint; the UI codes against this, so a mock can stand in. */
 export interface AppClient {
   health(): Promise<Out<'health'>>
@@ -135,6 +143,7 @@ export interface AppClient {
   readonly brain: BrainClient
   readonly browser: BrowserClient
   readonly searchTools: SearchToolsClient
+  readonly searchKeys: SearchKeysClient
   stream(
     onEvent: (envelope: TurnEnvelope) => void,
     onSession: (session: SessionSummary) => void,
@@ -279,6 +288,11 @@ export function createAppClient(options: AppClientOptions): AppClient {
       info: () => call('searchTools'),
       install: () => call('searchToolsInstall'),
       remove: () => call('searchToolsRemove'),
+    },
+    searchKeys: {
+      list: () => call('searchKeys'),
+      set: (provider, key) => call('putSearchKey', { params: { provider }, body: { key } }),
+      remove: (provider) => call('deleteSearchKey', { params: { provider } }),
     },
     stream: (onEvent, onSession, handlers = {}) =>
       openStream({

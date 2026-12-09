@@ -18,6 +18,7 @@ import { createSearchToolsManager, type SearchToolsManager } from '@sirus/search
 import { createSearchToolsService, type SearchToolsService } from '../search-tools-service.js'
 import { createAppServer, type AppServer } from '../server.js'
 import { createFileSettingsStore, type SettingsStore } from '../settings-store.js'
+import { createFakeSecrets, type FakeSecrets } from './fake-secrets.js'
 import { createFakeCore, type FakeCore } from './fake-core.js'
 import { createTestSetup } from './setup-fakes.js'
 
@@ -47,6 +48,8 @@ export interface TestServer {
   readonly searchTools: SearchToolsService
   /** The manager behind `searchTools`, with a fake download. */
   readonly searchToolsManager: SearchToolsManager
+  /** An in-memory stand-in for the keychain; nothing real is touched. */
+  readonly secrets: FakeSecrets
   /** A request with the right token unless `headers` replaces it. */
   request(path: string, init?: RequestInit): Promise<Response>
   stop(): Promise<void>
@@ -62,6 +65,8 @@ export interface TestServerOptions {
   readonly browserFetch?: (url: string) => Promise<Response>
   /** What the fake GitHub release serves. */
   readonly searchToolsFetch?: (url: string) => Promise<Response>
+  /** False to act like a system with no keychain support. */
+  readonly secretsSupported?: boolean
 }
 
 /** `EventSource` over `fetch`, enough for the client's stream (Node has none). */
@@ -151,6 +156,7 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
     unzip: () => Promise.resolve(undefined),
   })
   const searchTools = createSearchToolsService({ settings: store, manager: searchToolsManager })
+  const secrets = createFakeSecrets(options.secretsSupported !== false)
   const server = createAppServer({
     core,
     settingsStore: store,
@@ -158,6 +164,7 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
     brain,
     browser,
     searchTools,
+    secrets,
     version: '1.2.3',
     allowedOrigins: ['tauri://localhost', 'http://tauri.localhost', DEV_ORIGIN],
     ...(options.heartbeatMs === undefined ? {} : { heartbeatMs: options.heartbeatMs }),
@@ -179,6 +186,7 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
     browserManager,
     searchTools,
     searchToolsManager,
+    secrets,
     request: (path, init = {}) =>
       fetch(`${base}${path}`, {
         ...init,

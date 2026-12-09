@@ -23,6 +23,8 @@ export interface ToolCardView {
   readonly summary?: string
   /** Paths a search found, shown as a list in the card body. */
   readonly paths?: readonly string[]
+  /** Which source answered a search (`tavily`, `browser`), for a small badge. */
+  readonly source?: string
   readonly durationMs?: number
   readonly errorMessage?: string
   readonly untrusted?: boolean

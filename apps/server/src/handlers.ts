@@ -8,6 +8,7 @@ import type {
   StartTurnBody,
 } from '@sirus/app-api'
 import type { AnswerPayload, SirusCore, StartTurnOptions } from '@sirus/runtime'
+import type { SecretStore } from '@sirus/platform'
 import type { SetupService } from '@sirus/setup'
 import { HttpError } from './errors.js'
 import {
@@ -22,6 +23,7 @@ import type { BrainService } from './brain-service.js'
 import type { BrowserService } from './browser-service.js'
 import type { SearchToolsService } from './search-tools-service.js'
 import { createBrainHandlers } from './brain-handlers.js'
+import { createSearchKeysHandlers } from './search-keys-handlers.js'
 import { createSetupHandlers } from './setup-handlers.js'
 import type { SettingsStore } from './settings-store.js'
 
@@ -45,6 +47,8 @@ export interface HandlerDeps {
   readonly browser: BrowserService
   /** The optional local search tools: status, download and removal. */
   readonly searchTools: SearchToolsService
+  /** Where the user's search keys are kept (the OS keychain). */
+  readonly secrets: SecretStore
 }
 
 const param = (input: RouteInput, name: string): string => input.params[name] ?? ''
@@ -101,6 +105,7 @@ export function createHandlers(deps: HandlerDeps): Record<RouteName, Handler> {
   return {
     ...createSetupHandlers(deps.setup),
     ...createBrainHandlers(deps.brain),
+    ...createSearchKeysHandlers(deps.secrets),
     browser: () => deps.browser.info(),
     browserInstall: () => deps.browser.install(),
     browserRemove: () => deps.browser.remove(),

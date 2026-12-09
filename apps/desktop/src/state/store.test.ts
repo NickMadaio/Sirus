@@ -377,3 +377,44 @@ describe('store: projects', () => {
     expect(store.draftProjectId.value).toBeNull()
   })
 })
+
+describe('the web downloads', () => {
+  it('asks the core where the browser and search tools stand', async () => {
+    const store = make()
+    expect(store.browser.value).toBeNull()
+    await store.refreshWeb()
+    expect(store.browser.value).toMatchObject({ status: 'missing', enabled: false })
+    expect(store.searchTools.value).toMatchObject({ status: 'missing', enabled: true })
+  })
+
+  it('keeps what it knew when the core cannot say', async () => {
+    const store = make({
+      browser: { info: () => Promise.reject(new Error('down')) } as never,
+    })
+    await store.refreshWeb()
+    expect(store.browser.value).toBeNull()
+    expect(store.searchTools.value).not.toBeNull()
+  })
+
+  it('follows the status events on the stream', async () => {
+    const core = createMockCore({ speed: Infinity })
+    const store = createStore(core)
+    const close = store.connect()
+    await store.saveSettings({ ...(await core.settings()), browser: { enabled: true } })
+    await core.browser.install()
+    await flush(5)
+    expect(store.browser.value?.status).toBe('downloading')
+    await core.searchTools.install()
+    await flush(5)
+    expect(store.searchTools.value?.status).toBe('downloading')
+    close()
+  })
+
+  it('refreshes after a save, so "turned on" follows what was saved', async () => {
+    const core = createMockCore({ speed: Infinity })
+    const store = createStore(core)
+    await store.saveSettings({ ...(await core.settings()), browser: { enabled: true } })
+    await flush(5)
+    expect(store.browser.value?.enabled).toBe(true)
+  })
+})
