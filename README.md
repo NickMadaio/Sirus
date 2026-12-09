@@ -2,46 +2,88 @@
 
 **Give your local models real tools.**
 
-SIRUS is a model-agnostic agent harness, in early development. The goal: point
-it at any model you run locally, and it gives that model the abilities of a
-modern AI agent. Planned:
+SIRUS is a model-agnostic agent harness, in early development. Point it at any
+model you run locally, and it gives that model the abilities of a modern AI
+agent:
 
-- **Research.** Web search, full-page reading, a real browser, and discussion
-  threads (Reddit, Hacker News, YouTube, X opt-in), with cited answers.
-- **Coding help.** Read and edit code, run tests and commands, and put a
-  snippet straight onto your clipboard.
-- **Computer use.** Operate desktop apps through the accessibility tree first,
-  with screenshots only when needed. Each app needs permission first.
-- **Files and documents.** PDFs, Word files, notes.
-- **Memory.** Compacts long chats and files what matters into an Obsidian
-  vault, so you can refer back to it later.
+- **Research.** Web search, full-page reading and discussion threads (Hacker
+  News, Reddit, YouTube; X opt-in), with cited answers.
+- **Coding help.** Read and edit code, run tests and commands behind a
+  permission layer, and put a snippet straight onto your clipboard.
+- **Files and documents.** Text, PDFs and Word files, read within the model's
+  context budget.
+- **Memory.** A plain Markdown notes folder (Obsidian-style) that SIRUS finds or
+  creates on first run, writes to carefully, and searches.
+- **Computer use** (planned). Desktop apps through the accessibility tree
+  first, with screenshots only when needed, and per-app permission.
 
 ## Why
 
 Local models are good enough to be useful, but most tools give them only a
 chat box. Each model also handles tool calls differently, and some barely
-handle them at all. SIRUS will test every model you install and save what it
-can do. It will then adapt: native tool calls, schema-constrained JSON, or a forgiving
-text format with repair. So the same tools work whichever model you plug in.
+handle them at all. SIRUS probes every model you install and saves what it can
+do, then adapts: native tool calls, schema-constrained JSON, or a forgiving
+text format with repair. The same tools work whichever model you plug in.
 
-## Planned highlights
+## Highlights
 
-- **Any model.** An automatic capability probe runs per model, and nothing is
-  hard-coded to a model name.
-- **A router.** A small, always-loaded model picks the right model for each
-  request. It can hand work to a bigger model as a sub-agent, and asks before
-  loading a slow one.
+- **Any model.** A capability probe runs per model; nothing is hard-coded to a
+  model name. Ollama first, plus OpenAI-compatible local servers (llama-server,
+  LM Studio).
+- **A good neighbour.** SIRUS never evicts, reloads or shortens the life of a
+  model another app loaded, and asks before loading a slow one.
 - **Safe by design.** Permissions are enforced in code, not in prompts. Risky
-  commands are blocked, approval cards are short, partial approvals work ("only
-  these two"), and every edit can be undone.
-- **MCP native.** Plug in any MCP server as tools, or drive SIRUS itself as an
-  MCP server from another assistant.
-- **Cross-platform.** macOS and Windows, with no cloud service of its own.
+  commands are blocked, approval cards are short, partial approvals work ("no,
+  only these two"), web and file content is treated as data, and every edit can
+  be undone.
+- **Every screen is a renderer.** A turn is a stream of typed events; the CLI,
+  the desktop app and other apps draw the same stream, and any saved turn can be
+  replayed.
+- **MCP native.** Drive SIRUS from another assistant as an MCP server.
+- **Local only.** No cloud service of its own.
 
 ## Status
 
-Early development. Nothing is ready to install yet. This README will gain
-install and usage steps when there's something to run.
+Early development; not packaged yet. What runs today, from source:
+
+- `sirus` CLI: `chat` (skills: chat, code, research), `models`, `probe`,
+  `sessions`, `trace`, `undo`.
+- A desktop app (Tauri, macOS first): a home window, a chat bar on a global
+  shortcut, and a floating status bubble.
+- A local app server and a stdio MCP server.
+
+## Try it from source
+
+Requirements: Node 22+, pnpm, and [Ollama](https://ollama.com) with at least
+one model. The desktop app also needs Rust.
+
+```bash
+pnpm install
+pnpm build
+node apps/cli/dist/bin.js models
+node apps/cli/dist/bin.js chat "What is 17*23? Use the calculator." --demo-tools
+```
+
+Desktop app: `pnpm app:dev`, or `pnpm -F @sirus/desktop dev` and open
+`http://localhost:5174/?mock=1` for a demo without a model. `pnpm app:build` makes
+`SIRUS.app` with the core server bundled as a single executable (see
+`apps/desktop/README.md`).
+
+## Repository layout
+
+| Path                                                         | What it is                                                  |
+| ------------------------------------------------------------ | ----------------------------------------------------------- |
+| `packages/contracts`                                         | Zod schemas and interfaces every other package builds on    |
+| `packages/provider`                                          | Model runtime adapters (Ollama, OpenAI-compatible)          |
+| `packages/models`                                            | Discovery, capability probe, profiles, residency guard      |
+| `packages/loop`                                              | The agent loop: call modes, repair, validation, guards      |
+| `packages/policy`                                            | Command classification, path rules, approval verdicts       |
+| `packages/tools`, `packages/platform`                        | Files, edits, shell, clipboard, documents, undo             |
+| `packages/web`                                               | Search chain and page reading                               |
+| `packages/memory`                                            | The shared notes folder: find, create, adopt, write, search |
+| `packages/runtime`                                           | The composition root used by every app                      |
+| `packages/app-api`                                           | The HTTP + SSE contract between the core and its apps       |
+| `apps/cli`, `apps/server`, `apps/mcp-server`, `apps/desktop` | The things you run                                          |
 
 ## License
 

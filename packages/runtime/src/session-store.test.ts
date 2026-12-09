@@ -1,0 +1,81 @@
+import { readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { createFixedClock, createSequentialIdGen, type TurnEvent } from '@sirus/contracts'
+import { createSessionStore } from './session-store.js'
+import { tempDir } from './testing/harness.js'
+
+function store() {
+  const dir = join(tempDir('sessions'), 'sessions')
+  return {
+    dir,
+    store: createSessionStore({
+      dir,
+      clock: createFixedClock(Date.parse('2026-12-09T10:00:00.000Z'), 1000),
+      idGen: createSequentialIdGen(),
+    }),
+  }
+}
+
+const event: TurnEvent = {
+  turnId: 't1',
+  seq: 0,
+  ts: '2026-12-09T10:00:00.000Z',
+  type: 'progress.note',
+  text: 'hello',
+}
+
+describe('session store', () => {
+  it('creates in the Inbox, updates, lists newest first and counts projects', async () => {
+    const { store: s, dir } = store()
+    const a = await s.create()
+    const b = await s.create({ title: 'Second', projectId: 'Home' })
+    expect(a).toMatchObject({ projectId: 'Inbox', title: 'New chat', turnIds: [] })
+    await s.update(a.id, { title: 'Renamed' })
+    expect((await s.list()).map((r) => r.id)).toEqual([a.id, b.id])
+    expect(await s.listProjects()).toEqual([
+      { id: 'Inbox', name: 'Inbox', sessionCount: 1 },
+      { id: 'Home', name: 'Home', sessionCount: 1 },
+    ])
+    expect(readdirSync(dir).filter((n) => n.endsWith('.tmp'))).toEqual([])
+  })
+
+  it('appends events, commits turns once, and skips damaged lines', async () => {
+    const { store: s, dir } = store()
+    const r = await s.create()
+    await s.appendEvents(r.id, [event, { ...event, seq: 1 }])
+    await s.appendEvents(r.id, [])
+    const { appendFile } = await import('node:fs/promises')
+    await appendFile(join(dir, `${r.id}.events.jsonl`), 'not json\n{"type":"nope"}\n')
+    await s.commitTurn(r.id, 't1', [{ role: 'user', content: 'hi' }])
+    const saved = await s.commitTurn(r.id, 't1', [{ role: 'user', content: 'hi' }])
+    expect(saved.turnIds).toEqual(['t1'])
+    const got = await s.get(r.id)
+    expect(got.events).toHaveLength(2)
+    expect(got.session.history).toHaveLength(1)
+  })
+
+  it('remembers the last prompt size with the history, and clears it when none is given', async () => {
+    const { store: s } = store()
+    const r = await s.create()
+    const history = [{ role: 'user' as const, content: 'hi' }]
+    const first = await s.commitTurn(r.id, 't1', history, {
+      lastPrompt: { tokens: 321, messageCount: 1 },
+      crumbNonce: 'nonce-0001',
+    })
+    expect(first.lastPrompt).toEqual({ tokens: 321, messageCount: 1 })
+    expect(first.crumbNonce).toBe('nonce-0001')
+    expect((await s.read(r.id)).lastPrompt).toEqual({ tokens: 321, messageCount: 1 })
+    const second = await s.commitTurn(r.id, 't2', history)
+    expect(second.lastPrompt).toBeUndefined()
+    expect(second.crumbNonce).toBe('nonce-0001')
+  })
+
+  it('rejects unknown and unsafe ids', async () => {
+    const { store: s } = store()
+    await expect(s.read('nope')).rejects.toThrow('No session')
+    await expect(s.read('../x')).rejects.toThrow('not a session id')
+    await expect(s.appendEvents('a/b', [event])).rejects.toThrow('not a session id')
+    expect(await s.list()).toEqual([])
+  })
+})

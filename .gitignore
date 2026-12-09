@@ -51,6 +51,7 @@ helpers/win/target/
 # ── Tauri / app builds ──────────────────────────────────────────────
 src-tauri/target/
 apps/*/src-tauri/target/
+apps/*/src-tauri/gen/
 
 # ── Local runtime data ──────────────────────────────────────────────
 /logs/
@@ -67,3 +68,11 @@ Thumbs.db
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# ── Throwaway M0 spikes (findings live in Docs/spikes/) ─────────────
+/spikes/
+
+# Sidecar binaries built by apps/desktop/scripts/build-sidecar.mjs
+apps/*/src-tauri/binaries/
+# Official Node builds used to make the sidecar (see build-sidecar.mjs)
+apps/desktop/.cache/

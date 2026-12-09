@@ -1,0 +1,37 @@
+{
+  "kind": "Listing",
+  "data": {
+    "children": [
+      {
+        "kind": "t3",
+        "data": {
+          "id": "abc123",
+          "title": "Local LLM tool calling that actually works with small models",
+          "selftext": "Sharing the article. Anyone else seeing flaky JSON from 7B models?",
+          "author": "llm_fan",
+          "score": 640,
+          "num_comments": 210,
+          "created_utc": 1796010000,
+          "permalink": "/r/LocalLLaMA/comments/abc123/local_llm_tool_calling_that_actually_works/",
+          "url": "https://example.com/local-llm-tool-calling",
+          "subreddit": "LocalLLaMA"
+        }
+      },
+      {
+        "kind": "t3",
+        "data": {
+          "id": "def456",
+          "title": "Qwen vs Llama for function calling in agents",
+          "selftext": "Benchmarks of function calling on local hardware.",
+          "author": "bench",
+          "score": 150,
+          "num_comments": 64,
+          "created_utc": 1795900000,
+          "permalink": "/r/LocalLLaMA/comments/def456/qwen_vs_llama_for_function_calling/",
+          "url": "https://www.reddit.com/r/LocalLLaMA/comments/def456/qwen_vs_llama_for_function_calling/",
+          "subreddit": "LocalLLaMA"
+        }
+      }
+    ]
+  }
+}

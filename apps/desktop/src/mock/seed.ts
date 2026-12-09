@@ -1,0 +1,53 @@
+import type { ModelSummary, ProjectSummary, Settings } from '@sirus/app-api'
+
+export const INBOX_ID = 'p_inbox'
+
+export const SEED_PROJECTS: readonly ProjectSummary[] = [
+  { id: INBOX_ID, name: 'Inbox', sessionCount: 0, needsYou: 0 },
+  { id: 'p_research', name: 'Research', sessionCount: 0, needsYou: 0 },
+  { id: 'p_code', name: 'Code', sessionCount: 0, needsYou: 0 },
+]
+
+const GIB = 1024 ** 3
+
+export const SEED_MODELS: readonly ModelSummary[] = [
+  {
+    name: 'qwen3:32b',
+    sizeBytes: Math.round(19.8 * GIB),
+    family: 'qwen3',
+    capabilities: { tools: true, vision: false, thinking: true, embedding: false },
+    loaded: true,
+    ownedBySirus: true,
+    contextLength: 65536,
+    loadedBytes: Math.round(23 * GIB),
+    profile: { callMode: 'native', tier: 'standard', toolBudget: 12 },
+  },
+  {
+    name: 'gemma3:12b',
+    sizeBytes: Math.round(8.1 * GIB),
+    family: 'gemma3',
+    capabilities: { tools: true, vision: true, thinking: false, embedding: false },
+    loaded: false,
+    ownedBySirus: false,
+    contextLength: 32768,
+    profile: { callMode: 'json', tier: 'small', toolBudget: 8 },
+  },
+  {
+    name: 'llama3.3:70b',
+    sizeBytes: Math.round(42.5 * GIB),
+    family: 'llama',
+    capabilities: { tools: true, vision: false, thinking: false, embedding: false },
+    loaded: false,
+    ownedBySirus: false,
+    profile: { callMode: 'native', tier: 'large', toolBudget: 16 },
+  },
+]
+
+export const SEED_SETTINGS: Settings = {
+  runtime: { kind: 'ollama', baseUrl: 'http://127.0.0.1:11434' },
+  defaultModel: 'qwen3:32b',
+  orchestrator: false,
+  search: { ddgs: true },
+  shortcut: 'Control+Option+Space',
+  workspaceRoots: ['~/Projects'],
+}

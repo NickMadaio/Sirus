@@ -1,0 +1,33 @@
+{
+  "name": "@sirus/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Web search and page reading: SearXNG, keyless fallback, Readability to Markdown, escalation.",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@sirus/contracts": "workspace:*",
+    "zod": "^4.6.7",
+    "@mozilla/readability": "^0.6.0",
+    "linkedom": "^0.18.15",
+    "turndown": "^7.2.5"
+  },
+  "devDependencies": {
+    "@types/turndown": "^5.0.6"
+  }
+}

@@ -1,0 +1,75 @@
+// SIRUS desktop shell (M10): home window, chat bar and bubble around the web front end,
+// the core server as a child process, a global shortcut, a tray icon.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod brain;
+mod bubble_drag;
+mod capabilities;
+mod commands;
+mod core_sidecar;
+mod guard;
+mod home;
+mod notify;
+mod panels;
+mod position;
+mod quit;
+mod shortcut;
+mod tray;
+
+use tauri::{Manager, RunEvent};
+
+fn main() {
+    let app = tauri::Builder::default()
+        .plugin(tauri_nspanel::init())
+        .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(guard::plugin())
+        .plugin(shortcut::plugin())
+        .manage(core_sidecar::CoreState::new())
+        .manage(quit::QuitState::default())
+        .manage(shortcut::ShortcutStore::default())
+        .manage(bubble_drag::DragStore::default())
+        .invoke_handler(tauri::generate_handler![
+            commands::core_info,
+            commands::shortcut_error,
+            commands::toggle_chatbar,
+            commands::open_home,
+            commands::hide_window,
+            commands::set_chatbar_height,
+            brain::open_brain_folder,
+            notify::notify_permission,
+            notify::notify_request_permission,
+            notify::notify_show,
+            notify::app_focused,
+            bubble_drag::bubble_drag_begin,
+            bubble_drag::bubble_drag_move,
+            bubble_drag::bubble_drag_end,
+        ])
+        .setup(|app| {
+            let handle = app.handle().clone();
+            // A failed registration is recorded and shown in home, never swallowed.
+            let _ = shortcut::apply(&handle, shortcut::DEFAULT_SHORTCUT);
+            panels::create_panels(&handle)?;
+            home::create(&handle)?;
+            home::hide_on_close(&handle);
+            tray::create(&handle)?;
+            notify::on_click(&handle);
+            core_sidecar::spawn(&handle);
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("error while building the SIRUS app");
+
+    app.run(|handle, event| match event {
+        // With every window hidden the app lives on in the tray: only an explicit quit exits.
+        RunEvent::ExitRequested { api, code, .. } => {
+            // An explicit quit first asks about any model SIRUS loaded; `begin` exits again itself.
+            if code.is_none() || quit::begin(handle) {
+                api.prevent_exit();
+            }
+        }
+        RunEvent::Exit => handle.state::<core_sidecar::CoreState>().kill(),
+        _ => {}
+    });
+}

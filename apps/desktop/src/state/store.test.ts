@@ -1,0 +1,240 @@
+/* eslint-disable @typescript-eslint/no-non-null-assertion, @typescript-eslint/prefer-promise-reject-errors, @typescript-eslint/require-await -- tests poke at partial doubles */
+import { AppApiError, type AppClient, type SessionSummary } from '@sirus/app-api'
+import { describe, expect, it, vi } from 'vitest'
+import { createMockCore } from '../mock/mock-core.js'
+import { createStore, deriveProjects, upsertSession } from './store.js'
+
+const flush = async (times = 40): Promise<void> => {
+  for (let i = 0; i < times; i += 1) await new Promise((resolve) => setTimeout(resolve, 0))
+}
+
+const make = (extra: Partial<AppClient> = {}) =>
+  createStore({ ...createMockCore({ speed: Infinity }), ...extra })
+
+const s = (
+  id: string,
+  projectId: string,
+  state: SessionSummary['state'],
+  at = '2026-12-09T10:00:00.000Z',
+): SessionSummary => ({
+  id,
+  title: id,
+  projectId,
+  state,
+  updatedAt: at,
+})
+
+describe('helpers', () => {
+  it('upserts and sorts newest first', () => {
+    const list = [s('a', 'p', 'idle', '2026-12-09T09:00:00.000Z')]
+    const added = upsertSession(list, s('b', 'p', 'idle'))
+    expect(added.map((x) => x.id)).toEqual(['b', 'a'])
+    expect(
+      upsertSession(added, s('a', 'p', 'done', '2026-12-09T11:00:00.000Z')).map((x) => x.id),
+    ).toEqual(['a', 'b'])
+  })
+
+  it('derives live project counts', () => {
+    const rows = deriveProjects(
+      [{ id: 'p', name: 'P', sessionCount: 0, needsYou: 0 }],
+      [s('a', 'p', 'waiting_approval'), s('b', 'p', 'done'), s('c', 'q', 'idle')],
+    )
+    expect(rows[0]).toMatchObject({ sessionCount: 2, needsYou: 1 })
+  })
+})
+
+describe('store: first-run status', () => {
+  it('loads it with everything else, and refreshes it on its own', async () => {
+    const mock = createMockCore({ speed: Infinity, setup: 'fresh' })
+    const store = createStore(mock)
+    expect(store.setup.value).toBeNull()
+    await store.refresh()
+    expect(store.setup.value?.firstRunNeeded).toBe(true)
+    await mock.setup.finish()
+    await store.refreshSetup()
+    expect(store.setup.value?.firstRunNeeded).toBe(false)
+  })
+
+  it('leaves setup out of the way when the core cannot say', async () => {
+    const mock = createMockCore({ speed: Infinity })
+    const store = createStore({
+      ...mock,
+      setup: { ...mock.setup, status: () => Promise.reject(new Error('older core')) },
+    })
+    await store.refresh()
+    expect(store.setup.value).toBeNull()
+    expect(store.error.value).toBeNull()
+    expect(store.projects.value.length).toBeGreaterThan(0)
+    await store.refreshSetup()
+    expect(store.setup.value).toBeNull()
+  })
+})
+
+describe('store', () => {
+  it('refreshes everything from the client', async () => {
+    const store = make()
+    await store.refresh()
+    expect(store.projects.value).toHaveLength(3)
+    expect(store.sessions.value.length).toBeGreaterThan(1)
+    expect(store.models.value.length).toBeGreaterThan(0)
+    expect(store.settings.value?.shortcut).toBe('Control+Option+Space')
+    expect(store.projectRows.value.find((p) => p.id === 'p_research')?.sessionCount).toBe(1)
+    expect(store.error.value).toBeNull()
+  })
+
+  it('opens a session by replaying its events', async () => {
+    const store = make()
+    await store.openSession('s_seed_2')
+    expect(store.selectedId.value).toBe('s_seed_2')
+    const thread = store.threads.value.get('s_seed_2')
+    expect(thread).toHaveLength(1)
+    expect(thread?.[0]?.state).toBe('done')
+  })
+
+  it('runs a live turn end to end through the stream', async () => {
+    const store = make()
+    await store.refresh()
+    const close = store.connect()
+    const created = await store.newSession('p_code')
+    expect(created?.projectId).toBe('p_code')
+    await store.send(created?.id ?? '', { text: 'research things', skill: 'research' })
+    await flush()
+    const id = created?.id ?? ''
+    const turn = store.threads.value.get(id)?.[0]
+    expect(turn?.pending?.kind).toBe('approval')
+    expect(store.needsYouSessions.value.map((x) => x.id)).toContain(id)
+    await store.answer(turn?.turnId ?? '', {
+      askId: 'ask_1',
+      kind: 'approval',
+      decision: 'approve_all',
+    })
+    await flush()
+    expect(store.threads.value.get(id)?.[0]?.state).toBe('done')
+    expect(store.connection.value).toBe('open')
+    close()
+    expect(store.connection.value).toBe('closed')
+  })
+
+  it('cancels a running turn', async () => {
+    const store = make()
+    await store.refresh()
+    store.connect()
+    const created = await store.newSession()
+    await store.send(created?.id ?? '', { text: 'research', skill: 'research' })
+    await flush()
+    const turn = store.threads.value.get(created?.id ?? '')?.[0]
+    await store.cancel(turn?.turnId ?? '')
+    await flush()
+    expect(store.threads.value.get(created?.id ?? '')?.[0]?.state).toBe('cancelled')
+  })
+
+  it('moves a session to another project', async () => {
+    const store = make()
+    await store.refresh()
+    await store.moveSession('s_seed_3', 'p_code')
+    expect(store.sessions.value.find((x) => x.id === 's_seed_3')?.projectId).toBe('p_code')
+  })
+
+  it('saves settings', async () => {
+    const store = make()
+    await store.refresh()
+    await store.saveSettings({ ...store.settings.value!, orchestrator: true })
+    expect(store.settings.value?.orchestrator).toBe(true)
+  })
+
+  it('surfaces errors and clears them on the next success', async () => {
+    const store = make({
+      startTurn: () => Promise.reject(new AppApiError('turn_running', 'Busy', 409)),
+    })
+    await store.refresh()
+    await store.send('s_seed_3', { text: 'x' })
+    expect(store.error.value).toBe('Busy')
+    await store.refresh()
+    expect(store.error.value).toBeNull()
+    const odd = make({ cancel: () => Promise.reject(new Error('plain')) })
+    await odd.cancel('t')
+    expect(odd.error.value).toBe('plain')
+    const weird = make({ cancel: () => Promise.reject('x') })
+    await weird.cancel('t')
+    expect(weird.error.value).toBe('Something went wrong')
+  })
+
+  it('returns null from newSession when creation fails', async () => {
+    const store = make({ createSession: () => Promise.reject(new Error('no')) })
+    expect(await store.newSession()).toBeNull()
+    expect(store.error.value).toBe('no')
+  })
+
+  it('reloads after the stream reconnects', async () => {
+    let status: ((s: 'reconnecting' | 'open') => void) | undefined
+    const core = createMockCore({ speed: Infinity })
+    const refresh = vi.fn(() => core.sessions())
+    const store = createStore({
+      ...core,
+      sessions: refresh,
+      stream: (_t, _s, handlers) => {
+        status = handlers?.onStatus
+        return () => undefined
+      },
+    })
+    await store.openSession('s_seed_2')
+    store.connect()
+    status?.('reconnecting')
+    expect(store.connection.value).toBe('reconnecting')
+    const before = refresh.mock.calls.length
+    status?.('open')
+    await flush(5)
+    expect(refresh.mock.calls.length).toBe(before + 1)
+  })
+
+  it('fetches projects when a session lands in an unknown one', async () => {
+    let onSession: ((s: SessionSummary) => void) | undefined
+    const core = createMockCore({ speed: Infinity })
+    const store = createStore({
+      ...core,
+      stream: (_t, session) => {
+        onSession = session
+        return () => undefined
+      },
+    })
+    await store.refresh()
+    store.connect()
+    onSession?.(s('new', 'p_unknown', 'idle'))
+    expect(store.sessions.value.some((x) => x.id === 'new')).toBe(true)
+    onSession?.(s('known', 'p_code', 'idle'))
+    await flush(3)
+  })
+
+  it('buffers live events that arrive while history loads', async () => {
+    const core = createMockCore({ speed: Infinity })
+    let onTurn: Parameters<AppClient['stream']>[0] | undefined
+    const detail = await core.session('s_seed_2')
+    const store = createStore({
+      ...core,
+      session: async () => {
+        // A live event lands mid-load: a duplicate of one already in the history.
+        const last = detail.events.at(-1)
+        if (last) onTurn?.({ sessionId: 's_seed_2', event: last })
+        return detail
+      },
+      stream: (turn) => {
+        onTurn = turn
+        return () => undefined
+      },
+    })
+    store.connect()
+    onTurn?.({ sessionId: 'unloaded', event: detail.events[0] as never })
+    await store.openSession('s_seed_2')
+    expect(store.threads.value.get('s_seed_2')?.[0]?.state).toBe('done')
+    expect(store.threads.value.has('unloaded')).toBe(false)
+  })
+})
+
+describe('immutability', () => {
+  it('is immutable: a thread update replaces the map', async () => {
+    const store = make()
+    const before = store.threads.value
+    await store.openSession('s_seed_2')
+    expect(store.threads.value).not.toBe(before)
+  })
+})

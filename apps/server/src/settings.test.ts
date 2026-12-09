@@ -1,0 +1,282 @@
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MODEL_ROLES, SettingsSchema } from '@sirus/app-api'
+import { createSirusCore } from '@sirus/runtime'
+import { parseArgs } from './args.js'
+import {
+  assertValidSettings,
+  defaultSettings,
+  defaultWorkspace,
+  toCoreConfig,
+} from './settings-config.js'
+import { createFileSettingsStore } from './settings-store.js'
+import { DEFAULT_SETTINGS } from './testing/harness.js'
+
+let dir: string
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'sirus-settings-'))
+})
+afterEach(async () => {
+  await rm(dir, { recursive: true, force: true })
+})
+
+describe('file settings store: one save at a time', () => {
+  it('keeps both changes when a quiet save and a locked read-modify-write overlap', async () => {
+    const path = join(dir, 's.json')
+    const store = createFileSettingsStore({
+      path,
+      defaults: DEFAULT_SETTINGS,
+      affectsCore: () => false,
+    })
+    const change = (patch: Partial<typeof DEFAULT_SETTINGS>, wait: number) =>
+      store.exclusive(async () => {
+        const current = await store.load()
+        await new Promise((resolve) => setTimeout(resolve, wait))
+        await store.save({ ...current, ...patch })
+      })
+    await Promise.all([change({ orchestrator: true }, 30), change({ socialX: true }, 0)])
+    const saved = SettingsSchema.parse(JSON.parse(await readFile(path, 'utf8')))
+    expect(saved).toMatchObject({ orchestrator: true, socialX: true })
+  })
+
+  it('moves a file it cannot read aside, and says so', async () => {
+    const path = join(dir, 's.json')
+    await writeFile(path, '{not json')
+    const warnings: string[] = []
+    const store = createFileSettingsStore({
+      path,
+      defaults: DEFAULT_SETTINGS,
+      onWarning: (text) => warnings.push(text),
+    })
+    await store.save(DEFAULT_SETTINGS)
+    expect(warnings.join(' ')).toContain('settings.corrupt-')
+  })
+})
+
+describe('file settings store', () => {
+  it('falls back to defaults for a missing or broken file', async () => {
+    const path = join(dir, 's.json')
+    const store = createFileSettingsStore({ path, defaults: DEFAULT_SETTINGS })
+    expect(await store.load()).toEqual(DEFAULT_SETTINGS)
+    await writeFile(path, '{not json')
+    expect(await store.load()).toEqual(DEFAULT_SETTINGS)
+    await writeFile(path, '{"orchestrator":"yes"}')
+    expect(await store.load()).toEqual(DEFAULT_SETTINGS)
+  })
+
+  it('validates before writing and tells the owner after', async () => {
+    const path = join(dir, 'nested', 's.json')
+    const onSaved = vi.fn()
+    const store = createFileSettingsStore({
+      path,
+      defaults: DEFAULT_SETTINGS,
+      validate: (settings) => {
+        if (settings.orchestrator) throw new Error('no')
+      },
+      onSaved,
+    })
+    await expect(store.save({ ...DEFAULT_SETTINGS, orchestrator: true })).rejects.toThrow('no')
+    await expect(readFile(path, 'utf8')).rejects.toThrow()
+    expect(onSaved).not.toHaveBeenCalled()
+    const saved = await store.save({ ...DEFAULT_SETTINGS, shortcut: 'Control+K' })
+    expect(onSaved).toHaveBeenCalledWith(saved)
+    expect((await store.load()).shortcut).toBe('Control+K')
+  })
+})
+
+describe('settings that do not reach the core', () => {
+  it('are saved at once, without the guard or a core rebuild', async () => {
+    const guarded = vi.fn()
+    const guard = <T>(work: () => Promise<T>): Promise<T> => {
+      guarded()
+      return work()
+    }
+    const onSaved = vi.fn()
+    const store = createFileSettingsStore({
+      path: join(dir, 'q.json'),
+      defaults: DEFAULT_SETTINGS,
+      guard,
+      onSaved,
+      affectsCore: (previous, next) => previous.shortcut !== next.shortcut,
+    })
+    await store.save({
+      ...DEFAULT_SETTINGS,
+      brainPath: '/somewhere',
+      setup: { completedSteps: ['models'] },
+    })
+    expect(guarded).not.toHaveBeenCalled()
+    expect(onSaved).not.toHaveBeenCalled()
+    expect((await store.load()).setup?.completedSteps).toEqual(['models'])
+    await store.save({ ...DEFAULT_SETTINGS, shortcut: 'Control+K' })
+    expect(guarded).toHaveBeenCalledOnce()
+    expect(onSaved).toHaveBeenCalledOnce()
+  })
+})
+
+describe('settings store guard', () => {
+  it('wraps the whole save, and a refusal writes nothing', async () => {
+    const path = join(dir, 'g.json')
+    const onSaved = vi.fn()
+    const store = createFileSettingsStore({
+      path,
+      defaults: DEFAULT_SETTINGS,
+      onSaved,
+      guard: () => Promise.reject(new Error('busy')),
+    })
+    await expect(store.save(DEFAULT_SETTINGS)).rejects.toThrow('busy')
+    await expect(readFile(path, 'utf8')).rejects.toThrow()
+    expect(onSaved).not.toHaveBeenCalled()
+  })
+})
+
+describe('settings to core config', () => {
+  it('defaults from OLLAMA_HOST and SIRUS_SEARXNG_URL', () => {
+    expect(defaultSettings({ OLLAMA_HOST: 'box' }).runtime.baseUrl).toBe('http://box:11434')
+    expect(defaultSettings({ SIRUS_SEARXNG_URL: 'http://s:1' }).search.searxngUrl).toBe(
+      'http://s:1',
+    )
+    expect(defaultSettings({}).search).toEqual({ ddgs: true })
+  })
+
+  it('builds config with keys from the environment, never the settings', () => {
+    const config = toCoreConfig(
+      {
+        ...DEFAULT_SETTINGS,
+        defaultModel: 'm',
+        search: { searxngUrl: 'http://s:1', ddgs: false },
+        workspaceRoots: ['/w', ''],
+      },
+      '/data',
+      { SIRUS_BRAVE_API_KEY: 'b', SIRUS_TAVILY_API_KEY: 't', SIRUS_OPENAI_API_KEY: 'k' },
+      '/home/u',
+    )
+    expect(config).toEqual({
+      runtime: { kind: 'ollama', baseUrl: 'http://127.0.0.1:11434', apiKey: 'k' },
+      dataDir: '/data',
+      workspaceRoots: ['/w'],
+      searxngUrl: 'http://s:1',
+      ddgs: false,
+      search: { braveApiKey: 'b', tavilyApiKey: 't' },
+      defaultModel: 'm',
+      social: { x: false },
+      computer: { enabled: false },
+    })
+  })
+
+  it('passes social X, roles and the router policy to the core', () => {
+    const config = toCoreConfig(
+      {
+        ...DEFAULT_SETTINGS,
+        socialX: true,
+        roles: { coder: 'qwen3-coder', small: 'phi' },
+        routerPolicy: { rules: [] },
+      },
+      '/data',
+      {},
+      '/h',
+    )
+    expect(config).toMatchObject({
+      social: { x: true },
+      roles: { coder: 'qwen3-coder', small: 'phi' },
+      routerPolicy: { rules: [] },
+    })
+  })
+
+  it('computer use is off by default, and the setting turns it on for the core', () => {
+    expect(defaultSettings({}).computerUse).toBeUndefined()
+    const off = toCoreConfig(DEFAULT_SETTINGS, '/data', {}, '/h')
+    expect(off).toMatchObject({ computer: { enabled: false } })
+    const on = toCoreConfig({ ...DEFAULT_SETTINGS, computerUse: true }, '/data', {}, '/h')
+    expect(on).toMatchObject({ computer: { enabled: true } })
+    expect(() => {
+      assertValidSettings({ ...DEFAULT_SETTINGS, computerUse: true }, '/data', {}, '/h')
+    }).not.toThrow()
+  })
+
+  it('saves and loads computerUse, and refuses a value that is not a boolean', async () => {
+    const path = join(dir, 'computer.json')
+    const store = createFileSettingsStore({ path, defaults: DEFAULT_SETTINGS })
+    await store.save({ ...DEFAULT_SETTINGS, computerUse: true })
+    expect((await store.load()).computerUse).toBe(true)
+    expect(SettingsSchema.safeParse({ ...DEFAULT_SETTINGS, computerUse: 'yes' }).success).toBe(
+      false,
+    )
+    expect(SettingsSchema.parse(DEFAULT_SETTINGS).computerUse).toBeUndefined()
+  })
+
+  it('knows every router role, refuses an unknown one, and survives a bad policy', () => {
+    const roles = Object.fromEntries(MODEL_ROLES.map((role) => [role, 'm']))
+    expect(SettingsSchema.safeParse({ ...DEFAULT_SETTINGS, roles }).success).toBe(true)
+    expect(SettingsSchema.safeParse({ ...DEFAULT_SETTINGS, roles: { huge: 'm' } }).success).toBe(
+      false,
+    )
+    const bad = { ...DEFAULT_SETTINGS, roles, routerPolicy: { nonsense: true } }
+    expect(() => {
+      assertValidSettings(bad, '/data', {}, '/h')
+    }).not.toThrow()
+    const core = createSirusCore(toCoreConfig(bad, '/data', {}, '/h'))
+    expect(core).toBeDefined()
+  })
+
+  it('uses ~/SIRUS Workspace, outside the data folder, when none is set', () => {
+    const roots = toCoreConfig(DEFAULT_SETTINGS, '/data', {}, '/home/u').workspaceRoots
+    expect(roots).toEqual(['/home/u/SIRUS Workspace'])
+    expect(defaultWorkspace('/home/u')).toBe('/home/u/SIRUS Workspace')
+    expect(roots[0]?.startsWith('/data')).toBe(false)
+    const own = toCoreConfig({ ...DEFAULT_SETTINGS, workspaceRoots: ['/mine'] }, '/data', {}, '/h')
+    expect(own.workspaceRoots).toEqual(['/mine'])
+  })
+
+  it('rejects bad values', () => {
+    expect(() => {
+      assertValidSettings(DEFAULT_SETTINGS, '/data', {}, '/home/u')
+    }).not.toThrow()
+    expect(() => {
+      assertValidSettings({ ...DEFAULT_SETTINGS, workspaceRoots: ['relative'] }, '/data', {}, '/h')
+    }).toThrow()
+    expect(() => {
+      assertValidSettings(
+        { ...DEFAULT_SETTINGS, runtime: { kind: 'ollama', baseUrl: 'nope' } },
+        '/data',
+        {},
+        '/h',
+      )
+    }).toThrow()
+  })
+})
+
+describe('parseArgs', () => {
+  it('reads the flags and SIRUS_PORT', () => {
+    expect(
+      parseArgs(
+        [
+          '--port',
+          '8123',
+          '--data-dir',
+          '/d',
+          '--dev-origin',
+          'http://localhost:5173/x',
+          '--dev-origin',
+          'http://127.0.0.1:5173',
+        ],
+        {},
+      ),
+    ).toEqual({
+      port: 8123,
+      dataDir: '/d',
+      devOrigins: ['http://localhost:5173', 'http://127.0.0.1:5173'],
+    })
+    expect(parseArgs([], { SIRUS_PORT: '9001' }).port).toBe(9001)
+    expect(parseArgs(['--port', '1'], { SIRUS_PORT: '9001' }).port).toBe(1)
+    expect(parseArgs([], {})).toEqual({ port: undefined, dataDir: undefined, devOrigins: [] })
+  })
+
+  it('rejects unknown flags, missing values and bad ports', () => {
+    expect(() => parseArgs(['--nope', '1'], {})).toThrow('Unknown option')
+    expect(() => parseArgs(['--port'], {})).toThrow('needs a value')
+    expect(() => parseArgs(['--port', 'x'], {})).toThrow()
+    expect(() => parseArgs(['--dev-origin', 'not a url'], {})).toThrow()
+  })
+})

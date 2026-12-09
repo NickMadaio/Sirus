@@ -1,0 +1,70 @@
+// The composition root: one `createSirusCore(config)` that the CLI and the HTTP server both use.
+export { createSirusCore, type SirusCore, type SirusCoreSessions } from './core.js'
+export {
+  RUNTIME_KINDS,
+  SKILLS,
+  SirusCoreConfigSchema,
+  SkillSchema,
+  type ConcreteSkill,
+  type RuntimeSettings,
+  type Skill,
+  type SirusCoreConfig,
+  type SirusCoreConfigInput,
+} from './config.js'
+export { dataDirs, type DataDirs, type SirusCoreDeps } from './assemble.js'
+export {
+  AnswerPayloadSchema,
+  type AnswerPayload,
+  type AnswerResult,
+  type Confirmation,
+} from './answers.js'
+export {
+  DEFAULT_PROJECT,
+  SessionRecordSchema,
+  createSessionStore,
+  type ProjectSummary,
+  type SessionPatch,
+  type SessionRecord,
+  type SessionStore,
+  type SessionWithEvents,
+} from './session-store.js'
+export {
+  StartTurnOptionsSchema,
+  type CoreEvent,
+  type Health,
+  type SessionSummary,
+  type StartTurnOptions,
+  type StartedTurn,
+} from './turn-types.js'
+export {
+  summarizeModels,
+  type ModelSummary,
+  type ModelsReport,
+  type ProfileSummary,
+} from './models-summary.js'
+export { LoadRefusedError } from './target.js'
+export { routeSkill, resolveSkill } from './skills.js'
+export {
+  checkLoadSafety,
+  type LoadGuardInput,
+  type LoadGuardResult,
+  type LoadRefusalReason,
+} from './load-guard.js'
+export { createDefaultProfile, type DefaultProfileInputs } from './default-profile.js'
+export { exchangeMessages, historyBudgetChars, trimHistory } from './history.js'
+export { formatBytes } from './format-bytes.js'
+export {
+  DEFAULT_OLLAMA_URL,
+  normalizeOllamaHost,
+  ollamaUrlFromEnv,
+  resolveSirusHome,
+  type PathEnv,
+} from './env-defaults.js'
+export {
+  checkComputerPermissions,
+  isHelperInstalled,
+  permissionsUnavailable,
+  type PermissionsDeps,
+  type PermissionsLookup,
+  type PermissionsReport,
+} from './computer-permissions.js'

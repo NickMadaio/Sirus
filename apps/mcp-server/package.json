@@ -1,0 +1,36 @@
+{
+  "name": "@sirus/mcp-server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "SIRUS as a stdio MCP server, so other apps (such as ORION) can hand it tasks and watch them.",
+  "bin": {
+    "sirus-mcp": "./dist/bin.js",
+    "sirus-mcp-client": "./dist/client/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/bin.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.5.0",
+    "@modelcontextprotocol/client": "2.5.0",
+    "@sirus/contracts": "workspace:*",
+    "@sirus/runtime": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./client": {
+      "types": "./dist/client/reference-client.d.ts",
+      "default": "./dist/client/reference-client.js"
+    }
+  }
+}

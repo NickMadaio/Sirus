@@ -1,0 +1,34 @@
+{
+  "name": "@sirus/desktop",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The SIRUS small app: home window, chat bar and floating bubble (web front end, wrapped by Tauri).",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "tauri": "tauri",
+    "build:sidecar": "node scripts/build-sidecar.mjs",
+    "bundle": "node scripts/bundle-app.mjs",
+    "build:helper": "node scripts/build-helper.mjs"
+  },
+  "dependencies": {
+    "@preact/signals": "^2.11.4",
+    "@sirus/app-api": "workspace:*",
+    "@sirus/contracts": "workspace:*",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-global-shortcut": "^2.4.1",
+    "@tauri-apps/plugin-shell": "^2.6.0",
+    "preact": "^11.3.0"
+  },
+  "devDependencies": {
+    "@babel/core": "^7.28.0",
+    "@preact/preset-vite": "^2.10.6",
+    "@tauri-apps/cli": "^2.13.0",
+    "@testing-library/preact": "^3.2.6",
+    "esbuild": "^0.28.2",
+    "happy-dom": "^21.0.4",
+    "vite": "^8.4.2"
+  }
+}

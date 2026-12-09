@@ -1,0 +1,94 @@
+import type {
+  ApprovalRequest,
+  Artifact,
+  Plan,
+  Question,
+  Source,
+  TurnEnding,
+  TurnState,
+  TurnStats,
+} from '@sirus/contracts'
+
+export type ToolStatus = 'running' | 'ok' | 'error' | 'denied' | 'cancelled'
+
+export interface ToolCardView {
+  readonly kind: 'tool'
+  readonly callId: string
+  readonly name: string
+  readonly label: string
+  readonly args: Readonly<Record<string, unknown>>
+  readonly reason?: string
+  readonly stepId?: string
+  readonly status: ToolStatus
+  readonly summary?: string
+  readonly durationMs?: number
+  readonly errorMessage?: string
+  readonly untrusted?: boolean
+}
+
+export interface NoteView {
+  readonly kind: 'note'
+  readonly seq: number
+  readonly text: string
+  readonly stepId?: string
+}
+
+export interface SubtaskView {
+  readonly kind: 'subtask'
+  readonly subtaskId: string
+  readonly title: string
+  readonly model: string
+  readonly state: 'running' | 'done' | 'failed' | 'cancelled'
+  readonly summary?: string
+}
+
+export interface ArtifactView {
+  readonly kind: 'artifact'
+  readonly artifact: Artifact
+}
+
+export type TimelineItem = ToolCardView | NoteView | SubtaskView | ArtifactView
+
+export type PendingAsk =
+  | { readonly kind: 'approval'; readonly request: ApprovalRequest }
+  | { readonly kind: 'question'; readonly question: Question }
+
+export interface TurnErrorView {
+  readonly code: string
+  readonly message: string
+  readonly recoverable: boolean
+}
+
+/** Everything a surface draws for one turn. Built only by `reduceTurn`. */
+export interface TurnView {
+  readonly turnId: string
+  /** Seq of the last event applied; later duplicates are ignored. */
+  readonly seq: number
+  readonly prompt: string
+  readonly mode: 'chat' | 'work'
+  readonly model: string
+  readonly startedAt: string
+  readonly state: TurnState
+  readonly plan: Plan | null
+  readonly activeStepId: string | null
+  readonly timeline: readonly TimelineItem[]
+  readonly pending: PendingAsk | null
+  /** The final summary: the answer text. */
+  readonly answer: string | null
+  readonly sources: readonly Source[]
+  readonly assumptions: readonly string[]
+  readonly couldNotDo: readonly string[]
+  readonly ending: TurnEnding | null
+  readonly stats: TurnStats | null
+  readonly error: TurnErrorView | null
+}
+
+const TERMINAL = new Set<TurnState>(['done', 'failed', 'cancelled'])
+
+export function isTerminal(view: TurnView): boolean {
+  return TERMINAL.has(view.state)
+}
+
+export function isRunning(view: TurnView): boolean {
+  return !isTerminal(view)
+}

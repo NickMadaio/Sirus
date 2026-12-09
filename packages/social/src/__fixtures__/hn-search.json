@@ -1,0 +1,51 @@
+{
+  "hits": [
+    {
+      "objectID": "41000001",
+      "title": "Show HN: Local LLM tool calling that actually works with small models",
+      "url": "https://example.com/local-llm-tool-calling",
+      "author": "tinker",
+      "points": 412,
+      "num_comments": 187,
+      "created_at_i": 1796000000,
+      "story_text": null
+    },
+    {
+      "objectID": "41000002",
+      "title": "Ask HN: Which local model is best for tool calling?",
+      "url": null,
+      "author": "asker",
+      "points": 96,
+      "num_comments": 143,
+      "created_at_i": 1796100000,
+      "story_text": "<p>I run Ollama on a Mac and my agent keeps breaking JSON tool calls.</p>"
+    },
+    {
+      "objectID": "41000003",
+      "title": "Local LLM tool calling that actually works with small models",
+      "url": "https://example.com/local-llm-tool-calling?utm_source=hn",
+      "author": "reposter",
+      "points": 3,
+      "num_comments": 0,
+      "created_at_i": 1796050000
+    },
+    {
+      "objectID": "41000004",
+      "title": "Quantization hurts structured output more than you think",
+      "url": "https://example.org/quantization-structured-output",
+      "author": "bits",
+      "points": 58,
+      "num_comments": 22,
+      "created_at_i": 1795000000
+    },
+    {
+      "objectID": "41000005",
+      "title": "Cooking with cast iron",
+      "url": "https://example.net/cast-iron",
+      "author": "chef",
+      "points": 900,
+      "num_comments": 300,
+      "created_at_i": 1796000000
+    }
+  ]
+}

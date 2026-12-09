@@ -1,0 +1,283 @@
+import { SirusError, parseContract, toIsoTimestamp, type AskRequest } from '@sirus/contracts'
+import { createOwnership, OWNERSHIP_POLL_MS, type Ownership } from '@sirus/models'
+import type { UndoResult } from '@sirus/tools'
+import { createActiveTurns } from './active-turns.js'
+import type { AnswerResult } from './answers.js'
+import { assemble, type Assembly, type SirusCoreDeps } from './assemble.js'
+import { SirusCoreConfigSchema, type SirusCoreConfig, type SirusCoreConfigInput } from './config.js'
+import { summarizeModels, type ModelsReport } from './models-summary.js'
+import { createPendingAsks } from './pending-asks.js'
+import { trackOwnership } from './owned-provider.js'
+import { createRouting } from './routing.js'
+import { createSessionNotes } from './session-memory.js'
+import { createSessionStore, type SessionPatch, type SessionStore } from './session-store.js'
+import { beginTurn, type StartContext } from './turn-start.js'
+import {
+  StartTurnOptionsSchema,
+  type CoreEvent,
+  type Health,
+  type SessionSummary,
+  type StartTurnOptions,
+  type StartedTurn,
+} from './turn-types.js'
+
+export interface SirusCoreSessions {
+  create(input?: { title?: string; projectId?: string }): Promise<SessionSummary>
+  /** Newest first. */
+  list(projectId?: string): Promise<readonly SessionSummary[]>
+  /** The session and every event of every turn, in order. */
+  get(id: string): Promise<{
+    session: SessionSummary
+    events: Awaited<ReturnType<SessionStore['get']>>['events']
+  }>
+  update(id: string, patch: SessionPatch): Promise<SessionSummary>
+  listProjects(): ReturnType<SessionStore['listProjects']>
+}
+
+/** The one API the CLI and the HTTP server share. */
+export interface SirusCore {
+  readonly sessions: SirusCoreSessions
+  /** Start a turn. Fails with `validation` if the session already has one running. */
+  startTurn(sessionId: string, options: StartTurnOptions): Promise<StartedTurn>
+  /**
+   * Answer the card or question a turn is waiting on. Free text goes through the verdict parser;
+   * a reading by a model comes back as `reason: 'confirm'` with a question to put to the user.
+   */
+  answer(turnId: string, payload: unknown): Promise<AnswerResult>
+  /** The card or question a turn is waiting on, if any. */
+  pendingAsk(turnId: string): AskRequest | undefined
+  cancel(turnId: string): void
+  /** Add a message the model sees at its next step. */
+  steer(turnId: string, text: string): void
+  /** Undo a turn's file changes; the most recent turn when none is named. */
+  undo(turnId?: string): Promise<UndoResult>
+  models(): Promise<ModelsReport>
+  /**
+   * Unload one model that SIRUS itself loaded, now. Refused (a `validation` error marked as a
+   * conflict) when SIRUS did not load it, when it is not loaded, when a turn is running, or when
+   * the runtime has nothing to unload. It never touches any other model.
+   */
+  unloadModel(name: string): Promise<void>
+  health(): Promise<Health>
+  /** Hear every turn event and session change as it happens. Returns the unsubscribe. */
+  subscribe(listener: (event: CoreEvent) => void): () => void
+  /** Cancel running turns and flush the trace. */
+  close(): Promise<void>
+}
+
+function toSummary(
+  record: Awaited<ReturnType<SessionStore['read']>>,
+  running: { readonly state: SessionSummary['state']; readonly turnId: string } | undefined,
+): SessionSummary {
+  const rest = {
+    id: record.id,
+    title: record.title,
+    projectId: record.projectId,
+    createdAt: record.createdAt,
+    updatedAt: record.updatedAt,
+    turnIds: record.turnIds,
+  }
+  return running === undefined
+    ? { ...rest, state: 'idle' }
+    : { ...rest, state: running.state, activeTurnId: running.turnId }
+}
+
+/** Assemble the core from config. Nothing runs and no file is written until it is used. */
+export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps = {}): SirusCore {
+  const config: SirusCoreConfig = parseContract(SirusCoreConfigSchema, input, 'SIRUS config')
+  const ownership = deps.ownership ?? createOwnership()
+  const assembled = assemble(config, deps)
+  const assembly = {
+    ...assembled,
+    provider: trackOwnership(assembled.provider, ownership, () => assembled.clock.now()),
+  }
+  const store = createSessionStore({
+    dir: assembly.dirs.sessions,
+    clock: assembly.clock,
+    idGen: assembly.idGen,
+  })
+  const active = createActiveTurns()
+  const pending = createPendingAsks()
+  let claimed: ReadonlySet<string> = new Set()
+  let listeners: readonly ((event: CoreEvent) => void)[] = []
+
+  const emit = (event: CoreEvent): void => {
+    for (const listener of listeners) {
+      try {
+        listener(event)
+      } catch {
+        // A subscriber's failure never stops a turn.
+      }
+    }
+  }
+  const summaryOf = async (id: string): Promise<SessionSummary> => {
+    const turn = active.bySession(id)
+    const running = turn === undefined ? undefined : { state: turn.state, turnId: turn.turnId }
+    return toSummary(await store.read(id), running)
+  }
+  const routing = createRouting({
+    provider: assembly.provider,
+    profiles: assembly.profiles,
+    clock: assembly.clock,
+    keepAliveSeconds: config.keepAliveSeconds,
+    roles: config.roles,
+    policy: config.routerPolicy,
+    computerAvailable: assembly.kit.computer.availability.available,
+  })
+  const emitSession = (id: string): void => {
+    void summaryOf(id).then(
+      (session) => {
+        emit({ type: 'session', session })
+      },
+      () => undefined,
+    )
+  }
+
+  const stopWatching = watchOwnership(assembly, ownership)
+  const startContext: StartContext = {
+    assembly,
+    config,
+    deps,
+    store,
+    active,
+    pending,
+    routing,
+    ownership,
+    notes: deps.brain === undefined ? undefined : createSessionNotes(deps.brain),
+    publish: (sessionId, event) => {
+      emit({ type: 'turn', sessionId, event })
+    },
+    emitSession,
+  }
+
+  return {
+    sessions: {
+      create: async (options) => summaryOf((await store.create(options)).id),
+      list: async (projectId) =>
+        Promise.all((await store.list(projectId)).map((record) => summaryOf(record.id))),
+      get: async (id) => ({ session: await summaryOf(id), events: (await store.get(id)).events }),
+      update: async (id, patch) => {
+        await store.update(id, patch)
+        return summaryOf(id)
+      },
+      listProjects: () => store.listProjects(),
+    },
+    async startTurn(sessionId, rawOptions) {
+      if (claimed.has(sessionId) || active.bySession(sessionId) !== undefined) {
+        throw new SirusError('validation', 'This session already has a turn running.', {
+          details: { conflict: true },
+        })
+      }
+      claimed = new Set([...claimed, sessionId])
+      const release = (): void => {
+        claimed = new Set([...claimed].filter((id) => id !== sessionId))
+      }
+      try {
+        return await beginTurn(startContext, rawOptions, sessionId, release)
+      } catch (error) {
+        release()
+        throw error
+      }
+    },
+    answer: (turnId, payload) => pending.answer(turnId, payload, active.get(turnId)?.reader),
+    pendingAsk: (turnId) => pending.pending(turnId),
+    cancel(turnId) {
+      const turn = active.get(turnId)
+      if (turn === undefined) throw new SirusError('validation', `No running turn "${turnId}".`)
+      turn.controller.abort()
+    },
+    steer(turnId, text) {
+      if (active.get(turnId) === undefined) {
+        throw new SirusError('validation', `No running turn "${turnId}".`)
+      }
+      const message = parseContract(StartTurnOptionsSchema.shape.text, text, 'steering text')
+      active.enqueue(turnId, {
+        type: 'message',
+        turnId,
+        ts: toIsoTimestamp(assembly.clock.now()),
+        text: message,
+      })
+    },
+    undo: (turnId) => assembly.checkpoints.undo(turnId),
+    models: () =>
+      summarizeModels(assembly.provider, assembly.profiles, ownership, assembly.clock.now()),
+    unloadModel: (name) =>
+      unloadOwned({
+        provider: assembly.provider,
+        ownership,
+        busy: () => claimed.size > 0 || active.count() > 0,
+        name,
+        nowMs: assembly.clock.now(),
+      }),
+    health: () => checkHealth(assembly, config),
+    subscribe(listener) {
+      listeners = [...listeners, listener]
+      return () => {
+        listeners = listeners.filter((entry) => entry !== listener)
+      }
+    },
+    async close() {
+      stopWatching()
+      for (const id of claimed) active.bySession(id)?.controller.abort()
+      assembly.kit.computer.close()
+      await assembly.trace.close().catch(() => undefined)
+    },
+  }
+}
+
+/** Keeps ownership honest between requests: a look at the runtime every `OWNERSHIP_POLL_MS`. */
+function watchOwnership(assembly: Assembly, ownership: Ownership): () => void {
+  const timer = setInterval(() => {
+    if (!ownership.tracking() || assembly.provider.kind !== 'ollama') return
+    void assembly.provider.loadedModels().then(
+      (loaded) => {
+        ownership.observe(loaded, assembly.clock.now())
+      },
+      () => undefined,
+    )
+  }, OWNERSHIP_POLL_MS)
+  timer.unref()
+  return () => {
+    clearInterval(timer)
+  }
+}
+
+function conflict(message: string): SirusError {
+  return new SirusError('validation', message, { details: { conflict: true } })
+}
+
+interface UnloadInput {
+  readonly provider: Assembly['provider']
+  readonly ownership: Ownership
+  /** Asked after the runtime was read, so a turn that began meanwhile still counts. */
+  readonly busy: () => boolean
+  readonly name: string
+  readonly nowMs: number
+}
+
+/** The checks, in order, before SIRUS asks the runtime to drop a model. Only its own. */
+async function unloadOwned(input: UnloadInput): Promise<void> {
+  const { provider, ownership, name } = input
+  if (provider.kind !== 'ollama' || provider.unloadModel === undefined) {
+    throw conflict('This runtime keeps nothing resident, so there is nothing to unload.')
+  }
+  const loaded = await provider.loadedModels()
+  ownership.observe(loaded, input.nowMs)
+  if (!loaded.some((model) => model.name === name)) throw conflict(`${name} is not loaded.`)
+  if (!ownership.isOwned(name)) {
+    throw conflict(`SIRUS did not load ${name}, so it will not unload it.`)
+  }
+  if (input.busy()) {
+    throw conflict(`A chat is still running, so ${name} was left loaded.`)
+  }
+  await provider.unloadModel(name)
+}
+
+async function checkHealth(assembly: Assembly, config: SirusCoreConfig): Promise<Health> {
+  const reachable = await assembly.provider.loadedModels().then(
+    () => true,
+    () => false,
+  )
+  const { kind, baseUrl } = config.runtime
+  return { ok: reachable, runtime: { kind, baseUrl, reachable } }
+}

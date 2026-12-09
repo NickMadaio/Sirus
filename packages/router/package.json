@@ -1,0 +1,28 @@
+{
+  "name": "@sirus/router",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The router: a policy table, then a small model picking skill and model, escalation signals, and depth-1 delegation.",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@sirus/contracts": "workspace:*",
+    "zod": "^4.6.7",
+    "@sirus/models": "workspace:*"
+  }
+}

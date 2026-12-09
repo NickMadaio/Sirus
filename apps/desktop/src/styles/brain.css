@@ -1,0 +1,184 @@
+/* ── Brain view ──────────────────────────────────────── */
+.brain,
+.brain-empty {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  padding: 8px 32px 24px;
+}
+.brain-empty {
+  align-items: flex-start;
+  gap: 12px;
+  color: var(--text-soft);
+}
+.brain-empty h2 {
+  margin: 0;
+  font: 500 17px var(--font-display);
+  color: var(--text);
+}
+.brain-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 12px;
+}
+.brain-where {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  font-size: 11.5px;
+  color: var(--text-dim);
+}
+.brain-where code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 12px var(--font-mono);
+  color: var(--text-soft);
+}
+.brain-actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.brain-body {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+  gap: 20px;
+  flex: 1;
+  min-height: 0;
+}
+.brain-side,
+.brain-note {
+  min-height: 0;
+  overflow-y: auto;
+}
+.brain-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  margin-bottom: 8px;
+  border-radius: 10px;
+  color: var(--text-dim);
+  border: 1px solid var(--line);
+}
+.brain-search:focus-within {
+  border-color: rgb(var(--chat-rgb) / 0.55);
+}
+.brain-search input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  outline: none;
+}
+.note-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.note-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 7px 10px;
+  text-align: left;
+  border-radius: 10px;
+  transition: background var(--t-fast);
+}
+.note-row:hover {
+  background: rgba(255, 255, 255, 0.04);
+}
+.note-row-on {
+  background: rgb(var(--chat-rgb) / 0.1);
+}
+.note-row-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.note-row-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--text-dim);
+}
+.note-head {
+  margin-bottom: 14px;
+}
+.note-title {
+  margin: 0 0 4px;
+  font: 500 22px/1.25 var(--font-display);
+}
+.note-meta {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--text-dim);
+}
+.note-meta code {
+  font: 11.5px var(--font-mono);
+}
+.note-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.note-tags li {
+  padding: 2px 9px;
+  border-radius: 999px;
+  font: 600 10px var(--font-mono);
+  color: var(--violet);
+  border: 1px solid rgb(var(--violet-rgb) / 0.4);
+}
+.note-none,
+.note-cut {
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+.backlinks {
+  margin-top: 24px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.backlinks ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.note-path {
+  margin-left: 10px;
+  font-size: 11.5px;
+  color: var(--text-dim);
+}
+.wikilink {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-color: rgb(var(--accent-rgb) / 0.3);
+  text-underline-offset: 3px;
+  font: inherit;
+}
+.wikilink-missing {
+  color: var(--text-soft);
+  text-decoration-style: dotted;
+}
+
+.needs.brain-on {
+  color: var(--chat);
+  background: rgb(var(--chat-rgb) / 0.08);
+}

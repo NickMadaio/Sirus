@@ -1,0 +1,12 @@
+{
+  "hits": [
+    {
+      "objectID": "41000099",
+      "author": "commenter",
+      "points": null,
+      "created_at_i": 1796200000,
+      "comment_text": "I had better luck with grammar-constrained decoding for local llm tool calling &amp; qwen.",
+      "story_title": "Ask HN: Which local model is best for tool calling?"
+    }
+  ]
+}

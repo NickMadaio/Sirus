@@ -1,0 +1,30 @@
+{
+  "name": "@sirus/tools",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Built-in tools: files, search/replace edits, shell, clipboard, documents, and checkpoints for undo.",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@sirus/contracts": "workspace:*",
+    "zod": "^4.6.7",
+    "@sirus/platform": "workspace:*",
+    "unpdf": "^3.0.0",
+    "mammoth": "^1.13.1"
+  }
+}

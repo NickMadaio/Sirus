@@ -1,0 +1,133 @@
+import type { AnswerBody, RouteName, Settings, StartTurnBody } from '@sirus/app-api'
+import type { AnswerPayload, SirusCore, StartTurnOptions } from '@sirus/runtime'
+import type { SetupService } from '@sirus/setup'
+import { HttpError } from './errors.js'
+import { toApiHealth, toApiModels, toApiProjects, toApiSession } from './mappers.js'
+import type { BrainService } from './brain-service.js'
+import { createBrainHandlers } from './brain-handlers.js'
+import { createSetupHandlers } from './setup-handlers.js'
+import type { SettingsStore } from './settings-store.js'
+
+export interface RouteInput {
+  readonly params: Readonly<Record<string, string>>
+  readonly query: unknown
+  readonly body: unknown
+}
+
+export type Handler = (input: RouteInput) => Promise<unknown>
+
+export interface HandlerDeps {
+  readonly core: SirusCore
+  readonly settingsStore: SettingsStore
+  readonly version: string
+  /** First-run setup (also what `sirus setup` runs). */
+  readonly setup: SetupService
+  /** The read-only brain viewer. */
+  readonly brain: BrainService
+}
+
+const param = (input: RouteInput, name: string): string => input.params[name] ?? ''
+
+/**
+ * What the core takes for a turn: only the fields the caller set, and the orchestrator checkbox
+ * (the turn's own value, else the app's setting).
+ */
+export function toTurnOptions(body: StartTurnBody, orchestrator: boolean): StartTurnOptions {
+  return {
+    text: body.text,
+    orchestrator,
+    ...(body.model === undefined ? {} : { model: body.model }),
+    ...(body.numCtx === undefined ? {} : { numCtx: body.numCtx }),
+    ...(body.callMode === undefined ? {} : { callMode: body.callMode }),
+    ...(body.skill === undefined ? {} : { skill: body.skill }),
+  }
+}
+
+/** The answer in the core's shape; empty text is no text. */
+export function toAnswerPayload(body: AnswerBody): AnswerPayload {
+  const text = body.text === undefined || body.text === '' ? undefined : body.text
+  if (body.kind === 'question') {
+    return {
+      kind: 'question',
+      askId: body.askId,
+      ...(body.choice === undefined ? {} : { choice: body.choice }),
+      ...(text === undefined ? {} : { text }),
+    }
+  }
+  return {
+    kind: 'approval',
+    askId: body.askId,
+    ...(body.decision === undefined ? {} : { decision: body.decision }),
+    ...(body.itemIds === undefined ? {} : { itemIds: body.itemIds }),
+    ...(text === undefined ? {} : { text }),
+  }
+}
+
+async function answerTurn(core: SirusCore, turnId: string, body: AnswerBody): Promise<unknown> {
+  const result = await core.answer(turnId, toAnswerPayload(body))
+  if (result.accepted) return { accepted: true }
+  if (result.reason === 'confirm') {
+    // The core parked a yes/no reading; the stream carries no event for it, so say it here.
+    throw new HttpError(409, 'confirmation_needed', result.confirmation.question.prompt)
+  }
+  const status = result.reason === 'unclear' ? 422 : 409
+  throw new HttpError(status, `answer_${result.reason}`, result.message)
+}
+
+export function createHandlers(deps: HandlerDeps): Record<RouteName, Handler> {
+  const { core, settingsStore, version } = deps
+  return {
+    ...createSetupHandlers(deps.setup),
+    ...createBrainHandlers(deps.brain),
+    health: async () => toApiHealth(await core.health(), version),
+    models: async () => toApiModels(await core.models()),
+    unloadModel: async (input) => {
+      const { model } = input.body as { model: string }
+      await core.unloadModel(model)
+      return { unloaded: true, model }
+    },
+    projects: async () => {
+      const [projects, sessions] = await Promise.all([
+        core.sessions.listProjects(),
+        core.sessions.list(),
+      ])
+      return toApiProjects(projects, sessions)
+    },
+    sessions: async (input) => {
+      const { project } = input.query as { project?: string }
+      return (await core.sessions.list(project)).map(toApiSession)
+    },
+    createSession: async (input) =>
+      toApiSession(
+        await core.sessions.create(input.body as { title?: string; projectId?: string }),
+      ),
+    session: async (input) => {
+      const detail = await core.sessions.get(param(input, 'id'))
+      return { session: toApiSession(detail.session), events: detail.events }
+    },
+    patchSession: async (input) =>
+      toApiSession(
+        await core.sessions.update(
+          param(input, 'id'),
+          input.body as { title?: string; projectId?: string },
+        ),
+      ),
+    startTurn: async (input) => {
+      const body = input.body as StartTurnBody
+      const orchestrator = body.orchestrator ?? (await settingsStore.load()).orchestrator
+      const started = await core.startTurn(param(input, 'id'), toTurnOptions(body, orchestrator))
+      return { turnId: started.turnId }
+    },
+    answer: (input) => answerTurn(core, param(input, 'turnId'), input.body as AnswerBody),
+    cancel: (input) => {
+      core.cancel(param(input, 'turnId'))
+      return Promise.resolve({ accepted: true })
+    },
+    steer: (input) => {
+      core.steer(param(input, 'turnId'), (input.body as { text: string }).text)
+      return Promise.resolve({ accepted: true })
+    },
+    settings: () => settingsStore.load(),
+    putSettings: (input) => settingsStore.save(input.body as Settings),
+  }
+}

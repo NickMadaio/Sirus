@@ -1,0 +1,16 @@
+data: {"choices":[{"index":0,"delta":{"role":"assistant","content":""},"finish_reason":null}]}
+
+data: {"choices":[{"index":0,"delta":{"reasoning_content":"Thinking."},"finish_reason":null}]}
+
+: keep-alive comment
+
+data: {"choices":[{"index":0,"delta":{"content":"Hello"},"finish_reason":null}]}
+
+data: {"choices":[{"index":0,"delta":{"content":" there"},"finish_reason":null}]}
+
+data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}
+
+data: {"choices":[],"usage":{"prompt_tokens":14,"completion_tokens":5},"timings":{"prompt_ms":40.5,"predicted_ms":120.25}}
+
+data: [DONE]
+

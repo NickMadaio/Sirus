@@ -1,0 +1,98 @@
+import { describe, expect, it } from 'vitest'
+import { createToolRegistry, defineTool, toolOk, type ToolDefinition } from '@sirus/contracts'
+import { z } from 'zod'
+import { computerAvailability } from './computer-availability.js'
+import type { ComputerKit } from './computer-kit.js'
+import { routeSkill, promptForSkill, toolsForSkill, type ToolKit } from './skills.js'
+import { createRouting } from './routing.js'
+import { scriptedProvider } from './testing/harness.js'
+
+const tool = (name: string): ToolDefinition =>
+  defineTool({
+    name,
+    description: name,
+    inputSchema: z.strictObject({}),
+    tier: 'auto',
+    sideEffects: 'none',
+    run: () => Promise.resolve(toolOk('ok')),
+  })
+
+const kitWith = (availability: ComputerKit['availability']): ToolKit => ({
+  getTime: tool('get_time'),
+  coding: [tool('read_file')],
+  web: [tool('web_search')],
+  computer: {
+    availability,
+    prepare: () => Promise.resolve([]),
+    close: () => undefined,
+    takeNotice: () => undefined,
+    helperRunning: false,
+  },
+})
+
+describe('the computer skill', () => {
+  it('offers exactly the tools it is given', () => {
+    const registry = toolsForSkill('computer', kitWith({ available: true }), [
+      tool('computer_snapshot'),
+    ])
+    expect(registry.list().map((t) => t.spec.name)).toEqual(['computer_snapshot'])
+  })
+
+  it('is unavailable, with the reason, when no tools were made', () => {
+    expect(() => toolsForSkill('computer', kitWith(computerAvailability(false, 'darwin')))).toThrow(
+      'Computer use is off',
+    )
+    expect(() => toolsForSkill('computer', kitWith(computerAvailability(true, 'win32')))).toThrow(
+      'only available on macOS',
+    )
+    expect(() => toolsForSkill('computer', kitWith({ available: true }))).toThrow('not ready')
+  })
+
+  it('leaves the other skills alone', () => {
+    const kit = kitWith({ available: true })
+    expect(toolsForSkill('chat', kit).list()).toHaveLength(1)
+    expect(createToolRegistry([]).list()).toHaveLength(0)
+  })
+
+  it('has short guidance that tells the model to snapshot first and not get around asks', () => {
+    const prompt = promptForSkill('computer') ?? ''
+    expect(prompt).toContain('computer_snapshot')
+    expect(prompt).toContain('Never try to get around an ask')
+    expect(prompt.split('\n').length).toBeLessThan(10)
+  })
+
+  it('the text-only router picks it for a request about apps', () => {
+    expect(routeSkill('open the Mail app and read my inbox')).toBe('computer')
+  })
+})
+
+describe('routing when the computer skill cannot run', () => {
+  const base = {
+    provider: scriptedProvider({ script: [] }),
+    profiles: { readFresh: () => Promise.resolve(undefined) } as never,
+    clock: { now: () => 0 },
+    keepAliveSeconds: 1800,
+    roles: undefined,
+    policy: undefined,
+  }
+  const request = {
+    text: 'click on the Save button',
+    attachments: undefined,
+    cwd: '/nowhere',
+    orchestrator: false,
+    signal: new AbortController().signal,
+  }
+
+  it('keeps the rule when it can run, and drops it when it cannot', async () => {
+    const on = createRouting({ ...base, computerAvailable: true })
+    const off = createRouting({ ...base, computerAvailable: false })
+    expect((await on.decide({ ...request, skill: 'auto' })).decision.skill).toBe('computer')
+    expect((await off.decide({ ...request, skill: 'auto' })).decision.skill).not.toBe('computer')
+    expect(off.table.rules.some((rule) => rule.skill === 'computer')).toBe(false)
+  })
+
+  it('still honours a skill the user named', async () => {
+    const off = createRouting({ ...base, computerAvailable: false })
+    expect((await off.decide({ ...request, skill: 'computer' })).decision.skill).toBe('computer')
+  })
+})

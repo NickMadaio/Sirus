@@ -1,0 +1,4 @@
+# Fake secrets in test fixtures, from a commit made before the fixtures were changed to build them
+# at runtime. Format: commit:file:rule:line (see gitleaks' .gitleaksignore docs).
+18a23cbfe34dcf4d2833df1993b983a29b9a949b:packages/computer/src/__fixtures__/screens.ts:generic-api-key:47
+18a23cbfe34dcf4d2833df1993b983a29b9a949b:packages/computer/src/awareness/awareness.test.ts:github-pat:38

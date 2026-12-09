@@ -1,0 +1,115 @@
+import type { AnswerBody } from '@sirus/app-api'
+import { AskCard } from '../approval/AskCard.js'
+import { formatDuration, formatTokens } from '../state/selectors.js'
+import { isRunning, type TurnView } from '../state/turn-view.js'
+import { Markdown } from '../ui/MarkdownView.js'
+import { safeHref } from '../ui/markdown-parse.js'
+import { PlanStrip } from './PlanStrip.js'
+import { Timeline } from './Timeline.js'
+
+function host(location: string): string {
+  try {
+    return new URL(location).hostname.replace(/^www\./, '')
+  } catch {
+    return location
+  }
+}
+
+function Sources({ view }: { readonly view: TurnView }) {
+  if (view.sources.length === 0) return null
+  return (
+    <ul class="sources" aria-label="Sources">
+      {view.sources.map((source) => {
+        const href = source.kind === 'web' ? safeHref(source.location) : null
+        const body = (
+          <>
+            <b>{source.n}</b>
+            <span>{source.title}</span>
+            <small>{host(source.location)}</small>
+          </>
+        )
+        return (
+          <li key={source.n}>
+            {href === null ? (
+              <span class="source">{body}</span>
+            ) : (
+              <a class="source" href={href} target="_blank" rel="noopener noreferrer">
+                {body}
+              </a>
+            )}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+function Notes({ title, lines }: { readonly title: string; readonly lines: readonly string[] }) {
+  if (lines.length === 0) return null
+  return (
+    <div class="aside">
+      <span class="caption">{title}</span>
+      <ul>
+        {lines.map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+function Footer({ view }: { readonly view: TurnView }) {
+  const stats = view.stats
+  if (stats === null) return null
+  const tokens = formatTokens(stats.promptTokens + stats.evalTokens)
+  return (
+    <p class="stats">
+      {String(stats.steps)} steps · {String(stats.toolCalls)} tool calls · {tokens} tokens ·{' '}
+      {formatDuration(stats.durationMs)} · {view.model}
+    </p>
+  )
+}
+
+interface Props {
+  readonly view: TurnView
+  readonly onAnswer: (turnId: string, body: AnswerBody) => void
+}
+
+/** One turn, drawn only from its view: prompt, plan, timeline, ask, answer, sources, stats. */
+export function TurnBlock({ view, onAnswer }: Props) {
+  const running = isRunning(view) && view.pending === null
+  return (
+    <section class="turn" aria-label="Turn">
+      <h2 class="prompt">{view.prompt}</h2>
+      <PlanStrip view={view} />
+      <Timeline items={view.timeline} />
+      {view.pending !== null && (
+        <AskCard
+          ask={view.pending}
+          onAnswer={(body) => {
+            onAnswer(view.turnId, body)
+          }}
+        />
+      )}
+      {running && (
+        <p class="working" role="status">
+          <span class="shimmer">Working</span>
+        </p>
+      )}
+      {view.error !== null && (
+        <p class="error-note" role="alert">
+          {view.error.message}
+        </p>
+      )}
+      {view.answer !== null && (
+        <div class={`answer answer-${view.ending ?? 'answered'}`}>
+          <Markdown source={view.answer} />
+        </div>
+      )}
+      <Sources view={view} />
+      <Notes title="Assumed" lines={view.assumptions} />
+      <Notes title="Could not do" lines={view.couldNotDo} />
+      <Footer view={view} />
+    </section>
+  )
+}

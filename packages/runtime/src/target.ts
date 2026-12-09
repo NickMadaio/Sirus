@@ -1,0 +1,183 @@
+import {
+  SirusError,
+  TIER_DEFAULTS,
+  type LoadedModel,
+  type ModelInfo,
+  type ModelProfile,
+  type ModelProvider,
+} from '@sirus/contracts'
+import { keepAliveFor, type Ownership, type ProfileStore } from '@sirus/models'
+import { createDefaultProfile } from './default-profile.js'
+import { checkLoadSafety, type LoadRefusalReason } from './load-guard.js'
+
+/** A load the guard refused. `overridable` means `allowColdLoad` would have let it through. */
+export class LoadRefusedError extends SirusError {
+  readonly reason: LoadRefusalReason
+  readonly overridable: boolean
+  constructor(message: string, reason: LoadRefusalReason, overridable: boolean) {
+    super(overridable ? 'policy_denied' : 'memory_insufficient', message, {
+      details: { reason, overridable },
+    })
+    this.name = 'LoadRefusedError'
+    this.reason = reason
+    this.overridable = overridable
+  }
+}
+
+export interface TargetInput {
+  readonly provider: ModelProvider
+  readonly profiles: ProfileStore
+  readonly defaultModel: string | undefined
+  readonly allowLoad: boolean
+  readonly keepAliveSeconds: number
+  readonly nowMs: number
+  readonly totalMemBytes: number
+  /** The model the turn asked for, if any. */
+  readonly model: string | undefined
+  readonly numCtx: number | undefined
+  /** Which loaded models SIRUS itself loaded. Told about every look and every cold load. */
+  readonly ownership?: Ownership
+}
+
+/** Everything decided before a turn starts: which model, how much context, what to tell the user. */
+export interface TurnTarget {
+  readonly info: ModelInfo
+  readonly numCtx: number
+  readonly profile: ModelProfile
+  /** True when the profile came from a probe; false for the cautious default. */
+  readonly measured: boolean
+  /** Seconds to keep the model loaded; undefined for runtimes that have no such setting. */
+  readonly keepAlive: number | undefined
+  /** What the load guard wants the user told ("Loading ... at ... tokens."). */
+  readonly notice: string | undefined
+}
+
+function describeInstalled(roster: readonly ModelInfo[]): string {
+  const names = roster.map((model) => model.name).join(', ')
+  return names === '' ? '' : ` Installed: ${names}`
+}
+
+/** A turn's model: the one named, else the configured default, else the first loaded chat model. */
+async function chooseName(input: TargetInput, loaded: readonly LoadedModel[]): Promise<string> {
+  const name = input.model ?? input.defaultModel ?? (await firstChatModel(input, loaded))
+  if (name === undefined) {
+    throw new SirusError(
+      'model_not_found',
+      'No model was chosen and none is loaded. Name a model, or set a default.',
+    )
+  }
+  return name
+}
+
+async function firstChatModel(
+  input: TargetInput,
+  loaded: readonly LoadedModel[],
+): Promise<string | undefined> {
+  for (const model of loaded) {
+    const details = await input.provider.showModel(model.name).catch(() => undefined)
+    if (details?.capabilities.embedding !== true) return model.name
+  }
+  return undefined
+}
+
+function pickNumCtx(input: TargetInput, hit: LoadedModel | undefined, profile: ModelProfile) {
+  return (
+    input.numCtx ??
+    hit?.contextLength ??
+    Math.min(profile.recommendedNumCtx, TIER_DEFAULTS[profile.tier].numCtx)
+  )
+}
+
+async function profileFor(
+  input: TargetInput,
+  info: ModelInfo,
+): Promise<{ readonly profile: ModelProfile; readonly measured: boolean }> {
+  const { provider } = input
+  const stored = await input.profiles.readFresh({
+    digest: info.digest,
+    runtimeId: provider.id,
+    model: info.name,
+  })
+  if (stored !== undefined) return { profile: stored, measured: true }
+  const thinkingCapable = await provider
+    .showModel(info.name)
+    .then((details) => details.capabilities.thinking)
+    .catch(() => false)
+  const profile = createDefaultProfile({
+    info,
+    runtimeId: provider.id,
+    runtimeKind: provider.kind,
+    probedAtMs: input.nowMs,
+    thinkingCapable,
+  })
+  return { profile, measured: false }
+}
+
+export interface TargetPlan {
+  readonly info: ModelInfo
+  readonly hit: LoadedModel | undefined
+  readonly profile: ModelProfile
+  readonly measured: boolean
+  readonly numCtx: number
+}
+
+/** The model named, with its profile and the context a turn would run it at. Loads nothing. */
+export async function planTarget(
+  input: TargetInput,
+  name: string,
+  roster: readonly ModelInfo[],
+  loaded: readonly LoadedModel[],
+): Promise<TargetPlan> {
+  const info = roster.find((model) => model.name === name)
+  if (info === undefined) {
+    throw new SirusError(
+      'model_not_found',
+      `Model "${name}" is not installed.${describeInstalled(roster)}`,
+    )
+  }
+  const hit = loaded.find((model) => model.name === info.name)
+  const { profile, measured } = await profileFor(input, info)
+  return { info, hit, profile, measured, numCtx: pickNumCtx(input, hit, profile) }
+}
+
+/**
+ * Pick the model and the context for a turn and run the load guard. A model that is not loaded,
+ * or would reload at another context, is refused unless loading is allowed; a load that would
+ * need another app's model unloaded is always refused.
+ */
+export async function resolveTarget(input: TargetInput): Promise<TurnTarget> {
+  const { provider } = input
+  const [roster, residentAll] = await Promise.all([provider.listModels(), provider.loadedModels()])
+  const loaded = provider.kind === 'ollama' ? residentAll : []
+  const name = await chooseName(input, residentAll)
+  const { info, hit, profile, measured, numCtx } = await planTarget(input, name, roster, loaded)
+  let notice: string | undefined
+  if (provider.kind === 'ollama') {
+    input.ownership?.observe(loaded, input.nowMs)
+    const safety = checkLoadSafety({
+      info,
+      numCtx,
+      loaded,
+      roster,
+      totalMemBytes: input.totalMemBytes,
+      allowLoad: input.allowLoad,
+      ...(input.ownership === undefined ? {} : { ownedBy: input.ownership.ownedNames() }),
+    })
+    if (!safety.proceed) {
+      throw new LoadRefusedError(safety.refusal, safety.reason, safety.overridable)
+    }
+    notice = safety.notice
+    // Nothing held it a moment ago and SIRUS is about to ask for it: a load to confirm, not yet owned.
+    if (hit === undefined) input.ownership?.recordLoad(info.name, numCtx, input.nowMs)
+  }
+  const keepAlive =
+    provider.kind === 'ollama'
+      ? keepAliveFor({
+          loaded,
+          model: info.name,
+          now: input.nowMs,
+          configuredSeconds: input.keepAliveSeconds,
+        })
+      : undefined
+  return { info, numCtx, profile, measured, keepAlive, notice }
+}

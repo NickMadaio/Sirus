@@ -1,0 +1,43 @@
+/* ORION's palette, converted from docs/orion-ui-reference. Dark only. */
+:root {
+  color-scheme: dark;
+
+  --ink: #04060b;
+  --bg: #04060b;
+
+  --accent: #2ed4ff;
+  --chat: #4fb8ff;
+  --green: #5ceb99;
+  --orange: #ff9433;
+  --red: #ff6161;
+  --violet: #b385ff;
+  --lavender: #949eff;
+  --deep: #336bff;
+
+  /* r g b triples, for rgb(var(--x) / alpha) */
+  --accent-rgb: 46 212 255;
+  --chat-rgb: 79 184 255;
+  --green-rgb: 92 235 153;
+  --orange-rgb: 255 148 51;
+  --red-rgb: 255 97 97;
+  --violet-rgb: 179 133 255;
+
+  --text: rgba(255, 255, 255, 0.94);
+  --text-soft: rgba(255, 255, 255, 0.62);
+  --text-dim: rgba(255, 255, 255, 0.38);
+  --line: rgba(255, 255, 255, 0.09);
+  --hairline: rgba(255, 255, 255, 0.08);
+
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, monospace;
+  --font-display: ui-rounded, 'SF Pro Rounded', -apple-system, system-ui, sans-serif;
+  --font-serif: ui-serif, 'New York', 'Iowan Old Style', Georgia, serif;
+
+  --r-card: 20px;
+  --r-palette: 26px;
+  --r-approval: 14px;
+
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --t-fast: 150ms;
+  --t-med: 220ms;
+}

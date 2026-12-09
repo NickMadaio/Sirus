@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "code": {
+      "type": "string",
+      "enum": [
+        "provider_unreachable",
+        "model_not_found",
+        "memory_insufficient",
+        "timeout",
+        "cancelled",
+        "invalid_tool_call",
+        "tool_failed",
+        "step_cap",
+        "loop_detected",
+        "context_overflow",
+        "policy_denied",
+        "validation",
+        "unsupported",
+        "internal"
+      ]
+    },
+    "message": {
+      "type": "string"
+    },
+    "retryable": {
+      "type": "boolean"
+    },
+    "details": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {}
+    }
+  },
+  "required": [
+    "code",
+    "message",
+    "retryable"
+  ],
+  "additionalProperties": false
+}

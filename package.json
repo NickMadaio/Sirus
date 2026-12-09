@@ -1,0 +1,35 @@
+{
+  "name": "sirus-monorepo",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "SIRUS: a model-agnostic agent harness for local LLMs.",
+  "packageManager": "pnpm@12.28.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "pnpm -r --workspace-concurrency=1 run build",
+    "lint": "eslint .",
+    "typecheck": "pnpm -r run typecheck",
+    "app:dev": "pnpm -F @sirus/desktop tauri dev",
+    "app:build": "pnpm -F @sirus/desktop build:sidecar && pnpm -F @sirus/desktop build:helper && pnpm -F @sirus/desktop bundle",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "prepare": "git config core.hooksPath .githooks || true",
+    "dev:app": "node scripts/dev-app.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.19.0",
+    "@vitest/coverage-v8": "^5.1.2",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "~10.1.9",
+    "prettier": "^3.10.2",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^5.1.2"
+  }
+}
