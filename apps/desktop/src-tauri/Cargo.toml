@@ -1,7 +1,7 @@
 [package]
 name = "sirus-desktop"
 version = "0.0.1"
-description = "The SIRUS small app: home window, chat bar and floating bubble."
+description = "The SIRUS small app: home window, chat bar."
 edition = "2021"
 
 [build-dependencies]

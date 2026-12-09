@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "home",
-  "description": "What only the home window may do: open the brain folder, and show or ask about notifications. The bubble and chat bar never get these.",
+  "description": "What only the home window may do: open the brain folder, and show or ask about notifications. The chat bar never gets these.",
   "windows": ["home"],
   "permissions": [
     "allow-open-brain-folder",

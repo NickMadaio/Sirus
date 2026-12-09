@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { AskCard } from '../approval/AskCard.js'
 import { PlanStrip } from '../home/PlanStrip.js'
 import { latestNotes } from '../state/selectors.js'
@@ -32,6 +32,12 @@ function isWaiting(turn: TurnView): boolean {
   )
 }
 
+import { fitTextarea } from './autogrow.js'
+
+/** Matches `.bar-input textarea` in styles/chatbar.css. */
+const LINE_HEIGHT = 24
+const MAX_LINES = 4
+
 /** The Spotlight-style panel: one input, live progress, an inline card, the result. */
 export function ChatBar({
   store,
@@ -41,7 +47,7 @@ export function ChatBar({
   readonly initialSession?: string | null
 }) {
   const [text, setText] = useState('')
-  const input = useRef<HTMLInputElement>(null)
+  const input = useRef<HTMLTextAreaElement>(null)
   const sessionId = store.selectedId.value
   const turn = latestTurn(sessionId === null ? undefined : store.threads.value.get(sessionId))
   const running = turn !== null && isRunning(turn)
@@ -55,6 +61,15 @@ export function ChatBar({
     input.current?.focus()
     return store.connect()
   }, [store, initialSession])
+
+  useLayoutEffect(() => {
+    const field = input.current
+    if (field === null) return
+    field.style.height = 'auto'
+    const fit = fitTextarea(field.scrollHeight, { lineHeight: LINE_HEIGHT, maxLines: MAX_LINES })
+    field.style.height = `${fit.height}px`
+    field.style.overflowY = fit.scrolls ? 'auto' : 'hidden'
+  }, [text])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
@@ -90,9 +105,9 @@ export function ChatBar({
       }}
     >
       <div class="bar-input">
-        <input
+        <textarea
           ref={input}
-          type="text"
+          rows={1}
           value={text}
           placeholder="Ask SIRUS anything"
           aria-label="Ask SIRUS"

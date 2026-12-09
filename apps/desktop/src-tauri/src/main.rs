@@ -1,17 +1,16 @@
-// SIRUS desktop shell (M10): home window, chat bar and bubble around the web front end,
+// SIRUS desktop shell (M10): home window and chat bar around the web front end,
 // the core server as a child process, a global shortcut, a tray icon.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod brain;
-mod bubble_drag;
 mod capabilities;
+mod chatbar_frame;
 mod commands;
 mod core_sidecar;
 mod guard;
 mod home;
 mod notify;
 mod panels;
-mod position;
 mod quit;
 mod shortcut;
 mod tray;
@@ -29,7 +28,6 @@ fn main() {
         .manage(core_sidecar::CoreState::new())
         .manage(quit::QuitState::default())
         .manage(shortcut::ShortcutStore::default())
-        .manage(bubble_drag::DragStore::default())
         .invoke_handler(tauri::generate_handler![
             commands::core_info,
             commands::shortcut_error,
@@ -42,9 +40,6 @@ fn main() {
             notify::notify_request_permission,
             notify::notify_show,
             notify::app_focused,
-            bubble_drag::bubble_drag_begin,
-            bubble_drag::bubble_drag_move,
-            bubble_drag::bubble_drag_end,
         ])
         .setup(|app| {
             let handle = app.handle().clone();

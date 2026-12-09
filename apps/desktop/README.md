@@ -1,9 +1,8 @@
 # SIRUS desktop app
 
 The SIRUS small app for macOS: a **home window**, a Spotlight-style **chat bar**
-opened with a global shortcut, and a small floating **bubble** that shows what
-SIRUS is doing. The front end is Preact + Vite (`src/`, three entries:
-`index.html`, `chatbar.html`, `bubble.html`); `src-tauri/` wraps it in a Tauri v2
+opened with a global shortcut. The front end is Preact + Vite (`src/`, two entries:
+`index.html`, `chatbar.html`); `src-tauri/` wraps it in a Tauri v2
 shell and runs the SIRUS core server (`apps/server`) as a child process.
 
 ## Run it
@@ -54,10 +53,11 @@ an in-memory mock core; add `?mock=1` to force it.
 - **Shortcut.** Control+Option+Space toggles the chat bar. The core's `shortcut`
   setting overrides it at the next launch. If the key cannot be registered, home
   shows a message.
-- **Windows.** The bubble and chat bar are non-activating panels (they float over
-  full-screen apps and never take over the Dock). Closing home hides it and drops
-  the Dock icon; the menu-bar icon (Open SIRUS, New chat, Quit) and the bubble
-  are always a way back. The bubble remembers where you left it.
+- **Windows.** The chat bar is a non-activating panel (it floats over
+  full-screen apps and never takes over the Dock), centred at the bottom of the screen
+  the mouse is on. Closing home hides it and drops
+  the Dock icon; the menu-bar icon (Open SIRUS, New chat, Quit) and the
+  shortcut are always a way back.
 
 ## Checks
 

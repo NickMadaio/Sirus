@@ -30,7 +30,7 @@ pub fn hide(app: &AppHandle) {
     let _ = app.set_activation_policy(ActivationPolicy::Accessory);
 }
 
-/// Closing home hides it instead; the tray and the bubble stay as ways back.
+/// Closing home hides it instead; the tray and the shortcut stay as ways back.
 pub fn hide_on_close(app: &AppHandle) {
     let Some(home) = app.get_webview_window("home") else { return };
     let handle = app.clone();
