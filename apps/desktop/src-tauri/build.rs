@@ -12,9 +12,6 @@ const COMMANDS: &[&str] = &[
     "notify_request_permission",
     "notify_show",
     "app_focused",
-    "bubble_drag_begin",
-    "bubble_drag_move",
-    "bubble_drag_end",
 ];
 
 fn main() {

@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "The SIRUS small app: home window, chat bar and floating bubble (web front end, wrapped by Tauri).",
+  "description": "The SIRUS small app: home window, chat bar (web front end, wrapped by Tauri).",
   "scripts": {
     "dev": "vite",
     "build": "vite build",

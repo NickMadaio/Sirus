@@ -49,7 +49,7 @@ Early development; not packaged yet. What runs today, from source:
 - `sirus` CLI: `chat` (skills: chat, code, research), `models`, `probe`,
   `sessions`, `trace`, `undo`.
 - A desktop app (Tauri, macOS first): a home window, a chat bar on a global
-  shortcut, and a floating status bubble.
+  shortcut.
 - A local app server and a stdio MCP server.
 
 ## Try it from source

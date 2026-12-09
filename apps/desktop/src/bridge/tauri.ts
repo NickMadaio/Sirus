@@ -83,17 +83,6 @@ export function buildBridge(deps: TauriDeps, core: CoreInfo | undefined): SirusB
     hide: () => {
       quiet(deps.invoke('hide_window'))
     },
-    drag: {
-      begin: () => {
-        quiet(deps.invoke('bubble_drag_begin'))
-      },
-      move: (dx, dy) => {
-        quiet(deps.invoke('bubble_drag_move', { dx, dy }))
-      },
-      end: () => {
-        quiet(deps.invoke('bubble_drag_end'))
-      },
-    },
     showChatBar: toggle,
     toggleChatbar: toggle,
     openHome: () => {

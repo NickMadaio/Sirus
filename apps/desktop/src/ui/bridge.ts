@@ -9,8 +9,6 @@ export interface SirusBridge {
   /** The core's address as the desktop shell reports it. */
   readonly core?: { readonly coreUrl: string; readonly token: string }
   readonly hide?: () => void
-  /** Move the bubble window by hand: begin, then offsets from the press point, then end. */
-  readonly drag?: BubbleDrag
   readonly showChatBar?: () => void
   readonly toggleChatbar?: () => void
   readonly openHome?: (sessionId?: string) => void
@@ -20,12 +18,6 @@ export interface SirusBridge {
   readonly openBrainFolder?: () => Promise<void>
   /** Ask the system for a folder (a native dialog). Absent where the shell has none. */
   readonly pickFolder?: () => Promise<string | null>
-}
-
-export interface BubbleDrag {
-  readonly begin: () => void
-  readonly move: (dx: number, dy: number) => void
-  readonly end: () => void
 }
 
 declare global {

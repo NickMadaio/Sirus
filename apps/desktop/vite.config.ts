@@ -57,7 +57,6 @@ export default defineConfig({
       input: {
         index: `${root}index.html`,
         chatbar: `${root}chatbar.html`,
-        bubble: `${root}bubble.html`,
       },
     },
   },

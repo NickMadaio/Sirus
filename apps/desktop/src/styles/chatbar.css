@@ -1,13 +1,11 @@
 /* In a browser there is no desktop behind the window, so paint a stand-in wall. */
-body.win-chatbar:not(.in-shell),
-body.win-bubble:not(.in-shell) {
+body.win-chatbar:not(.in-shell) {
   background:
     radial-gradient(700px 400px at 30% 20%, rgba(51, 107, 255, 0.35), transparent 60%),
     radial-gradient(600px 400px at 80% 80%, rgba(179, 133, 255, 0.28), transparent 60%), #0b1120;
 }
 /* Only the two floating windows are see-through; home is an ordinary window. */
-body.win-chatbar.in-shell,
-body.win-bubble.in-shell {
+body.win-chatbar.in-shell {
   background: transparent;
 }
 
