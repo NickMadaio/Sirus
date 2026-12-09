@@ -1,3 +1,4 @@
+import { readdirSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -219,5 +220,40 @@ describe('model, health and sessions', () => {
     expect(await t.core.sessions.list('Nope')).toHaveLength(0)
     await expect(t.core.sessions.get('../etc')).rejects.toThrow('not a session id')
     await t.core.close()
+  })
+})
+
+describe('deleting a session', () => {
+  it('moves an idle session to the trash folder', async () => {
+    const t = await createTestCore({ script: [say('ok')] })
+    const session = await t.core.sessions.create()
+    const turn = await t.core.startTurn(session.id, { text: 'hi' })
+    await collect(turn.events)
+    await turn.done
+    await t.core.sessions.delete(session.id)
+    expect(await t.core.sessions.list()).toEqual([])
+    await expect(t.core.sessions.get(session.id)).rejects.toThrow('No session')
+    const trash = join(t.dataDir, 'trash', 'sessions')
+    expect(readdirSync(trash)).toHaveLength(1)
+  })
+
+  it('refuses while a turn is running, then allows it after the turn is cancelled', async () => {
+    const t = await createTestCore({ script: ['hang'] })
+    const session = await t.core.sessions.create()
+    const turn = await t.core.startTurn(session.id, { text: 'wait' })
+    await expect(t.core.sessions.delete(session.id)).rejects.toMatchObject({
+      code: 'validation',
+      details: { conflict: true },
+    })
+    t.core.cancel(turn.turnId)
+    await collect(turn.events)
+    await turn.done
+    await t.core.sessions.delete(session.id)
+    expect(await t.core.sessions.list()).toEqual([])
+  })
+
+  it('rejects an unsafe id', async () => {
+    const t = await createTestCore({ script: [] })
+    await expect(t.core.sessions.delete('../x')).rejects.toMatchObject({ code: 'validation' })
   })
 })

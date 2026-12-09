@@ -1,0 +1,156 @@
+/* ── Sidebar rows: enter, leave, select ───────────────── */
+.row-item {
+  position: relative;
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows 180ms var(--ease-in),
+    opacity 180ms var(--ease-in);
+}
+.row-clip {
+  min-height: 0;
+}
+.row-entering {
+  animation: row-in 180ms var(--ease);
+}
+.row-leaving {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+}
+.row-entering .row-clip,
+.row-leaving .row-clip {
+  overflow: hidden;
+}
+@keyframes row-in {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+  to {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+}
+
+/* A soft highlight eases in and out as the selection moves. */
+.row {
+  transition:
+    transform var(--t-fast) var(--ease),
+    background var(--t-med) var(--ease);
+}
+.row-on {
+  background: rgb(var(--accent-rgb) / 0.08);
+}
+.row-title {
+  transition: color var(--t-med) var(--ease);
+}
+
+/* ── The ⋯ button ─────────────────────────────────────── */
+.chat-actions {
+  display: inline-flex;
+}
+.chat-actions-row {
+  position: absolute;
+  top: 5px;
+  right: 4px;
+}
+.chat-actions-header {
+  margin-left: auto;
+}
+.chat-actions-btn {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--r-s);
+  color: var(--text-dim);
+  transition:
+    opacity var(--t-fast) var(--ease),
+    background var(--t-fast),
+    color var(--t-fast);
+}
+.chat-actions-btn:hover,
+.chat-actions-btn[aria-expanded='true'] {
+  background: var(--w08);
+  color: var(--text);
+}
+.chat-actions-btn:focus-visible {
+  outline: 1px solid rgb(var(--accent-rgb) / 0.6);
+  outline-offset: 1px;
+}
+/* Rows show it on hover and on keyboard focus anywhere inside; the time steps aside. */
+.chat-actions-row .chat-actions-btn {
+  opacity: 0;
+}
+.row-item:hover .chat-actions-btn,
+.row-item:focus-within .chat-actions-btn,
+.chat-actions-row .chat-actions-btn[aria-expanded='true'] {
+  opacity: 1;
+}
+.row-item:hover .row-time,
+.row-item:focus-within .row-time {
+  opacity: 0;
+}
+.row-time {
+  transition: opacity var(--t-fast);
+}
+
+/* ── Menu and confirmation: fixed to the window so the sidebar's scroll never clips them ─ */
+.chat-menu {
+  position: fixed;
+  right: auto;
+  bottom: auto;
+  z-index: 20;
+  width: auto;
+  min-width: 168px;
+}
+.opt-danger {
+  color: var(--red);
+}
+.opt-danger:hover,
+.opt-danger:focus-visible {
+  background: rgb(var(--red-rgb) / 0.12);
+  color: var(--red);
+}
+.confirm {
+  position: fixed;
+  z-index: 21;
+  box-sizing: border-box;
+  width: 252px;
+  padding: 14px 14px 12px;
+  border-radius: var(--r-menu);
+  background: rgba(16, 17, 23, 0.97);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-float);
+  animation: rise var(--t-fast) var(--ease);
+}
+.confirm-title {
+  margin: 0;
+  font: 600 13px/1.3 var(--font-sans);
+  color: var(--text);
+}
+.confirm-body {
+  margin: 4px 0 0;
+  font-size: var(--fs-small);
+  line-height: 1.45;
+  color: var(--text-soft);
+}
+.confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+.pill-danger {
+  color: var(--red);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row-item,
+  .row-entering,
+  .confirm {
+    animation: none;
+    transition: none;
+  }
+}

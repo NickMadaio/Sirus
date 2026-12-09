@@ -1,4 +1,4 @@
-import { readdirSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { createFixedClock, createSequentialIdGen, type TurnEvent } from '@sirus/contracts'
@@ -77,5 +77,34 @@ describe('session store', () => {
     await expect(s.read('../x')).rejects.toThrow('not a session id')
     await expect(s.appendEvents('a/b', [event])).rejects.toThrow('not a session id')
     expect(await s.list()).toEqual([])
+  })
+
+  it('moves a session and its events into a timestamped trash folder', async () => {
+    const { store: s, dir } = store()
+    const keep = await s.create()
+    const gone = await s.create({ title: 'Old', projectId: 'Home' })
+    await s.appendEvents(gone.id, [event])
+    const result = await s.remove(gone.id)
+    expect(result.id).toBe(gone.id)
+    expect((await s.list()).map((r) => r.id)).toEqual([keep.id])
+    expect(await s.listProjects()).toEqual([{ id: 'Inbox', name: 'Inbox', sessionCount: 1 }])
+    await expect(s.read(gone.id)).rejects.toThrow('No session')
+    const trash = join(dir, '..', 'trash', 'sessions')
+    const [folder] = readdirSync(trash)
+    expect(folder).toMatch(/^2026-12-09T10-00-0\d-\d{3}Z-/)
+    expect(folder).toContain(gone.id)
+    expect(readdirSync(join(trash, folder ?? '')).sort()).toEqual([
+      `${gone.id}.events.jsonl`,
+      `${gone.id}.json`,
+    ])
+    expect(existsSync(join(dir, `${gone.id}.json`))).toBe(false)
+  })
+
+  it('trashes a session that has no events yet, and refuses unknown or unsafe ids', async () => {
+    const { store: s } = store()
+    const r = await s.create()
+    await s.remove(r.id)
+    await expect(s.remove(r.id)).rejects.toThrow('No session')
+    await expect(s.remove('../x')).rejects.toThrow('not a session id')
   })
 })

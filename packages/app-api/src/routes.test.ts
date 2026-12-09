@@ -24,7 +24,8 @@ describe('ROUTES', () => {
     const table = Object.values(ROUTES).map((route) => `${route.method} ${route.path}`)
     expect(new Set(table).size).toBe(table.length)
     expect(table).toContain('POST /api/turns/:turnId/answer')
-    expect(table).toHaveLength(32)
+    expect(table).toContain('DELETE /api/sessions/:id')
+    expect(table).toHaveLength(33)
   })
 
   it('carries body schemas only where the doc has bodies', () => {

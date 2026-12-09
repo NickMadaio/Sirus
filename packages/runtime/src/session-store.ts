@@ -79,6 +79,11 @@ export interface SessionStore {
   read(id: string): Promise<SessionRecord>
   get(id: string): Promise<SessionWithEvents>
   update(id: string, patch: SessionPatch): Promise<SessionRecord>
+  /**
+   * Move the session's files into `trash/sessions/<timestamp>-<id>/` beside the sessions folder,
+   * so the owner can restore them by hand. Throws `validation` for an unknown id.
+   */
+  remove(id: string): Promise<SessionRecord>
   listProjects(): Promise<readonly ProjectSummary[]>
   /** Add events to the session's log (one JSON line each). */
   appendEvents(id: string, events: readonly TurnEvent[]): Promise<void>
@@ -99,6 +104,8 @@ export interface SessionStoreOptions {
   readonly dir: string
   readonly clock: Clock
   readonly idGen: IdGen
+  /** Where deleted sessions go; `<dataDir>/trash/sessions` by default. */
+  readonly trashDir?: string
 }
 
 const eventsFile = (dir: string, id: string): string => join(dir, `${id}.events.jsonl`)
@@ -126,6 +133,14 @@ async function writeAtomic(path: string, text: string): Promise<void> {
   }
 }
 
+async function moveIfPresent(from: string, to: string): Promise<void> {
+  try {
+    await rename(from, to)
+  } catch (error) {
+    if (!isMissing(error)) throw error
+  }
+}
+
 async function readEvents(path: string): Promise<readonly TurnEvent[]> {
   const text = await readFile(path, 'utf8').catch((error: unknown) => {
     if (isMissing(error)) return ''
@@ -147,6 +162,7 @@ async function readEvents(path: string): Promise<readonly TurnEvent[]> {
 /** Sessions on disk: `<id>.json` (atomic writes) and `<id>.events.jsonl` (appended). */
 export function createSessionStore(options: SessionStoreOptions): SessionStore {
   const { dir, clock, idGen } = options
+  const trashDir = options.trashDir ?? join(dir, '..', 'trash', 'sessions')
   let queue: Promise<unknown> = Promise.resolve()
   /** Changes to one store run one at a time, so a read-modify-write never loses an update. */
   const serial = <T>(work: () => Promise<T>): Promise<T> => {
@@ -215,6 +231,17 @@ export function createSessionStore(options: SessionStoreOptions): SessionStore {
           updatedAt: now(),
         }
         return save(parseContract(SessionRecordSchema, next, 'session update'))
+      }),
+    remove: (id) =>
+      serial(async () => {
+        const record = await read(id)
+        const stamp = new Date(clock.now()).toISOString().replace(/[:.]/g, '-')
+        const target = join(trashDir, `${stamp}-${id}`)
+        await mkdir(target, { recursive: true })
+        // The record goes last: if anything fails midway the session is still listed.
+        await moveIfPresent(eventsFile(dir, id), join(target, `${id}.events.jsonl`))
+        await rename(recordFile(dir, id), join(target, `${id}.json`))
+        return record
       }),
     async listProjects() {
       const counts = new Map<string, number>([[DEFAULT_PROJECT, 0]])

@@ -1,6 +1,6 @@
 import { TurnEventSchema } from '@sirus/contracts'
 import { checkTurnStream } from '@sirus/contracts'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createMockCore, pickScript } from './mock-core.js'
 import { codeScript } from './code-script.js'
 import { researchScript } from './research-script.js'
@@ -160,6 +160,26 @@ describe('sessions and settings', () => {
     close()
     await flush(1)
     expect(statuses).toEqual(['open', 'closed'])
+  })
+
+  it('deletes an idle session, refuses a running one, and 404s an unknown one', async () => {
+    const core = createMockCore({ speed: Infinity, empty: true })
+    const idle = await core.createSession({ title: 'Old' })
+    await core.deleteSession(idle.id)
+    expect((await core.sessions()).map((s) => s.id)).not.toContain(idle.id)
+    await expect(core.session(idle.id)).rejects.toMatchObject({ status: 404 })
+    await expect(core.deleteSession(idle.id)).rejects.toMatchObject({ status: 404 })
+  })
+
+  it('refuses to delete a chat whose turn is running', async () => {
+    const core = createMockCore({ speed: 1, empty: true })
+    const busy = await core.createSession()
+    const { turnId } = await core.startTurn(busy.id, { text: 'research', skill: 'research' })
+    await vi.waitFor(async () => {
+      expect((await core.sessions())[0]?.state).not.toBe('idle')
+    })
+    await expect(core.deleteSession(busy.id)).rejects.toMatchObject({ status: 409 })
+    await core.cancel(turnId)
   })
 
   it('saves settings', async () => {

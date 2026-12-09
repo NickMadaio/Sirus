@@ -99,6 +99,11 @@ export function createScriptedCore(options: ScriptedCoreOptions = {}): ScriptedC
       setSession(id, patch)
       return Promise.resolve(slotOf(id).session)
     },
+    delete: (id) => {
+      if (!slots.has(id)) return Promise.reject(new SirusError('validation', `No session "${id}".`))
+      slots = new Map([...slots].filter(([key]) => key !== id))
+      return Promise.resolve()
+    },
     listProjects: () => {
       const names = [...new Set([...slots.values()].map((slot) => slot.session.projectId))]
       return Promise.resolve(
