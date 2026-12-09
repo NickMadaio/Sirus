@@ -8,9 +8,17 @@ import { BrainView } from '../brain/BrainView.js'
 import { SetupFlow } from '../setup/SetupFlow.js'
 import { StatusChip } from '../ui/StatusChip.js'
 import { Composer } from './Composer.js'
+import { NeedsView } from './NeedsView.js'
 import { SettingsSheet } from './SettingsSheet.js'
 import { Sidebar, type SidebarView } from './Sidebar.js'
 import { Thread } from './Thread.js'
+
+/** Put the cursor in the composer once the draft screen has rendered. */
+function focusComposer(): void {
+  setTimeout(() => {
+    document.querySelector<HTMLTextAreaElement>('.composer textarea')?.focus()
+  }, 0)
+}
 
 /** The home window: sidebar, centred thread, composer. */
 export function HomeApp({
@@ -36,6 +44,7 @@ export function HomeApp({
   // A chat opened from elsewhere (a clicked notification) takes over the Brain view.
   useEffect(() => {
     setBrainOpen(false)
+    if (selectedId !== null) setView('projects')
   }, [selectedId])
 
   useEffect(() => {
@@ -47,9 +56,13 @@ export function HomeApp({
   }, [store, initialSession])
 
   const send = async (body: StartTurnBody): Promise<void> => {
-    const id = selectedId ?? (await store.newSession())?.id
+    const projectId = store.draftProjectId.value ?? undefined
+    const id = selectedId ?? (await store.newSession(projectId))?.id
     if (id !== undefined) await store.send(id, body)
   }
+
+  const needsOpen = view === 'needs'
+  const title = brainOpen ? 'Brain' : needsOpen ? 'Waiting on you' : (session?.title ?? 'New chat')
 
   const setupStatus = store.setup.value
   const showSetup = rerunSetup || setupStatus?.firstRunNeeded === true
@@ -88,17 +101,24 @@ export function HomeApp({
         selectedId={selectedId}
         view={view}
         now={Date.now()}
-        onView={setView}
+        onView={(next) => {
+          setBrainOpen(false)
+          setView(next)
+        }}
         onSelect={(id) => {
           setBrainOpen(false)
+          setView('projects')
           void store.openSession(id)
         }}
         onNew={(projectId) => {
           setBrainOpen(false)
-          void store.newSession(projectId)
+          setView('projects')
+          store.startDraft(projectId)
+          focusComposer()
         }}
         brainOpen={brainOpen}
         onBrain={() => {
+          setView('projects')
           setBrainOpen((open) => !open)
         }}
         onMove={(id, projectId) => void store.moveSession(id, projectId)}
@@ -109,12 +129,22 @@ export function HomeApp({
       <div class="vline" aria-hidden="true" />
       <main class="main">
         <header class="topbar">
-          <h1 class="topbar-title">{brainOpen ? 'Brain' : (session?.title ?? 'New chat')}</h1>
-          {!brainOpen && chip !== null && <StatusChip chip={chip} />}
+          <h1 class="topbar-title">{title}</h1>
+          {!brainOpen && !needsOpen && chip !== null && <StatusChip chip={chip} />}
           {store.connection.value === 'reconnecting' && <span class="offline">Reconnecting</span>}
         </header>
-        <div class="view" key={brainOpen ? 'brain' : 'chat'}>
-          {brainOpen ? (
+        <div class="view" key={needsOpen ? 'needs' : brainOpen ? 'brain' : 'chat'}>
+          {needsOpen ? (
+            <NeedsView
+              sessions={store.needsYouSessions.value}
+              projects={store.projectRows.value}
+              now={Date.now()}
+              onOpen={(id) => {
+                setView('projects')
+                void store.openSession(id)
+              }}
+            />
+          ) : brainOpen ? (
             <BrainView
               client={store.client.brain}
               onLocate={() => {

@@ -159,6 +159,22 @@ describe('store', () => {
     expect(weird.error.value).toBe('Something went wrong')
   })
 
+  it('starts a draft without creating anything, and remembers the project', async () => {
+    const store = make()
+    await store.refresh()
+    const before = store.sessions.value.length
+    await store.openSession('s_seed_3')
+    store.startDraft()
+    store.startDraft('p_code')
+    store.startDraft('p_code')
+    expect(store.selectedId.value).toBeNull()
+    expect(store.draftProjectId.value).toBe('p_code')
+    expect(store.sessions.value).toHaveLength(before)
+    const created = await store.newSession('p_code')
+    expect(created?.projectId).toBe('p_code')
+    expect(store.draftProjectId.value).toBeNull()
+  })
+
   it('returns null from newSession when creation fails', async () => {
     const store = make({ createSession: () => Promise.reject(new Error('no')) })
     expect(await store.newSession()).toBeNull()
