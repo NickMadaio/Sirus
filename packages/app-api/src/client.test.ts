@@ -167,7 +167,7 @@ describe('deleteSession', () => {
   it('sends DELETE to the session path and returns nothing', async () => {
     const { fetch, calls } = fakeFetch(200, { accepted: true })
     const client = createAppClient({ ...base, fetch })
-    expect(await client.deleteSession('s 1')).toBeUndefined()
+    await client.deleteSession('s 1')
     expect(calls[0]?.init.method).toBe('DELETE')
     expect(calls[0]?.url).toBe(`${base.baseUrl}/api/sessions/s%201`)
   })

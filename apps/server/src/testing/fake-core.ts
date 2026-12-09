@@ -142,7 +142,7 @@ export function createFakeCore(): FakeCore {
             }),
           )
         }
-        slots.delete(id)
+        slots = new Map([...slots].filter(([key]) => key !== id))
         return Promise.resolve()
       },
       update: (id, patch) => Promise.resolve(setState(id, patch)),
