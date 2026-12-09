@@ -97,11 +97,16 @@ async function profileFor(
     model: info.name,
   })
   if (stored !== undefined) return { profile: stored, measured: true }
+  const thinkingCapable = await provider
+    .showModel(info.name)
+    .then((details) => details.capabilities.thinking)
+    .catch(() => false)
   const profile = createDefaultProfile({
     info,
     runtimeId: provider.id,
     runtimeKind: provider.kind,
     probedAtMs: input.nowMs,
+    thinkingCapable,
   })
   return { profile, measured: false }
 }

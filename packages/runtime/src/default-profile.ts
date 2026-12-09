@@ -14,6 +14,8 @@ export interface DefaultProfileInputs {
   readonly runtimeId: string
   readonly runtimeKind: ProviderKind
   readonly probedAtMs: number
+  /** The runtime reports thinking support, so `think: false` can be sent to switch it off. */
+  readonly thinkingCapable?: boolean
 }
 
 function notRun(id: ProbeTestId): ProbeTestResult {
@@ -51,7 +53,7 @@ export function createDefaultProfile(inputs: DefaultProfileInputs): ModelProfile
     jsonReliability: 0,
     jsonWithThinkOk: false,
     textModeOk: false,
-    thinking: 'none',
+    thinking: inputs.thinkingCapable === true ? 'optional' : 'none',
     thinkLevels: [],
     thinkOverheadTokens: 0,
     vision: false,

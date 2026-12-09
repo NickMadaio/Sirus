@@ -17,7 +17,17 @@ describe('thinkFor', () => {
     expect(thinkFor('json', { thinking: 'forced', thinkLevels: [] })).toBeUndefined()
   })
 
-  it.each(['native', 'text', 'chatOnly'] as const)('sends nothing in %s mode', (mode) => {
-    expect(thinkFor(mode, optional)).toBeUndefined()
-  })
+  it.each(['native', 'text', 'chatOnly'] as const)(
+    'switches thinking off in %s mode too',
+    (mode) => {
+      expect(thinkFor(mode, optional)).toBe(false)
+    },
+  )
+
+  it.each(['native', 'text', 'chatOnly'] as const)(
+    'still sends nothing to a %s-mode model without thinking',
+    (mode) => {
+      expect(thinkFor(mode, { thinking: 'none', thinkLevels: [] })).toBeUndefined()
+    },
+  )
 })

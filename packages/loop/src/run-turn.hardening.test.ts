@@ -130,10 +130,10 @@ describe('request shape per mode (S1 4.1, 4.4)', () => {
     for (const request of harness.provider.requests()) expect(request.think).toBe('low')
   })
 
-  it('native mode sends no think', async () => {
+  it('native mode switches thinking off for a model that can (MCP smoke: 135 s for "hi")', async () => {
     const harness = createHarness({ mode: 'native', script: [say('hi')] })
     await harness.run()
-    expect(harness.provider.requests()[0]).not.toHaveProperty('think')
+    expect(harness.provider.requests()[0]).toHaveProperty('think', false)
   })
 })
 
