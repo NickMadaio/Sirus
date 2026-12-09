@@ -178,6 +178,7 @@ function applyEvent(view: TurnView, event: TurnEvent): TurnView {
         ...view,
         state: event.state,
         pending: TERMINAL.has(event.state) ? null : view.pending,
+        draft: TERMINAL.has(event.state) ? '' : view.draft,
       }
     case 'final':
       return {
@@ -193,6 +194,7 @@ function applyEvent(view: TurnView, event: TurnEvent): TurnView {
     case 'error':
       return {
         ...view,
+        draft: '',
         error: {
           code: event.error.code,
           message: event.error.message,
@@ -209,7 +211,12 @@ function applyEvent(view: TurnView, event: TurnEvent): TurnView {
  */
 export function reduceTurn(state: TurnView | null, event: TurnEvent): TurnView | null {
   if (state === null) return event.type === 'turn.started' ? openTurn(event) : null
-  if (event.turnId !== state.turnId || event.seq <= state.seq) return state
+  if (event.turnId !== state.turnId) return state
+  // Streamed words are not saved and share the last saved event's seq; everything else moves on.
+  if (event.type === 'answer.delta') {
+    return event.seq < state.seq ? state : applyEvent(state, event)
+  }
+  if (event.seq <= state.seq) return state
   return { ...applyEvent(state, event), seq: event.seq }
 }
 

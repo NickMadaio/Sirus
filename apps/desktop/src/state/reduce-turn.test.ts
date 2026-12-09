@@ -70,6 +70,40 @@ describe('reduceTurn', () => {
     expect(replayTurn(answered)).toMatchObject({ draft: '', answer: 'Done.' })
   })
 
+  it('clears the draft on an error and when the turn ends without an answer', () => {
+    const base = [
+      { type: 'turn.started', mode: 'chat', model: MODEL, text: 'hi' },
+      { type: 'answer.delta', text: 'half an', reset: true },
+    ] as const
+    const failed = stamp('turn_1', [
+      ...base,
+      {
+        type: 'error',
+        error: { code: 'tool_failed', message: 'x', retryable: false },
+        recoverable: false,
+      },
+    ])
+    expect(replayTurn(failed)?.draft).toBe('')
+    for (const state of ['cancelled', 'failed', 'done'] as const) {
+      const ended = stamp('turn_1', [...base, { type: 'turn.state', state }])
+      expect(replayTurn(ended)?.draft).toBe('')
+    }
+    const paused = stamp('turn_1', [...base, { type: 'turn.state', state: 'waiting_input' }])
+    expect(replayTurn(paused)?.draft).toBe('half an')
+  })
+
+  it('applies live words that share the last saved seq, and ignores ones from before it', () => {
+    const [started, working] = stamp('turn_1', [
+      { type: 'turn.started', mode: 'chat', model: MODEL, text: 'hi' },
+      { type: 'turn.state', state: 'working' },
+    ])
+    const open = reduceTurn(reduceTurn(null, started as never), working as never)
+    const live = { ...working, type: 'answer.delta', text: 'Hi', reset: true } as never
+    expect(open && reduceTurn(open, live)?.draft).toBe('Hi')
+    const old = { ...started, type: 'answer.delta', text: 'late' } as never
+    expect(open && reduceTurn(open, old)).toBe(open)
+  })
+
   it('shows a compaction as a note in the timeline', () => {
     const open = replayTurn(fullTurn().slice(0, 1))
     const [event] = stamp('turn_1', [
