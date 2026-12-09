@@ -15,13 +15,14 @@ const session = (
   state,
 })
 
-const settingsOf = (notifications?: boolean): Settings => ({
+const settingsOf = (notifications?: boolean, titles?: boolean): Settings => ({
   runtime: { kind: 'ollama', baseUrl: 'http://127.0.0.1:11434' },
   orchestrator: false,
   search: { ddgs: true },
   shortcut: 'Control+Option+Space',
   workspaceRoots: [],
   ...(notifications === undefined ? {} : { notifications }),
+  ...(titles === undefined ? {} : { notificationTitles: titles }),
 })
 
 function fakeHooks(overrides: Partial<NotifyHooks> = {}) {
@@ -65,7 +66,7 @@ describe('startNotifier', () => {
     const t = start([session('a', 'working')], settingsOf())
     t.sessions.value = [session('a', 'waiting_approval')]
     await flush()
-    expect(t.shown).toEqual([{ title: 'SIRUS', body: 'Fix tests needs your OK.', sessionId: 'a' }])
+    expect(t.shown).toEqual([{ title: 'SIRUS', body: 'A chat needs your OK.', sessionId: 'a' }])
     t.stop()
   })
 
@@ -98,24 +99,37 @@ describe('startNotifier', () => {
     t.stop()
   })
 
-  it('asks for permission only when it first has something to say, and only once', async () => {
-    let asked = false
+  it('never asks the system for permission itself, only reads it', async () => {
     const t = start([session('a', 'working'), session('b', 'working')], settingsOf(), {
-      permission: vi.fn(() => Promise.resolve(asked ? ('granted' as const) : ('prompt' as const))),
-      requestPermission: vi.fn(() => {
-        asked = true
-        return Promise.resolve('granted' as const)
-      }),
+      permission: vi.fn(() => Promise.resolve('prompt' as const)),
     })
-    expect(t.hooks.requestPermission).not.toHaveBeenCalled()
-    expect(t.hooks.permission).not.toHaveBeenCalled()
-    t.sessions.value = [session('a', 'done'), session('b', 'working')]
-    await flush()
     t.sessions.value = [session('a', 'done'), session('b', 'failed')]
     await flush()
-    expect(t.hooks.requestPermission).toHaveBeenCalledTimes(1)
-    expect(t.shown).toHaveLength(2)
+    expect(t.hooks.requestPermission).not.toHaveBeenCalled()
+    expect(t.shown).toEqual([])
     t.stop()
+  })
+
+  it('shows what the permission allows, without a request', async () => {
+    const t = start([session('a', 'working')], settingsOf())
+    t.sessions.value = [session('a', 'done')]
+    await flush()
+    expect(t.hooks.requestPermission).not.toHaveBeenCalled()
+    expect(t.shown).toHaveLength(1)
+    t.stop()
+  })
+
+  it('leaves the chat title out unless the user opted in', async () => {
+    const plain = start([session('a', 'working', 'Taxes 2026')], settingsOf())
+    plain.sessions.value = [session('a', 'done', 'Taxes 2026')]
+    await flush()
+    expect(plain.shown[0]?.body).toBe('A chat finished.')
+    plain.stop()
+    const titled = start([session('a', 'working', 'Taxes 2026')], settingsOf(true, true))
+    titled.sessions.value = [session('a', 'done', 'Taxes 2026')]
+    await flush()
+    expect(titled.shown[0]?.body).toBe('Taxes 2026 is done.')
+    titled.stop()
   })
 
   it('shows nothing when the permission is refused', async () => {

@@ -30,16 +30,28 @@ export interface Notice {
 
 const isNotifyState = (state: SessionState): state is NotifyState => NOTIFY_STATES.has(state)
 
-const BODY: Readonly<Record<NotifyState, (name: string) => string>> = {
+const PLAIN: Readonly<Record<NotifyState, string>> = {
+  waiting_approval: 'A chat needs your OK.',
+  waiting_input: 'A chat has a question for you.',
+  done: 'A chat finished.',
+  failed: 'A chat failed.',
+}
+
+const NAMED: Readonly<Record<NotifyState, (name: string) => string>> = {
   waiting_approval: (name) => `${name} needs your OK.`,
   waiting_input: (name) => `${name} has a question for you.`,
   done: (name) => `${name} is done.`,
   failed: (name) => `${name} did not finish.`,
 }
 
-export function noticeFor(session: SessionBrief, state: NotifyState): Notice {
-  const name = session.title.trim() === '' ? 'Your chat' : session.title.trim()
-  return { sessionId: session.id, state, title: 'SIRUS', body: BODY[state](name) }
+/**
+ * The words for one notice. A chat title can be private, and a notification can show on a locked
+ * screen or in a shared one, so the title is left out unless the user opted in.
+ */
+export function noticeFor(session: SessionBrief, state: NotifyState, withTitle = false): Notice {
+  const title = session.title.trim()
+  const body = withTitle ? NAMED[state](title === '' ? 'Your chat' : title) : PLAIN[state]
+  return { sessionId: session.id, state, title: 'SIRUS', body }
 }
 
 /**
@@ -50,18 +62,28 @@ export function noticeFor(session: SessionBrief, state: NotifyState): Notice {
 export function planNotices(
   memory: NotifyMemory,
   sessions: readonly SessionBrief[],
+  withTitles = false,
 ): { readonly memory: NotifyMemory; readonly notices: readonly Notice[] } {
   const learning = memory.size === 0
   const notices = learning
     ? []
     : sessions.flatMap((session) => {
         const changed = memory.get(session.id) !== session.state
-        return changed && isNotifyState(session.state) ? [noticeFor(session, session.state)] : []
+        return changed && isNotifyState(session.state)
+          ? [noticeFor(session, session.state, withTitles)]
+          : []
       })
   return {
     memory: new Map(sessions.map((session) => [session.id, session.state])),
     notices,
   }
+}
+
+/** Chat titles go into notifications only when the user asked for it. */
+export function wantsTitles(
+  settings: { readonly notificationTitles?: boolean | undefined } | null,
+): boolean {
+  return settings?.notificationTitles === true
 }
 
 /** Notifications are on unless the user turned them off. */

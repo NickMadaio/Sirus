@@ -4,6 +4,7 @@ import {
   isNotifyEnabled,
   noticeFor,
   planNotices,
+  type NotifyState,
   type SessionBrief,
 } from './notify-rules.js'
 
@@ -63,21 +64,31 @@ describe('planNotices', () => {
 })
 
 describe('noticeFor', () => {
-  it('words each case, naming the chat', () => {
-    expect(noticeFor(s('a', 'waiting_approval', 'Fix tests'), 'waiting_approval').body).toBe(
-      'Fix tests needs your OK.',
-    )
-    expect(noticeFor(s('a', 'waiting_input', 'Fix tests'), 'waiting_input').body).toBe(
-      'Fix tests has a question for you.',
-    )
-    expect(noticeFor(s('a', 'done', 'Fix tests'), 'done').body).toBe('Fix tests is done.')
-    expect(noticeFor(s('a', 'failed', 'Fix tests'), 'failed').body).toBe(
-      'Fix tests did not finish.',
-    )
+  it('words each case without naming the chat by default', () => {
+    const body = (state: SessionBrief['state'] & NotifyState) =>
+      noticeFor(s('a', state, 'Secret plans'), state).body
+    expect(body('waiting_approval')).toBe('A chat needs your OK.')
+    expect(body('waiting_input')).toBe('A chat has a question for you.')
+    expect(body('done')).toBe('A chat finished.')
+    expect(body('failed')).toBe('A chat failed.')
+  })
+
+  it('names the chat only when asked to', () => {
+    const named = (state: NotifyState) => noticeFor(s('a', state, 'Fix tests'), state, true).body
+    expect(named('waiting_approval')).toBe('Fix tests needs your OK.')
+    expect(named('waiting_input')).toBe('Fix tests has a question for you.')
+    expect(named('done')).toBe('Fix tests is done.')
+    expect(named('failed')).toBe('Fix tests did not finish.')
+  })
+
+  it('carries the titles option through planNotices', () => {
+    const base = planNotices(emptyMemory, [s('a', 'working', 'Fix tests')]).memory
+    const next = planNotices(base, [s('a', 'done', 'Fix tests')], true)
+    expect(next.notices[0]?.body).toBe('Fix tests is done.')
   })
 
   it('uses a plain name for an untitled chat', () => {
-    expect(noticeFor(s('a', 'done', ''), 'done').body).toBe('Your chat is done.')
+    expect(noticeFor(s('a', 'done', ''), 'done', true).body).toBe('Your chat is done.')
   })
 })
 

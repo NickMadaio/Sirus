@@ -67,6 +67,26 @@ describe('SettingsSheet notifications toggle', () => {
   })
 })
 
+describe('SettingsSheet notification titles', () => {
+  const TITLES = /Include chat titles/
+
+  it('is off by default, saves an opt-in, and hides while notifications are off', () => {
+    window.__SIRUS__ = { notify: hooks() }
+    const onSave = draw()
+    const box = screen.getByLabelText<HTMLInputElement>(TITLES)
+    expect(box.checked).toBe(false)
+    fireEvent.click(box)
+    fireEvent.click(screen.getByText('Save'))
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ notificationTitles: true }))
+  })
+
+  it('is not offered when notifications are off', () => {
+    window.__SIRUS__ = { notify: hooks() }
+    draw({ ...base, notifications: false })
+    expect(screen.queryByLabelText(TITLES)).toBeNull()
+  })
+})
+
 describe('SettingsSheet quit choice', () => {
   const QUIT = /When I quit SIRUS/
 

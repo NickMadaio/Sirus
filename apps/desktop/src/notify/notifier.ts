@@ -6,6 +6,7 @@ import {
   planNotices,
   type Notice,
   type NotifyMemory,
+  wantsTitles,
 } from './notify-rules.js'
 
 export type PermissionState = 'granted' | 'denied' | 'prompt'
@@ -26,8 +27,8 @@ export interface NotifyHooks {
 }
 
 /**
- * True when notifications may be shown. The system is asked only if it has not already answered,
- * so this is the single place a permission prompt can come from.
+ * True when notifications may be shown, asking the system if it has not answered yet. Only the
+ * Settings toggle calls this, because only a user action may bring up a permission prompt.
  */
 export async function ensureNotifyPermission(hooks: NotifyHooks): Promise<boolean> {
   const state = await hooks.permission()
@@ -46,7 +47,8 @@ export interface NotifierOptions {
 async function deliver(hooks: NotifyHooks, notice: Notice): Promise<void> {
   try {
     if (await hooks.appFocused()) return
-    if (!(await ensureNotifyPermission(hooks))) return
+    // Reads the permission only. Asking is the Settings toggle's job, never a background one.
+    if ((await hooks.permission()) !== 'granted') return
     await hooks.show({ title: notice.title, body: notice.body, sessionId: notice.sessionId })
   } catch {
     // A notification that cannot be shown must never disturb the app.
@@ -58,7 +60,7 @@ export function startNotifier(options: NotifierOptions): () => void {
   let memory: NotifyMemory = emptyMemory
   options.hooks.onOpenSession(options.openSession)
   return effect(() => {
-    const plan = planNotices(memory, options.sessions.value)
+    const plan = planNotices(memory, options.sessions.value, wantsTitles(options.settings.peek()))
     memory = plan.memory
     // Read without subscribing: a settings change alone must not re-run the plan.
     if (!isNotifyEnabled(options.settings.peek())) return

@@ -118,6 +118,8 @@ export const SettingsSchema = z.object({
   computerUse: z.boolean().optional(),
   /** Native notifications when a chat needs the user or ends. On unless false. */
   notifications: z.boolean().optional(),
+  /** Put the chat's title in a notification. Off unless true: a title can be private. */
+  notificationTitles: z.boolean().optional(),
   /**
    * What the desktop app does at quit with a model SIRUS itself loaded: ask (the default), always
    * unload it, or always keep it loaded. Models SIRUS did not load are never touched.

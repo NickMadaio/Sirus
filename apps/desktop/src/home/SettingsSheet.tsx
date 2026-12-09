@@ -195,6 +195,18 @@ export function SettingsSheet({ settings, models, onSave, onClose, onRunSetup }:
                 <span>Notify me when a chat needs me or finishes (while SIRUS is in the back)</span>
               </label>
             )}
+            {notify !== undefined && draft.notifications !== false && (
+              <label class="check">
+                <input
+                  type="checkbox"
+                  checked={draft.notificationTitles === true}
+                  onChange={(e) => {
+                    setDraft({ ...draft, notificationTitles: e.currentTarget.checked })
+                  }}
+                />
+                <span>Include chat titles in notifications (they can show on a locked screen)</span>
+              </label>
+            )}
             {inShell && (
               <Field
                 label="When I quit SIRUS"
