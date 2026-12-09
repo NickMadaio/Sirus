@@ -32,7 +32,7 @@ const STATUS_BY_CODE: Readonly<Record<SirusErrorCode, number>> = {
   internal: 500,
 }
 
-const NOT_FOUND = /^No (session|running turn)\b/
+const NOT_FOUND = /^No (session|project|running turn)\b/
 const NOT_WAITING = /\bnot waiting\b|^Nothing to confirm/
 
 function fromValidation(error: SirusError): HttpError {

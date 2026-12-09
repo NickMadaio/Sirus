@@ -36,7 +36,7 @@ describe('helpers', () => {
 
   it('derives live project counts', () => {
     const rows = deriveProjects(
-      [{ id: 'p', name: 'P', sessionCount: 0, needsYou: 0 }],
+      [{ id: 'p', name: 'P', sessionCount: 0, needsYou: 0, folder: '/demo/p', kind: 'folder' }],
       [s('a', 'p', 'waiting_approval'), s('b', 'p', 'done'), s('c', 'q', 'idle')],
     )
     expect(rows[0]).toMatchObject({ sessionCount: 2, needsYou: 1 })
@@ -285,5 +285,83 @@ describe('immutability', () => {
     const before = store.threads.value
     await store.openSession('s_seed_2')
     expect(store.threads.value).not.toBe(before)
+  })
+})
+
+describe('store: projects', () => {
+  const project = (id: string, name = id) => ({
+    id,
+    name,
+    sessionCount: 0,
+    needsYou: 0,
+    folder: `/x/${id}`,
+    kind: 'folder' as const,
+  })
+
+  it('creates, renames and removes through the client and keeps General first', async () => {
+    const store = make()
+    await store.refresh()
+    const made = await store.createProject({ mode: 'create', name: 'Fresh' })
+    expect(made.ok).toBe(true)
+    const id = made.ok ? made.project?.id : undefined
+    expect(store.projectRows.value[0]?.kind).toBe('general')
+    expect(store.projectRows.value.filter((x) => x.name === 'Fresh')).toHaveLength(1)
+    await store.renameProject(id!, 'Fresher')
+    expect(store.projectRows.value.some((x) => x.name === 'Fresher')).toBe(true)
+    const gone = await store.removeProject(id!)
+    expect(gone.ok).toBe(true)
+    expect(store.projectRows.value.some((x) => x.id === id)).toBe(false)
+  })
+
+  it('returns the failure as a message and leaves the shared error alone', async () => {
+    const store = make({
+      createProject: () => Promise.reject(new AppApiError('validation', 'Name is taken.', 422)),
+      removeProject: () => Promise.reject(new AppApiError('conflict', 'busy', 409)),
+    })
+    expect(await store.createProject({ mode: 'create', name: 'x' })).toEqual({
+      ok: false,
+      message: 'Name is taken.',
+    })
+    expect(await store.removeProject('p')).toEqual({
+      ok: false,
+      message: 'A chat in this project is still running.',
+    })
+    expect(store.error.value).toBeNull()
+  })
+
+  it('applies project events once, even when the response arrives too', async () => {
+    let handlers: Parameters<AppClient['stream']>[2]
+    const store = make({
+      createProject: () => Promise.resolve(project('new')),
+      stream: (_t, _s, h) => {
+        handlers = h
+        return () => undefined
+      },
+    })
+    await store.refresh()
+    store.connect()
+    handlers?.onProjectChanged?.(project('new'))
+    await store.createProject({ mode: 'create', name: 'new' })
+    expect(store.projectRows.value.filter((x) => x.id === 'new')).toHaveLength(1)
+    handlers?.onProjectChanged?.(project('new', 'Renamed elsewhere'))
+    expect(store.projectRows.value.find((x) => x.id === 'new')?.name).toBe('Renamed elsewhere')
+  })
+
+  it('moves the chats of a removed project to General and clears a draft aimed at it', async () => {
+    let handlers: Parameters<AppClient['stream']>[2]
+    const store = make({
+      stream: (_t, _s, h) => {
+        handlers = h
+        return () => undefined
+      },
+    })
+    await store.refresh()
+    store.connect()
+    const victim = store.sessions.value.find((x) => x.projectId !== 'general')!
+    store.startDraft(victim.projectId)
+    handlers?.onProjectRemoved?.(victim.projectId)
+    expect(store.sessions.value.find((x) => x.id === victim.id)?.projectId).toBe('general')
+    expect(store.projectRows.value.some((x) => x.id === victim.projectId)).toBe(false)
+    expect(store.draftProjectId.value).toBeNull()
   })
 })

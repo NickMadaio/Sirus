@@ -1,11 +1,13 @@
 import type { ProjectSummary, SessionSummary } from '@sirus/app-api'
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { chipFor, relativeTime, sessionRunning } from '../state/selectors.js'
-import { BellIcon, BookIcon, ChevronIcon, FolderIcon, GearIcon, PlusIcon } from '../ui/icons.js'
+import { BellIcon, BookIcon, GearIcon, PlusIcon } from '../ui/icons.js'
 import { StatusChip } from '../ui/StatusChip.js'
 import { ChatActionsView, POPOVER_SIZE } from './chat-actions-menu.js'
 import { freshIds, useChatActions, waitForLeave } from './chat-actions.js'
 import { dropTarget } from './drag.js'
+import { ProjectAdd } from './project-add.js'
+import { ProjectGroup, type ProjectManage } from './project-group.js'
 
 export type SidebarView = 'projects' | 'needs'
 
@@ -22,6 +24,8 @@ interface Props {
   readonly onMove: (sessionId: string, projectId: string) => void
   /** Delete a chat (`stop`: cancel its running turn first). Resolves true once it is gone. */
   readonly onDelete: (sessionId: string, stop: boolean) => Promise<boolean>
+  /** Make, rename and remove projects. Without it the sidebar only lists them. */
+  readonly manage?: ProjectManage
   readonly onSettings: (event: { readonly currentTarget: Element }) => void
   /** The Brain view is showing instead of a chat. */
   readonly brainOpen: boolean
@@ -102,63 +106,6 @@ function Row({ session, selected, now, entering, onSelect, onEntered, onDelete }
   )
 }
 
-function Group({
-  project,
-  children,
-  collapsed,
-  over,
-  onToggle,
-  onNew,
-  onOver,
-  onDrop,
-}: {
-  readonly project: ProjectSummary
-  readonly children: preact.ComponentChildren
-  readonly collapsed: boolean
-  readonly over: boolean
-  readonly onToggle: () => void
-  readonly onNew: () => void
-  readonly onOver: (over: boolean) => void
-  readonly onDrop: (sessionId: string) => void
-}) {
-  return (
-    <section
-      class={over ? 'group group-over' : 'group'}
-      onDragOver={(event) => {
-        event.preventDefault()
-        onOver(true)
-      }}
-      onDragLeave={() => {
-        onOver(false)
-      }}
-      onDrop={(event) => {
-        event.preventDefault()
-        onOver(false)
-        const id = event.dataTransfer?.getData('text/plain')
-        if (id !== undefined && id !== '') onDrop(id)
-      }}
-    >
-      <div class="group-head">
-        <button type="button" class="group-toggle" aria-expanded={!collapsed} onClick={onToggle}>
-          <ChevronIcon size={11} class={collapsed ? 'chev' : 'chev chev-open'} />
-          <FolderIcon size={13} />
-          <span>{project.name}</span>
-          <span class="group-count">{project.sessionCount}</span>
-        </button>
-        <button
-          type="button"
-          class="icon-btn"
-          aria-label={`New chat in ${project.name}`}
-          onClick={onNew}
-        >
-          <PlusIcon size={13} />
-        </button>
-      </div>
-      {!collapsed && <ul class="rows">{children}</ul>}
-    </section>
-  )
-}
-
 export function Sidebar(props: Props) {
   const [collapsed, setCollapsed] = useState<readonly string[]>([])
   const [over, setOver] = useState<string | null>(null)
@@ -236,12 +183,22 @@ export function Sidebar(props: Props) {
         <BookIcon size={14} />
         <span>Brain</span>
       </button>
-      <div class="caption side-caption">Projects</div>
+      {props.manage === undefined ? (
+        <div class="caption side-caption">Projects</div>
+      ) : (
+        <ProjectAdd
+          create={props.manage.create}
+          onCreated={(project) => {
+            props.onNew(project.id)
+          }}
+        />
+      )}
       <nav class="side-scroll">
         {props.projects.map((project) => (
-          <Group
+          <ProjectGroup
             key={project.id}
             project={project}
+            manage={props.manage}
             collapsed={collapsed.includes(project.id)}
             over={over === project.id}
             onToggle={() => {
@@ -259,7 +216,7 @@ export function Sidebar(props: Props) {
             }}
           >
             {props.sessions.filter((s) => s.projectId === project.id).map(row)}
-          </Group>
+          </ProjectGroup>
         ))}
       </nav>
     </aside>

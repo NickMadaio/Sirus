@@ -66,6 +66,31 @@ export function createScriptedCore(options: ScriptedCoreOptions = {}): ScriptedC
     parked = next
   }
 
+  const FOLDER = '/home/tester/SIRUS/General'
+  const projects: SirusCore['projects'] = {
+    list: () => {
+      const names = [
+        ...new Set(['general', ...[...slots.values()].map((s) => s.session.projectId)]),
+      ]
+      return Promise.resolve(
+        names.map((name) => ({
+          id: name,
+          name: name === 'general' ? 'General' : name,
+          folder: FOLDER,
+          kind: name === 'general' ? ('general' as const) : ('folder' as const),
+          createdAt: toIsoTimestamp(START),
+          sessionCount: [...slots.values()].filter((s) => s.session.projectId === name).length,
+        })),
+      )
+    },
+    create: () =>
+      Promise.reject(new SirusError('unsupported', 'The scripted core has no folders.')),
+    rename: () =>
+      Promise.reject(new SirusError('unsupported', 'The scripted core has no folders.')),
+    remove: () =>
+      Promise.reject(new SirusError('unsupported', 'The scripted core has no folders.')),
+  }
+
   const sessions: SirusCore['sessions'] = {
     create: (input) => {
       counter += 1
@@ -73,7 +98,7 @@ export function createScriptedCore(options: ScriptedCoreOptions = {}): ScriptedC
       const session: SessionSummary = {
         id: `s${String(counter)}`,
         title: input?.title ?? 'New chat',
-        projectId: input?.projectId ?? 'Inbox',
+        projectId: input?.projectId ?? 'general',
         createdAt: stamp,
         updatedAt: stamp,
         turnIds: [],
@@ -104,16 +129,7 @@ export function createScriptedCore(options: ScriptedCoreOptions = {}): ScriptedC
       slots = new Map([...slots].filter(([key]) => key !== id))
       return Promise.resolve()
     },
-    listProjects: () => {
-      const names = [...new Set([...slots.values()].map((slot) => slot.session.projectId))]
-      return Promise.resolve(
-        names.map((name) => ({
-          id: name,
-          name,
-          sessionCount: [...slots.values()].filter((s) => s.session.projectId === name).length,
-        })),
-      )
-    },
+    listProjects: () => projects.list(),
   }
 
   function handleFor(
@@ -344,6 +360,7 @@ export function createScriptedCore(options: ScriptedCoreOptions = {}): ScriptedC
 
   return {
     sessions,
+    projects,
     startTurn,
     answer: (turnId, raw) => {
       answers = [...answers, raw]

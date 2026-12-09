@@ -4,6 +4,8 @@ import { SirusError } from '@sirus/contracts'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { DEFAULT_SETTINGS, startTestServer, until, type TestServer } from './testing/harness.js'
 
+const GENERAL_FOLDER = '/home/tester/SIRUS/General'
+
 let t: TestServer
 beforeEach(async () => {
   t = await startTestServer()
@@ -107,7 +109,22 @@ describe('read routes', () => {
     const { turnId } = await t.client.startTurn(a.id, { text: 'hi' })
     await until(() => t.core.calls().length > 0)
     expect(await t.client.projects()).toEqual([
-      { id: 'p1', name: 'p1', sessionCount: 2, needsYou: 0 },
+      {
+        id: 'general',
+        name: 'General',
+        sessionCount: 0,
+        needsYou: 0,
+        folder: GENERAL_FOLDER,
+        kind: 'general',
+      },
+      {
+        id: 'p1',
+        name: 'p1',
+        sessionCount: 2,
+        needsYou: 0,
+        folder: GENERAL_FOLDER,
+        kind: 'folder',
+      },
     ])
     t.core.emit({
       type: 'session',
@@ -126,7 +143,7 @@ describe('read routes', () => {
 
   it('renames and moves a session', async () => {
     const made = await t.client.createSession({})
-    expect(made).toMatchObject({ title: 'New chat', projectId: 'Inbox', state: 'idle' })
+    expect(made).toMatchObject({ title: 'New chat', projectId: 'general', state: 'idle' })
     const patched = await t.client.patchSession(made.id, { title: 'Renamed', projectId: 'p9' })
     expect(patched).toMatchObject({ title: 'Renamed', projectId: 'p9' })
   })
@@ -160,6 +177,74 @@ describe('deleting a session', () => {
   it('needs the bearer token', async () => {
     const response = await fetch(`${t.base}/api/sessions/s1`, { method: 'DELETE' })
     expect(response.status).toBe(401)
+  })
+})
+
+describe('projects', () => {
+  it('creates a project folder and a selected one, and lists them with folder and kind', async () => {
+    const made = await t.client.createProject({ mode: 'create', name: 'Site' })
+    expect(made).toEqual({
+      id: expect.stringMatching(/^proj_/) as unknown,
+      name: 'Site',
+      sessionCount: 0,
+      needsYou: 0,
+      folder: '/home/tester/SIRUS/Site',
+      kind: 'folder',
+    })
+    const picked = await t.client.createProject({ mode: 'select', folder: '/work/repo' })
+    expect(picked).toMatchObject({ name: 'repo', folder: '/work/repo', kind: 'folder' })
+    const listed = await t.client.projects()
+    expect(listed.map((p) => [p.id, p.kind])).toEqual([
+      ['general', 'general'],
+      [made.id, 'folder'],
+      [picked.id, 'folder'],
+    ])
+  })
+
+  it('renames a project and counts its waiting chats', async () => {
+    const made = await t.client.createProject({ mode: 'create', name: 'Site' })
+    await t.client.createSession({ projectId: made.id })
+    const renamed = await t.client.renameProject(made.id, 'Website')
+    expect(renamed).toMatchObject({ id: made.id, name: 'Website', sessionCount: 1 })
+  })
+
+  it('removes a project and moves its chats to General', async () => {
+    const made = await t.client.createProject({ mode: 'create', name: 'Site' })
+    const chat = await t.client.createSession({ projectId: made.id })
+    await t.client.removeProject(made.id)
+    expect((await t.client.projects()).map((p) => p.id)).toEqual(['general'])
+    expect((await t.client.session(chat.id)).session.projectId).toBe('general')
+  })
+
+  it('answers 422 for a folder the core refuses, 404 for an unknown project, 400 for a bad body', async () => {
+    expect((await errorOf(t.client.createProject({ mode: 'select', folder: 'rel' }))).status).toBe(
+      422,
+    )
+    expect((await errorOf(t.client.renameProject('nope', 'x'))).status).toBe(404)
+    expect((await errorOf(t.client.removeProject('nope'))).status).toBe(404)
+    expect((await errorOf(t.client.removeProject('general'))).status).toBe(422)
+    const bad = await t.request('/api/projects', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'select' }),
+    })
+    expect(bad.status).toBe(400)
+  })
+
+  it('needs the bearer token on every project route', async () => {
+    for (const [method, path] of [
+      ['GET', '/api/projects'],
+      ['POST', '/api/projects'],
+      ['PATCH', '/api/projects/p1'],
+      ['DELETE', '/api/projects/p1'],
+    ] as const) {
+      const response = await fetch(`${t.base}${path}`, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: method === 'GET' || method === 'DELETE' ? null : '{}',
+      })
+      expect(response.status, `${method} ${path}`).toBe(401)
+    }
   })
 })
 

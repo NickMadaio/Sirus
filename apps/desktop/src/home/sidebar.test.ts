@@ -29,8 +29,8 @@ const sessions: SessionSummary[] = [
   },
 ]
 const projects: ProjectSummary[] = [
-  { id: 'p1', name: 'One', sessionCount: 2, needsYou: 1 },
-  { id: 'p2', name: 'Two', sessionCount: 1, needsYou: 0 },
+  { id: 'p1', name: 'One', sessionCount: 2, needsYou: 1, folder: '/demo/p1', kind: 'folder' },
+  { id: 'p2', name: 'Two', sessionCount: 1, needsYou: 0, folder: '/demo/p2', kind: 'folder' },
 ]
 
 function draw(view: 'projects' | 'needs' = 'projects') {

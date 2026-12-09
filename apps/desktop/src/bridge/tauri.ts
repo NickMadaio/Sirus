@@ -106,6 +106,7 @@ export function buildBridge(deps: TauriDeps, core: CoreInfo | undefined): SirusB
     },
     openBrainFolder: () => deps.invoke<undefined>('open_brain_folder'),
     pickFolder: () => askForFolder(deps),
+    revealFolder: (path) => deps.invoke<undefined>('reveal_folder', { path }),
     notify: buildNotify(deps),
   }
 }

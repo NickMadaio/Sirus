@@ -113,7 +113,11 @@ export const tempDir = (label: string): string =>
 
 export async function createTestCore(options: TestCoreOptions): Promise<TestCore> {
   const dataDir = tempDir('data')
-  const workspace = tempDir('work')
+  // General's folder is `<home>/SIRUS/General`, so a chat that names no project works in the same
+  // folder the tests call the workspace.
+  const home = tempDir('home')
+  const workspace = join(home, 'SIRUS', 'General')
+  mkdirSync(workspace, { recursive: true })
   mkdirSync(join(dataDir, 'profiles'), { recursive: true })
   if (options.native !== false) {
     await createProfileStore(join(dataDir, 'profiles')).write(
@@ -146,7 +150,7 @@ export async function createTestCore(options: TestCoreOptions): Promise<TestCore
           ? Promise.reject(new Error('no network in tests'))
           : Promise.resolve(options.fetch(url))
       },
-      env: { HOME: dataDir, PATH: process.env.PATH ?? '/usr/bin:/bin' },
+      env: { HOME: home, PATH: process.env.PATH ?? '/usr/bin:/bin' },
       totalMemBytes: 64 * 1024 ** 3,
       webClock: { now: () => 0, sleep: () => Promise.resolve() },
       ...options.deps,

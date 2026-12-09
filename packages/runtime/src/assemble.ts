@@ -63,6 +63,7 @@ import { computerAvailability } from './computer-availability.js'
 import { createComputerKit, type ComputerKitOptions } from './computer-kit.js'
 import type { SirusCoreConfig } from './config.js'
 import type { BrainAccess } from './session-memory.js'
+import { confineWrites, type ScopeRoots } from './project-scope.js'
 import type { ToolKit } from './skills.js'
 
 /**
@@ -108,6 +109,14 @@ export interface DataDirs {
   /** Deleted sessions wait here. */
   readonly trash: string
   readonly checkpoints: string
+  /** The project records: `<dataDir>/projects.json`. */
+  readonly projects: string
+}
+
+/** What depends on the folders a turn may change. */
+export interface ScopedTools {
+  readonly policy: PolicyGate
+  readonly coding: readonly ToolDefinition[]
 }
 
 export interface Assembly {
@@ -118,8 +127,11 @@ export interface Assembly {
   readonly trace: JsonlTraceSink
   readonly checkpoints: CheckpointStore
   readonly platform: Platform
+  /** The gate for the default roots; a turn uses `scoped(...)` for its own project instead. */
   readonly policy: PolicyGate
   readonly kit: ToolKit
+  /** The coding tools and policy gate for one turn's folders (made once per distinct scope). */
+  readonly scoped: (scope: ScopeRoots) => ScopedTools
   readonly reader: PageReader
   /** Where this turn's addresses came from; the policy asks about page links nobody offered. */
   readonly provenance: UrlProvenance
@@ -135,6 +147,7 @@ export function dataDirs(dataDir: string): DataDirs {
     sessions: join(dataDir, 'sessions'),
     trash: join(dataDir, 'trash', 'sessions'),
     checkpoints: join(dataDir, 'checkpoints'),
+    projects: join(dataDir, 'projects.json'),
   }
 }
 
@@ -209,6 +222,7 @@ const PROTECTED_DATA_ENTRIES = [
   'server.json',
   'settings.json',
   'sessions',
+  'projects.json',
   'checkpoints',
   'trash',
   'mcp-tasks',
@@ -234,10 +248,11 @@ function buildPolicy(
   platform: Platform,
   provenance: UrlProvenance,
   deps: SirusCoreDeps,
+  scope: ScopeRoots,
 ) {
   const env: Env = { ...platform.env, HOME: platform.env.HOME ?? platform.os.homeDir }
   const gate = createPolicyGate({
-    workspaceRoots: config.workspaceRoots,
+    workspaceRoots: scope.roots,
     protectedPaths: dataProtectedPaths(config.dataDir),
     urlTools: { read_page: 'url' },
     env,
@@ -248,12 +263,14 @@ function buildPolicy(
       policyHints.fileTools.map((h) => [h.tool, { pathArgs: h.pathArgs, write: h.write }]),
     ),
   })
-  const policy: PolicyGate = {
-    decide(call, tool, input) {
-      const { decision, lines } = gate.assess(call, tool, input)
-      return Promise.resolve(lines.length === 0 ? decision : { ...decision, lines })
-    },
-  }
+  const policy: PolicyGate = scope.confined
+    ? confineWrites(gate)
+    : {
+        decide(call, tool, input) {
+          const { decision, lines } = gate.assess(call, tool, input)
+          return Promise.resolve(lines.length === 0 ? decision : { ...decision, lines })
+        },
+      }
   return withUrlProvenance(policy, provenance)
 }
 
@@ -269,12 +286,9 @@ export function assemble(config: SirusCoreConfig, deps: SirusCoreDeps = {}): Ass
   })
   const fetch: WebFetch = deps.fetch ?? ((url, init) => globalThis.fetch(url, init))
   const checkpoints = createCheckpointStore(dirs.checkpoints)
-  const coding = createCodingTools({
-    platform,
-    checkpoints,
-    workspaceRoots: config.workspaceRoots,
-    clock,
-  })
+  const codingFor = (roots: readonly string[]) =>
+    createCodingTools({ platform, checkpoints, workspaceRoots: roots, clock })
+  const coding = codingFor(config.workspaceRoots)
   // Pages are untrusted addresses: read them through a fetch pinned to a vetted public address.
   // Tests that inject `fetch` get no DNS check, since nothing real is contacted.
   const provenance = createUrlProvenance()
@@ -302,6 +316,19 @@ export function assemble(config: SirusCoreConfig, deps: SirusCoreDeps = {}): Ass
     platform: platform.os.platform,
     ...deps.computerHelper,
   })
+  const defaultScope: ScopeRoots = { roots: config.workspaceRoots, confined: false }
+  let scopes: ReadonlyMap<string, ScopedTools> = new Map()
+  const scoped = (scope: ScopeRoots): ScopedTools => {
+    const key = JSON.stringify([scope.confined, ...scope.roots])
+    const known = scopes.get(key)
+    if (known !== undefined) return known
+    const made: ScopedTools = {
+      policy: buildPolicy(config, platform, provenance, deps, scope),
+      coding: codingFor(scope.roots),
+    }
+    scopes = new Map([...scopes, [key, made]])
+    return made
+  }
   return {
     clock,
     idGen: deps.idGen ?? randomIdGen,
@@ -310,7 +337,8 @@ export function assemble(config: SirusCoreConfig, deps: SirusCoreDeps = {}): Ass
     trace: createJsonlTraceSink({ dir: dirs.traces, clock }),
     checkpoints,
     platform,
-    policy: buildPolicy(config, platform, provenance, deps),
+    policy: scoped(defaultScope).policy,
+    scoped,
     kit: {
       getTime: createGetTimeTool(clock),
       coding,

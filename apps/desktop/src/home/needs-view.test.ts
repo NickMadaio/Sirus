@@ -25,7 +25,9 @@ const sessions: SessionSummary[] = [
     state: 'waiting_input',
   },
 ]
-const projects: ProjectSummary[] = [{ id: 'p1', name: 'One', sessionCount: 2, needsYou: 2 }]
+const projects: ProjectSummary[] = [
+  { id: 'p1', name: 'One', sessionCount: 2, needsYou: 2, folder: '/demo/p1', kind: 'folder' },
+]
 
 describe('NeedsView', () => {
   it('lists each waiting chat with project, reason and age, and opens on click', () => {

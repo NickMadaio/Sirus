@@ -22,6 +22,7 @@ export function createCliCore(ctx: CommandContext, choices: CoreChoices = {}): S
   const brave = present(env.vars.SIRUS_BRAVE_API_KEY)
   const tavily = present(env.vars.SIRUS_TAVILY_API_KEY)
   const searxng = present(env.vars.SIRUS_SEARXNG_URL)
+  const workspace = resolve(env.cwd, choices.workspace ?? '.')
   return createSirusCore(
     {
       runtime: {
@@ -29,7 +30,8 @@ export function createCliCore(ctx: CommandContext, choices: CoreChoices = {}): S
         baseUrl: runtime.baseUrl,
       },
       dataDir: dirs.home,
-      workspaceRoots: [resolve(env.cwd, choices.workspace ?? '.')],
+      workspaceRoots: [workspace],
+      generalFolder: workspace,
       ...(searxng === undefined ? {} : { searxngUrl: searxng }),
       search: {
         ...(brave === undefined ? {} : { braveApiKey: brave }),

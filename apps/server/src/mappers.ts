@@ -8,7 +8,7 @@ import { CallModeSchema, ModelTierSchema } from '@sirus/contracts'
 import type {
   Health as CoreHealth,
   ModelsReport,
-  ProjectSummary as CoreProject,
+  ProjectWithCount as CoreProject,
   SessionSummary as CoreSession,
 } from '@sirus/runtime'
 
@@ -61,15 +61,24 @@ export function toApiModels(report: ModelsReport): ModelSummary[] {
 
 const NEEDS_YOU: ReadonlySet<string> = new Set(['waiting_input', 'waiting_approval'])
 
-/** Projects with how many of their chats are waiting on the user. */
-export function toApiProjects(
-  projects: readonly CoreProject[],
+/** A project with how many of its chats are waiting on the user. */
+export function toApiProject(
+  project: CoreProject,
   sessions: readonly CoreSession[],
-): ProjectSummary[] {
-  return projects.map((project) => ({
+): ProjectSummary {
+  return {
     id: project.id,
     name: project.name,
     sessionCount: project.sessionCount,
     needsYou: sessions.filter((s) => s.projectId === project.id && NEEDS_YOU.has(s.state)).length,
-  }))
+    folder: project.folder,
+    kind: project.kind,
+  }
+}
+
+export function toApiProjects(
+  projects: readonly CoreProject[],
+  sessions: readonly CoreSession[],
+): ProjectSummary[] {
+  return projects.map((project) => toApiProject(project, sessions))
 }

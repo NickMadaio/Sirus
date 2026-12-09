@@ -2,6 +2,8 @@
 import { SirusError, type TurnEvent } from '@sirus/contracts'
 import type {
   AnswerResult,
+  ProjectRecord,
+  ProjectWithCount,
   CoreEvent,
   Health,
   ModelsReport,
@@ -39,6 +41,17 @@ interface Slot {
   readonly seq: number
 }
 
+const FAKE_HOME = '/home/tester'
+const GENERAL: ProjectRecord = {
+  id: 'general',
+  name: 'General',
+  folder: `${FAKE_HOME}/SIRUS/General`,
+  kind: 'general',
+  createdAt: NOW,
+}
+
+const lastSegment = (path: string): string => path.split('/').filter(Boolean).pop() ?? path
+
 export function createFakeCore(): FakeCore {
   let slots: ReadonlyMap<string, Slot> = new Map()
   let turns: ReadonlyMap<string, { sessionId: string; done: () => void }> = new Map()
@@ -53,6 +66,7 @@ export function createFakeCore(): FakeCore {
   let models: ModelsReport = { models: [], errors: [] }
   let unloadError: Error | undefined
   let isClosed = false
+  let records: readonly ProjectRecord[] = []
 
   const emit = (event: CoreEvent): void => {
     for (const listener of listeners) listener(event)
@@ -80,6 +94,66 @@ export function createFakeCore(): FakeCore {
     put({ ...slot, session })
     return session
   }
+  const countOf = (id: string): number =>
+    [...slots.values()].filter((slot) => slot.session.projectId === id).length
+  const listProjects = (): readonly ProjectWithCount[] => {
+    const known = new Set([GENERAL.id, ...records.map((r) => r.id)])
+    // Names only chats use stand in for old projects, working in General.
+    const legacy = [...new Set([...slots.values()].map((slot) => slot.session.projectId))]
+      .filter((id) => !known.has(id))
+      .map((id): ProjectRecord => ({ ...GENERAL, id, name: id, kind: 'folder' }))
+    return [GENERAL, ...records, ...legacy].map((r) => ({ ...r, sessionCount: countOf(r.id) }))
+  }
+  const projectOf = (id: string): ProjectWithCount => {
+    const found = listProjects().find((p) => p.id === id)
+    if (found === undefined) throw new SirusError('validation', `No project "${id}".`)
+    return found
+  }
+  const projects: SirusCore['projects'] = {
+    list: () => Promise.resolve(listProjects()),
+    create: (input) => {
+      if (input.mode === 'select' && !input.folder.startsWith('/')) {
+        return Promise.reject(new SirusError('validation', 'The folder must be a full path.'))
+      }
+      counter += 1
+      const folder =
+        input.mode === 'select'
+          ? input.folder
+          : `${input.parent ?? `${FAKE_HOME}/SIRUS`}/${input.name}`
+      const record: ProjectRecord = {
+        id: `proj_${String(counter)}`,
+        name: input.name ?? lastSegment(folder),
+        folder,
+        kind: 'folder',
+        createdAt: NOW,
+      }
+      records = [...records, record]
+      emit({ type: 'project', project: projectOf(record.id) })
+      return Promise.resolve(projectOf(record.id))
+    },
+    rename: (id, name) => {
+      if (!records.some((r) => r.id === id)) {
+        return Promise.reject(new SirusError('validation', `No project "${id}".`))
+      }
+      records = records.map((r) => (r.id === id ? { ...r, name } : r))
+      emit({ type: 'project', project: projectOf(id) })
+      return Promise.resolve(projectOf(id))
+    },
+    remove: (id) => {
+      if (id === GENERAL.id) {
+        return Promise.reject(new SirusError('validation', 'General cannot be removed.'))
+      }
+      if (!records.some((r) => r.id === id)) {
+        return Promise.reject(new SirusError('validation', `No project "${id}".`))
+      }
+      records = records.filter((r) => r.id !== id)
+      for (const slot of slots.values()) {
+        if (slot.session.projectId === id) setState(slot.session.id, { projectId: GENERAL.id })
+      }
+      emit({ type: 'project.removed', projectId: id })
+      return Promise.resolve()
+    },
+  }
   const requireTurn = (turnId: string): { sessionId: string; done: () => void } => {
     const turn = turns.get(turnId)
     if (turn === undefined) throw new SirusError('validation', `No running turn "${turnId}".`)
@@ -103,13 +177,14 @@ export function createFakeCore(): FakeCore {
   }
 
   return {
+    projects,
     sessions: {
       create: (input) => {
         counter += 1
         const session: SessionSummary = {
           id: `s${String(counter)}`,
           title: input?.title ?? 'New chat',
-          projectId: input?.projectId ?? 'Inbox',
+          projectId: input?.projectId ?? 'general',
           createdAt: NOW,
           updatedAt: NOW,
           turnIds: [],
@@ -146,16 +221,7 @@ export function createFakeCore(): FakeCore {
         return Promise.resolve()
       },
       update: (id, patch) => Promise.resolve(setState(id, patch)),
-      listProjects: () => {
-        const names = new Set([...slots.values()].map((slot) => slot.session.projectId))
-        return Promise.resolve(
-          [...names].map((name) => ({
-            id: name,
-            name,
-            sessionCount: [...slots.values()].filter((s) => s.session.projectId === name).length,
-          })),
-        )
-      },
+      listProjects: () => Promise.resolve(listProjects()),
     },
     startTurn(sessionId: string, options: StartTurnOptions) {
       note('startTurn', sessionId, options)

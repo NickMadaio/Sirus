@@ -17,7 +17,7 @@ import {
   type SubTaskRequest,
   type SubtaskBus,
 } from '@sirus/router'
-import type { Assembly } from './assemble.js'
+import type { Assembly, ScopedTools } from './assemble.js'
 import type { ToolKit } from './skills.js'
 import { resolveTarget, type TargetInput, type TurnTarget } from './target.js'
 import type { ModelView } from './routing.js'
@@ -30,6 +30,8 @@ export function subAgentTools(kit: ToolKit): readonly ToolDefinition[] {
 
 export interface DelegationSpec {
   readonly assembly: Assembly
+  /** The gate and coding tools of the delegating turn's project folder. */
+  readonly scoped: ScopedTools
   readonly bus: SubtaskBus
   readonly targetInput: TargetInput
   readonly view: ModelView | undefined
@@ -100,7 +102,7 @@ function prepared(spec: DelegationSpec, request: SubTaskRequest, target: TurnTar
       ...(target.keepAlive === undefined ? {} : { keepAlive: target.keepAlive }),
     },
   }
-  const tools = createToolRegistry(subAgentTools(assembly.kit))
+  const tools = createToolRegistry(subAgentTools({ ...assembly.kit, coding: spec.scoped.coding }))
   const run = (signal: AbortSignal): Promise<SubTaskOutcome> => {
     // The user's own words are the only source of addresses a sub-agent may follow.
     assembly.provenance.begin(turnId, parent.text)
@@ -113,7 +115,7 @@ function prepared(spec: DelegationSpec, request: SubTaskRequest, target: TurnTar
       idGen: assembly.idGen,
       ask: refuseAsk,
       signal,
-      policy: assembly.policy,
+      policy: spec.scoped.policy,
     })
     return finish(events).finally(() => {
       assembly.provenance.end(turnId)

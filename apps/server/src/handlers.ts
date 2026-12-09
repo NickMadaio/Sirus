@@ -1,8 +1,15 @@
-import type { AnswerBody, RouteName, Settings, StartTurnBody } from '@sirus/app-api'
+import type {
+  AnswerBody,
+  CreateProjectBody,
+  RenameProjectBody,
+  RouteName,
+  Settings,
+  StartTurnBody,
+} from '@sirus/app-api'
 import type { AnswerPayload, SirusCore, StartTurnOptions } from '@sirus/runtime'
 import type { SetupService } from '@sirus/setup'
 import { HttpError } from './errors.js'
-import { toApiHealth, toApiModels, toApiProjects, toApiSession } from './mappers.js'
+import { toApiHealth, toApiModels, toApiProject, toApiProjects, toApiSession } from './mappers.js'
 import type { BrainService } from './brain-service.js'
 import { createBrainHandlers } from './brain-handlers.js'
 import { createSetupHandlers } from './setup-handlers.js'
@@ -87,11 +94,19 @@ export function createHandlers(deps: HandlerDeps): Record<RouteName, Handler> {
       return { unloaded: true, model }
     },
     projects: async () => {
-      const [projects, sessions] = await Promise.all([
-        core.sessions.listProjects(),
-        core.sessions.list(),
-      ])
+      const [projects, sessions] = await Promise.all([core.projects.list(), core.sessions.list()])
       return toApiProjects(projects, sessions)
+    },
+    createProject: async (input) =>
+      toApiProject(await core.projects.create(input.body as CreateProjectBody), []),
+    renameProject: async (input) => {
+      const id = param(input, 'id')
+      const renamed = await core.projects.rename(id, (input.body as RenameProjectBody).name)
+      return toApiProject(renamed, await core.sessions.list(id))
+    },
+    removeProject: async (input) => {
+      await core.projects.remove(param(input, 'id'))
+      return { accepted: true }
     },
     sessions: async (input) => {
       const { project } = input.query as { project?: string }

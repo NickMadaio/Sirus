@@ -7,7 +7,7 @@ import type {
   TurnInput,
 } from '@sirus/contracts'
 import type { Attempt } from '@sirus/router'
-import type { Assembly } from './assemble.js'
+import type { Assembly, ScopedTools } from './assemble.js'
 import type { ConcreteSkill } from './config.js'
 import type { StartTurnOptions } from './turn-types.js'
 import type { TurnTarget } from './target.js'
@@ -18,6 +18,8 @@ export interface AttemptSpec {
   readonly turnId: string
   readonly projectId: string | undefined
   readonly cwd: string
+  /** The policy gate and coding tools for this turn's project folder. */
+  readonly scoped: ScopedTools
   readonly history: readonly ChatMessage[]
   readonly text: string
   readonly skill: ConcreteSkill
@@ -57,7 +59,7 @@ export function buildAttempt(spec: AttemptSpec, target: TurnTarget): Attempt {
     idGen: assembly.idGen,
     ask: spec.ask,
     signal: spec.signal,
-    policy: assembly.policy,
+    policy: spec.scoped.policy,
     ...(spec.drain === undefined ? {} : { inbox: spec.drain }),
   }
   return { input, deps }

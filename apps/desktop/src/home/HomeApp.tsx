@@ -1,7 +1,8 @@
-import type { SetupStep, StartTurnBody } from '@sirus/app-api'
+import type { ProjectSummary, SetupStep, StartTurnBody } from '@sirus/app-api'
 import { useEffect, useState } from 'preact/hooks'
 import { chipFor, sessionRunning } from '../state/selectors.js'
 import type { Store } from '../state/store.js'
+import { GENERAL_PROJECT_ID } from '../state/projects.js'
 import { isRunning } from '../state/turn-view.js'
 import { latestTurn } from '../state/thread.js'
 import { BrainView } from '../brain/BrainView.js'
@@ -10,6 +11,7 @@ import { StatusChip } from '../ui/StatusChip.js'
 import { HeaderChatActions } from './chat-actions-menu.js'
 import { Composer } from './Composer.js'
 import { ContinueCard, mostRecentSession } from './continue-card.js'
+import { FolderChip } from './folder-chip.js'
 import { NeedsView } from './NeedsView.js'
 import { originOf, type SettingsOrigin } from './settings-motion.js'
 import { SettingsPage } from './settings-page.js'
@@ -21,6 +23,11 @@ function focusComposer(): void {
   setTimeout(() => {
     document.querySelector<HTMLTextAreaElement>('.composer textarea')?.focus()
   }, 0)
+}
+
+/** The folder of the project with this id, or null when it is not known yet. */
+export function chatFolder(projects: readonly ProjectSummary[], projectId: string): string | null {
+  return projects.find((project) => project.id === projectId)?.folder ?? null
 }
 
 /** The home window: sidebar, centred thread, composer. */
@@ -43,6 +50,10 @@ export function HomeApp({
   const last = latestTurn(turns)
   const running = last !== null && isRunning(last)
   const settings = store.settings.value
+  const folder = chatFolder(
+    store.projectRows.value,
+    session?.projectId ?? store.draftProjectId.value ?? GENERAL_PROJECT_ID,
+  )
   const chip = session === undefined ? null : chipFor(session.state)
 
   // A chat opened from elsewhere (a clicked notification) takes over the Brain view.
@@ -125,6 +136,11 @@ export function HomeApp({
           setView('projects')
           setBrainOpen((open) => !open)
         }}
+        manage={{
+          create: (body) => store.createProject(body),
+          rename: (id, name) => store.renameProject(id, name),
+          remove: (id) => store.removeProject(id),
+        }}
         onMove={(id, projectId) => void store.moveSession(id, projectId)}
         onDelete={(id, stop) => store.deleteSession(id, { stop })}
         onSettings={(event) => {
@@ -136,6 +152,7 @@ export function HomeApp({
       <main class="main">
         <header class="topbar">
           <h1 class="topbar-title">{title}</h1>
+          {!brainOpen && !needsOpen && folder !== null && <FolderChip folder={folder} />}
           {!brainOpen && !needsOpen && chip !== null && <StatusChip chip={chip} />}
           {!brainOpen && !needsOpen && session !== undefined && (
             <HeaderChatActions

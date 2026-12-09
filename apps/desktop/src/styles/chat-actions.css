@@ -163,3 +163,132 @@
     transition: none;
   }
 }
+
+/* ── Projects: the + menu, the ⋯ menu, the new-folder card, inline rename ─ */
+.side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 14px 2px 4px 10px;
+}
+.side-note {
+  margin: 0 10px 6px;
+  font-size: var(--fs-small);
+  line-height: 1.4;
+  color: var(--red);
+  animation: rise var(--t-fast) var(--ease);
+}
+.chat-actions-project .chat-actions-btn {
+  opacity: 0;
+}
+.group:hover .chat-actions-project .chat-actions-btn,
+.group-head:focus-within .chat-actions-btn,
+.chat-actions-project .chat-actions-btn[aria-expanded='true'] {
+  opacity: 1;
+}
+.project-card {
+  width: 264px;
+}
+.card-label {
+  display: block;
+  margin: 10px 0 4px;
+  font: 600 10px/1 var(--font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+.card-input,
+.rename-input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 7px 9px;
+  border-radius: var(--r-s);
+  background: var(--w05);
+  border: 1px solid var(--glass-border);
+  font: 400 13px var(--font-sans);
+  color: var(--text);
+  outline: none;
+  transition: border-color var(--t-fast) var(--ease);
+}
+.card-input:focus,
+.rename-input:focus {
+  border-color: rgb(var(--accent-rgb) / 0.6);
+}
+.card-input[aria-invalid='true'],
+.rename-input[aria-invalid='true'] {
+  border-color: rgb(var(--red-rgb) / 0.6);
+}
+.card-where {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 10px 0 0;
+  font-size: var(--fs-small);
+  color: var(--text-soft);
+}
+.card-where-label {
+  color: var(--text-dim);
+}
+.card-where-path {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.card-change {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.group-rename {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 3px 8px;
+  color: var(--text-soft);
+}
+.group-rename .rename-input {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  padding: 3px 7px;
+}
+.project-error {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--fs-small);
+  line-height: 1.4;
+  color: var(--red);
+}
+
+/* ── The chat header's folder chip ────────────────────── */
+.folder-chip {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 3px 8px;
+  border-radius: var(--r-pill);
+  font: 400 11px var(--font-sans);
+  color: var(--text-dim);
+  background: var(--w04);
+  transition:
+    color var(--t-fast),
+    background var(--t-fast);
+}
+.folder-chip-text {
+  overflow: hidden;
+  white-space: nowrap;
+}
+.folder-chip-link:hover {
+  color: var(--text);
+  background: var(--w08);
+}
+.folder-chip-link:focus-visible {
+  outline: 1px solid rgb(var(--accent-rgb) / 0.6);
+  outline-offset: 1px;
+}

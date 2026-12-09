@@ -36,6 +36,56 @@ describe('GET /api/stream', () => {
     await until(() => t.core.subscriberCount() === 0)
   })
 
+  it('tells every stream when a project is made, renamed and removed', async () => {
+    const changed: string[] = []
+    const removed: string[] = []
+    const close = t.client.stream(
+      () => undefined,
+      () => undefined,
+      {
+        onProjectChanged: (project) => changed.push(`${project.name}:${project.kind}`),
+        onProjectRemoved: (id) => removed.push(id),
+      },
+    )
+    await until(() => t.core.subscriberCount() === 1)
+    const made = await t.client.createProject({ mode: 'create', name: 'Site' })
+    await t.client.renameProject(made.id, 'Website')
+    await t.client.removeProject(made.id)
+    await until(() => changed.length === 2 && removed.length === 1)
+    expect(changed).toEqual(['Site:folder', 'Website:folder'])
+    expect(removed).toEqual([made.id])
+    close()
+  })
+
+  it('sends project frames in the order the changes happened, even when a lookup is slow', async () => {
+    const order: string[] = []
+    const close = t.client.stream(
+      () => undefined,
+      () => undefined,
+      {
+        onProjectChanged: (project) => order.push(`changed:${project.id}`),
+        onProjectRemoved: (id) => order.push(`removed:${id}`),
+      },
+    )
+    await until(() => t.core.subscriberCount() === 1)
+    const made = await t.client.createProject({ mode: 'create', name: 'Slow' })
+    await until(() => order.length === 1)
+    const original = t.core.sessions.list.bind(t.core.sessions)
+    Object.assign(t.core.sessions, {
+      list: async (projectId?: string) => {
+        await tick(60)
+        return original(projectId)
+      },
+    })
+    const [, project] = await t.core.projects.list()
+    if (project === undefined) throw new Error('no project')
+    t.core.emit({ type: 'project', project })
+    t.core.emit({ type: 'project.removed', projectId: made.id })
+    await until(() => order.length === 3)
+    expect(order).toEqual([`changed:${made.id}`, `changed:${made.id}`, `removed:${made.id}`])
+    close()
+  })
+
   it('tells every stream when a session is removed', async () => {
     const removed: string[] = []
     const close = t.client.stream(

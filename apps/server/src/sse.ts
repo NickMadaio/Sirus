@@ -1,5 +1,5 @@
 import type { ServerResponse } from 'node:http'
-import type { SessionSummary } from '@sirus/app-api'
+import type { ProjectSummary, SessionSummary } from '@sirus/app-api'
 import type { TurnEvent } from '@sirus/contracts'
 
 /** What `event: turn` carries (the events are the core's own, so read-only). */
@@ -23,6 +23,8 @@ export interface SseConnection {
   turn(envelope: TurnFrame): void
   session(session: SessionSummary): void
   sessionRemoved(sessionId: string): void
+  project(project: ProjectSummary): void
+  projectRemoved(projectId: string): void
   /** The server is shutting down: finish the response. */
   end(): void
 }
@@ -39,6 +41,14 @@ export function sessionFrame(session: SessionSummary): string {
 
 export function sessionRemovedFrame(sessionId: string): string {
   return `event: session-removed\ndata: ${JSON.stringify({ sessionId })}\n\n`
+}
+
+export function projectFrame(project: ProjectSummary): string {
+  return `event: project-changed\ndata: ${JSON.stringify(project)}\n\n`
+}
+
+export function projectRemovedFrame(projectId: string): string {
+  return `event: project-removed\ndata: ${JSON.stringify({ projectId })}\n\n`
 }
 
 /**
@@ -116,6 +126,12 @@ export function openSse(
     },
     sessionRemoved: (sessionId) => {
       send(sessionRemovedFrame(sessionId))
+    },
+    project: (project) => {
+      send(projectFrame(project))
+    },
+    projectRemoved: (projectId) => {
+      send(projectRemovedFrame(projectId))
     },
     end: () => {
       if (!closed) response.end()

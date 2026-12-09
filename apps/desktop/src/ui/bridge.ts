@@ -18,6 +18,8 @@ export interface SirusBridge {
   readonly chatbarClaim?: () => Promise<string | null>
   /** Show the brain's folder in Finder or Explorer. The shell asks the core where it is. */
   readonly openBrainFolder?: () => Promise<void>
+  /** Show a project's folder in Finder or Explorer. Absent where the shell cannot. */
+  readonly revealFolder?: (path: string) => Promise<void>
   /** Ask the system for a folder (a native dialog). Absent where the shell has none. */
   readonly pickFolder?: () => Promise<string | null>
 }

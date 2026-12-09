@@ -4,6 +4,7 @@ import {
   type AnswerBody,
   type AppClient,
   type ModelSummary,
+  type CreateProjectBody,
   type ProjectSummary,
   type SessionSummary,
   type Settings,
@@ -17,6 +18,14 @@ import { frameScheduler, mergeDeltas, type Scheduler } from './frame-batch.js'
 import { needsYou } from './selectors.js'
 import { deleteWhenStopped } from './delete-session.js'
 import { applyToThread, replayThread, type Thread } from './thread.js'
+import {
+  dropProject,
+  orderProjects,
+  projectErrorMessage,
+  rehomeSessions,
+  upsertProject,
+  type ProjectResult,
+} from './projects.js'
 
 export type Threads = ReadonlyMap<string, Thread>
 
@@ -48,6 +57,11 @@ export interface Store {
   answer(turnId: string, body: AnswerBody): Promise<void>
   cancel(turnId: string): Promise<void>
   moveSession(id: string, projectId: string): Promise<void>
+  /** Make or adopt a project folder. Failures come back as a message, not in `error`. */
+  createProject(body: CreateProjectBody): Promise<ProjectResult>
+  renameProject(id: string, name: string): Promise<ProjectResult>
+  /** Removes the record only; its chats move to General. */
+  removeProject(id: string): Promise<ProjectResult>
   /**
    * Move a chat to SIRUS's trash folder and drop it from the lists. A running chat is refused
    * unless `stop` is set, which cancels its turn first. Resolves true when it is gone; false (with
@@ -116,7 +130,7 @@ export function createStore(client: AppClient, options: StoreOptions = {}): Stor
   /** Live events that arrive while a session's history is still loading. */
   const loading = new Map<string, readonly TurnEvent[]>()
 
-  const projectRows = computed(() => deriveProjects(projects.value, sessions.value))
+  const projectRows = computed(() => orderProjects(deriveProjects(projects.value, sessions.value)))
   const needsYouSessions = computed(() => sessions.value.filter((s) => needsYou(s.state)))
 
   const setThread = (sessionId: string, thread: Thread): void => {
@@ -210,6 +224,27 @@ export function createStore(client: AppClient, options: StoreOptions = {}): Stor
       .projects()
       .then((next) => (projects.value = next))
       .catch(() => undefined)
+  }
+
+  const projectChanged = (project: ProjectSummary): void => {
+    projects.value = upsertProject(projects.value, project)
+  }
+
+  const projectGone = (id: string): void => {
+    projects.value = dropProject(projects.value, id)
+    sessions.value = rehomeSessions(sessions.value, id)
+    if (draftProjectId.value === id) draftProjectId.value = null
+  }
+
+  const projectCall = async (
+    work: () => Promise<ProjectSummary | undefined>,
+  ): Promise<ProjectResult> => {
+    try {
+      const project = await work()
+      return project === undefined ? { ok: true } : { ok: true, project }
+    } catch (caught) {
+      return { ok: false, message: projectErrorMessage(caught) }
+    }
   }
 
   const store: Store = {
@@ -311,6 +346,27 @@ export function createStore(client: AppClient, options: StoreOptions = {}): Stor
         sessions.value = upsertSession(sessions.value, moved)
       }),
 
+    createProject: (body) =>
+      projectCall(async () => {
+        const made = await client.createProject(body)
+        projectChanged(made)
+        return made
+      }),
+
+    renameProject: (id, name) =>
+      projectCall(async () => {
+        const next = await client.renameProject(id, name)
+        projectChanged(next)
+        return next
+      }),
+
+    removeProject: (id) =>
+      projectCall(async () => {
+        await client.removeProject(id)
+        projectGone(id)
+        return undefined
+      }),
+
     deleteSession: (id, deleteOptions = {}) =>
       guardOk(async () => {
         await deleteWhenStopped({
@@ -336,6 +392,8 @@ export function createStore(client: AppClient, options: StoreOptions = {}): Stor
       let wasDown = false
       const close = client.stream(onTurn, onSession, {
         onSessionRemoved: forget,
+        onProjectChanged: projectChanged,
+        onProjectRemoved: projectGone,
         onStatus: (status) => {
           connection.value = status
           if (status === 'reconnecting') wasDown = true

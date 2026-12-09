@@ -30,15 +30,15 @@ const event: TurnEvent = {
 }
 
 describe('session store', () => {
-  it('creates in the Inbox, updates, lists newest first and counts projects', async () => {
+  it('creates in General, updates, lists newest first and counts projects', async () => {
     const { store: s, dir } = store()
     const a = await s.create()
     const b = await s.create({ title: 'Second', projectId: 'Home' })
-    expect(a).toMatchObject({ projectId: 'Inbox', title: 'New chat', turnIds: [] })
+    expect(a).toMatchObject({ projectId: 'general', title: 'New chat', turnIds: [] })
     await s.update(a.id, { title: 'Renamed' })
     expect((await s.list()).map((r) => r.id)).toEqual([a.id, b.id])
     expect(await s.listProjects()).toEqual([
-      { id: 'Inbox', name: 'Inbox', sessionCount: 1 },
+      { id: 'general', name: 'general', sessionCount: 1 },
       { id: 'Home', name: 'Home', sessionCount: 1 },
     ])
     expect(readdirSync(dir).filter((n) => n.endsWith('.tmp'))).toEqual([])
@@ -91,7 +91,7 @@ describe('session store', () => {
     const result = await s.remove(gone.id)
     expect(result.id).toBe(gone.id)
     expect((await s.list()).map((r) => r.id)).toEqual([keep.id])
-    expect(await s.listProjects()).toEqual([{ id: 'Inbox', name: 'Inbox', sessionCount: 1 }])
+    expect(await s.listProjects()).toEqual([{ id: 'general', name: 'general', sessionCount: 1 }])
     await expect(s.read(gone.id)).rejects.toThrow('No session')
     const [folder] = readdirSync(trash)
     expect(folder).toMatch(/^2026-12-09T10-00-0\d-\d{3}Z-/)

@@ -14,7 +14,8 @@ import type { TurnEvent, TurnEventPayload } from '@sirus/contracts'
 import { sessionRunning } from '../state/selectors.js'
 import { codeScript } from './code-script.js'
 import { researchScript } from './research-script.js'
-import { INBOX_ID, SEED_MODELS, SEED_PROJECTS, SEED_SETTINGS } from './seed.js'
+import { GENERAL_ID, SEED_MODELS, SEED_SETTINGS } from './seed.js'
+import { createMockProjects } from './mock-projects.js'
 import { createMockBrain } from './mock-brain.js'
 import { createMockSetup, type MockSetupMode } from './mock-setup.js'
 import type { AskReply, Script } from './script-kit.js'
@@ -126,6 +127,15 @@ export function createMockCore(options: MockOptions = {}): AppClient {
     putSession(id, { ...current, summary }, notify)
     return summary
   }
+  const projects = createMockProjects({
+    sessions: () => [...sessions.values()].map((s) => s.summary),
+    nextId,
+    moveToGeneral: (projectId) => {
+      for (const { summary } of sessions.values()) {
+        if (summary.projectId === projectId) patchSummary(summary.id, { projectId: GENERAL_ID })
+      }
+    },
+  })
   const patchTurn = (turnId: string, patch: Partial<RunningTurn>): void => {
     const current = turns.get(turnId)
     if (current !== undefined) turns = new Map([...turns, [turnId, { ...current, ...patch }]])
@@ -149,7 +159,7 @@ export function createMockCore(options: MockOptions = {}): AppClient {
       turnId,
       text: body.text,
       model: body.model ?? settings.defaultModel ?? 'qwen3:32b',
-      projectId: session?.summary.projectId ?? INBOX_ID,
+      projectId: session?.summary.projectId ?? GENERAL_ID,
       pause: (ms: number) => (live ? sleep(ms) : Promise.resolve()),
       // Seeded history has no one to ask, so it approves everything.
       awaitAnswer: () =>
@@ -226,7 +236,7 @@ export function createMockCore(options: MockOptions = {}): AppClient {
           summary: {
             id: 's_seed_3',
             title: 'Summarize the paper stack',
-            projectId: INBOX_ID,
+            projectId: GENERAL_ID,
             updatedAt: iso(-86_400_000),
             state: 'idle',
           },
@@ -246,7 +256,7 @@ export function createMockCore(options: MockOptions = {}): AppClient {
               summary: {
                 id: 's_empty',
                 title: 'New chat',
-                projectId: INBOX_ID,
+                projectId: GENERAL_ID,
                 updatedAt: iso(),
                 state: 'idle',
               },
@@ -289,7 +299,13 @@ export function createMockCore(options: MockOptions = {}): AppClient {
         )
         return { unloaded: true as const, model: name }
       }),
-    projects: () => run(() => [...SEED_PROJECTS]),
+    projects: () => run(() => [...projects.list()]),
+    createProject: (body) => run(() => projects.create(body)),
+    renameProject: (id, name) => run(() => projects.rename(id, name)),
+    removeProject: (id) =>
+      run(() => {
+        projects.remove(id)
+      }),
     sessions: (project) =>
       run(() => sortedSessions().filter((s) => project === undefined || s.projectId === project)),
     createSession: (body = {}) =>
@@ -298,7 +314,7 @@ export function createMockCore(options: MockOptions = {}): AppClient {
         const summary: SessionSummary = {
           id,
           title: body.title ?? 'New chat',
-          projectId: body.projectId ?? INBOX_ID,
+          projectId: body.projectId ?? GENERAL_ID,
           updatedAt: iso(),
           state: 'idle',
         }
@@ -379,10 +395,14 @@ export function createMockCore(options: MockOptions = {}): AppClient {
     stream: (onEvent, onSession, handlers) => {
       turnListeners.add(onEvent)
       sessionListeners.add(onSession)
+      const offChanged = projects.onChanged((project) => handlers?.onProjectChanged?.(project))
+      const offRemoved = projects.onRemoved((id) => handlers?.onProjectRemoved?.(id))
       queueMicrotask(() => handlers?.onStatus?.('open'))
       return () => {
         turnListeners.delete(onEvent)
         sessionListeners.delete(onSession)
+        offChanged()
+        offRemoved()
         handlers?.onStatus?.('closed')
       }
     },

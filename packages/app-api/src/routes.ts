@@ -2,11 +2,13 @@ import { z } from 'zod'
 import {
   AcceptedSchema,
   AnswerBodySchema,
+  CreateProjectBodySchema,
   CreateSessionBodySchema,
   HealthSchema,
   ModelSummarySchema,
   PatchSessionBodySchema,
   ProjectSummarySchema,
+  RenameProjectBodySchema,
   SessionDetailSchema,
   SessionSummarySchema,
   SettingsSchema,
@@ -47,6 +49,24 @@ export const ROUTES = {
     response: UnloadedSchema,
   },
   projects: { method: 'GET', path: '/api/projects', response: z.array(ProjectSummarySchema) },
+  /** Make a project folder, or adopt an existing one. 400 for a folder SIRUS will not use. */
+  createProject: {
+    method: 'POST',
+    path: '/api/projects',
+    body: CreateProjectBodySchema,
+    response: ProjectSummarySchema,
+  },
+  renameProject: {
+    method: 'PATCH',
+    path: '/api/projects/:id',
+    body: RenameProjectBodySchema,
+    response: ProjectSummarySchema,
+  },
+  /**
+   * Forget a project: its chats move to General and its folder on disk is left alone. 400 for
+   * General; 409 while a chat in it is running.
+   */
+  removeProject: { method: 'DELETE', path: '/api/projects/:id', response: AcceptedSchema },
   sessions: {
     method: 'GET',
     path: '/api/sessions',

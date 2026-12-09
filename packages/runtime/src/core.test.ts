@@ -15,7 +15,8 @@ describe('startTurn', () => {
     const off = t.core.subscribe((e) => {
       heard.push(e)
     })
-    const session = await t.core.sessions.create({ projectId: 'Work' })
+    const work = await t.core.projects.create({ mode: 'create', name: 'Work' })
+    const session = await t.core.sessions.create({ projectId: work.id })
     const first = await t.core.startTurn(session.id, { text: 'hi there' })
     expect(first).toMatchObject({
       skill: 'chat',
@@ -38,11 +39,13 @@ describe('startTurn', () => {
     expect(roles).toContain('user:hi there')
     expect(roles).toContain('assistant:Hello!')
     const saved = await t.core.sessions.get(session.id)
-    expect(saved.session).toMatchObject({ title: 'hi there', projectId: 'Work', state: 'idle' })
+    expect(saved.session).toMatchObject({ title: 'hi there', projectId: work.id, state: 'idle' })
     expect(saved.session.turnIds).toHaveLength(2)
     expect(saved.events.filter((e) => e.type === 'final')).toHaveLength(2)
     expect(await t.core.sessions.listProjects()).toEqual(
-      expect.arrayContaining([{ id: 'Work', name: 'Work', sessionCount: 1 }]),
+      expect.arrayContaining([
+        expect.objectContaining({ id: work.id, name: 'Work', kind: 'folder', sessionCount: 1 }),
+      ]),
     )
   })
 
@@ -214,9 +217,11 @@ describe('model, health and sessions', () => {
     const down = await createTestCore({ script: [], unreachable: true })
     expect((await down.core.health()).ok).toBe(false)
     const s = await t.core.sessions.create()
-    const moved = await t.core.sessions.update(s.id, { title: 'Plans', projectId: 'Home' })
-    expect(moved).toMatchObject({ title: 'Plans', projectId: 'Home' })
-    expect(await t.core.sessions.list('Home')).toHaveLength(1)
+    const home = await t.core.projects.create({ mode: 'create', name: 'Home' })
+    const moved = await t.core.sessions.update(s.id, { title: 'Plans', projectId: home.id })
+    expect(moved).toMatchObject({ title: 'Plans', projectId: home.id })
+    expect(await t.core.sessions.list(home.id)).toHaveLength(1)
+    await expect(t.core.sessions.update(s.id, { projectId: 'Typo' })).rejects.toThrow('No project')
     expect(await t.core.sessions.list('Nope')).toHaveLength(0)
     await expect(t.core.sessions.get('../etc')).rejects.toThrow('not a session id')
     await t.core.close()

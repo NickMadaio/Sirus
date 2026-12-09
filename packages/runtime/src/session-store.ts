@@ -16,7 +16,8 @@ import {
   type TurnEvent,
 } from '@sirus/contracts'
 
-export const DEFAULT_PROJECT = 'Inbox'
+/** Chats that name no project go to General (see `project-store.ts`). */
+export const DEFAULT_PROJECT = 'general'
 
 const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/
 

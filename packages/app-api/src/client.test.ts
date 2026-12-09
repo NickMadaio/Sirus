@@ -95,6 +95,61 @@ describe('createAppClient requests', () => {
   })
 })
 
+const project = {
+  id: 'proj_1',
+  name: 'Site',
+  sessionCount: 0,
+  needsYou: 0,
+  folder: '/h/SIRUS/Site',
+  kind: 'folder' as const,
+}
+
+describe('createAppClient projects', () => {
+  it('creates, renames and removes a project with the right verbs, paths and bodies', async () => {
+    const made = fakeFetch(200, project)
+    const client = createAppClient({ ...base, fetch: made.fetch })
+    expect(await client.createProject({ mode: 'create', name: 'Site' })).toEqual(project)
+    await client.createProject({ mode: 'select', folder: '/h/repo' })
+    await client.renameProject('proj 1', 'New')
+    const removed = fakeFetch(200, { accepted: true })
+    await createAppClient({ ...base, fetch: removed.fetch }).removeProject('proj 1')
+    const line = (c: { url: string; init: RequestInit }) =>
+      `${c.init.method ?? ''} ${c.url.replace(base.baseUrl, '')} ${typeof c.init.body === 'string' ? c.init.body : ''}`
+    expect(made.calls.map(line)).toEqual([
+      'POST /api/projects {"mode":"create","name":"Site"}',
+      'POST /api/projects {"mode":"select","folder":"/h/repo"}',
+      'PATCH /api/projects/proj%201 {"name":"New"}',
+    ])
+    expect(removed.calls.map(line)).toEqual(['DELETE /api/projects/proj%201 '])
+  })
+
+  it('refuses a malformed body before sending it', async () => {
+    const { fetch, calls } = fakeFetch(200, project)
+    const client = createAppClient({ ...base, fetch })
+    await expect(
+      client.createProject({ mode: 'select' } as unknown as Parameters<
+        typeof client.createProject
+      >[0]),
+    ).rejects.toThrow()
+    expect(calls).toEqual([])
+  })
+
+  it('wires the project stream handlers', () => {
+    FakeEventSource.instances = []
+    const onProjectChanged = vi.fn()
+    const onProjectRemoved = vi.fn()
+    createAppClient({ ...base, EventSourceImpl: FakeEventSource }).stream(vi.fn(), vi.fn(), {
+      onProjectChanged,
+      onProjectRemoved,
+    })
+    const source = FakeEventSource.instances[0]
+    source?.emit('project-changed', JSON.stringify(project))
+    source?.emit('project-removed', JSON.stringify({ projectId: 'proj_1' }))
+    expect(onProjectChanged).toHaveBeenCalledWith(project)
+    expect(onProjectRemoved).toHaveBeenCalledWith('proj_1')
+  })
+})
+
 describe('createAppClient errors', () => {
   it('maps the error body to AppApiError', async () => {
     const { fetch } = fakeFetch(409, { error: { code: 'turn_running', message: 'busy' } })
