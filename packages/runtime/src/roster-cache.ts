@@ -1,4 +1,11 @@
-import type { ModelDetails, ModelInfo, ModelProvider } from '@sirus/contracts'
+import {
+  isSirusError,
+  type ChatRequest,
+  type ModelDetails,
+  type ModelInfo,
+  type ModelProvider,
+  type ProviderChunk,
+} from '@sirus/contracts'
 
 /** How long a list of installed models, or one model's details, is trusted. */
 export const ROSTER_TTL_MS = 30_000
@@ -14,6 +21,8 @@ export interface RosterCache {
   /** Ask the runtime again and keep the answer. */
   refresh(): Promise<readonly ModelInfo[]>
   show(name: string): Promise<ModelDetails>
+  /** A model turned out to be missing: drop its details and the list, so the next look is fresh. */
+  forget(name: string): void
 }
 
 interface Kept<T> {
@@ -46,6 +55,10 @@ export function createRosterCache(
   return {
     list: () => (roster !== undefined && fresh(roster) ? roster.value : fetchRoster()),
     refresh: fetchRoster,
+    forget: (name) => {
+      roster = undefined
+      details = new Map([...details].filter(([key]) => key !== name))
+    },
     show: (name) => {
       const hit = details.get(name)
       if (hit !== undefined && fresh(hit)) return hit.value
@@ -60,4 +73,23 @@ export function createRosterCache(
       return value
     },
   }
+}
+
+/**
+ * The provider, with a request that finds its model missing (removed or renamed since the list
+ * was kept) telling the cache to forget it. The error still goes on to the caller.
+ */
+export function forgetMissing(
+  provider: ModelProvider,
+  cache: Pick<RosterCache, 'forget'>,
+): ModelProvider {
+  async function* chat(request: ChatRequest, signal: AbortSignal): AsyncGenerator<ProviderChunk> {
+    try {
+      yield* provider.chat(request, signal)
+    } catch (error) {
+      if (isSirusError(error) && error.code === 'model_not_found') cache.forget(request.model)
+      throw error
+    }
+  }
+  return { ...provider, chat }
 }

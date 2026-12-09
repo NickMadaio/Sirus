@@ -1,6 +1,7 @@
 import type { ModelDetails, ModelInfo } from '@sirus/contracts'
 import { describe, expect, it } from 'vitest'
-import { createRosterCache, ROSTER_TTL_MS } from './roster-cache.js'
+import { SirusError, type ModelProvider } from '@sirus/contracts'
+import { createRosterCache, forgetMissing, ROSTER_TTL_MS } from './roster-cache.js'
 import { details, modelInfo } from './testing/models.js'
 
 function setup(options: { fail?: boolean } = {}) {
@@ -64,5 +65,58 @@ describe('roster cache', () => {
     state.now = ROSTER_TTL_MS + 1
     await cache.show('a')
     expect(state.shows).toBe(3)
+  })
+
+  it('forgets one model and the list when told it went missing', async () => {
+    const { state, cache } = setup()
+    await cache.list()
+    await cache.show('a')
+    await cache.show('b')
+    cache.forget('a')
+    await cache.list()
+    await cache.show('a')
+    await cache.show('b')
+    expect(state.lists).toBe(2)
+    expect(state.shows).toBe(3)
+  })
+})
+
+async function collectAll(stream: AsyncIterable<unknown>): Promise<void> {
+  for await (const chunk of stream) expect(chunk).toBeDefined()
+}
+
+describe('forgetMissing', () => {
+  function wrapped(failWith: Error | undefined) {
+    const forgotten: string[] = []
+    const provider = {
+      id: 'p',
+      kind: 'ollama',
+      // eslint-disable-next-line require-yield
+      async *chat() {
+        await Promise.resolve()
+        if (failWith !== undefined) throw failWith
+      },
+    } as unknown as ModelProvider
+    const cache = { forget: (name: string) => forgotten.push(name) }
+    const run = async () => {
+      const request = { model: 'gone:1b', messages: [], numCtx: 1 }
+      const stream = forgetMissing(provider, cache).chat(request, new AbortController().signal)
+      await collectAll(stream)
+    }
+    return { forgotten, run }
+  }
+
+  it('forgets the model when a request finds it missing, and still throws', async () => {
+    const { forgotten, run } = wrapped(new SirusError('model_not_found', 'Not found'))
+    await expect(run()).rejects.toMatchObject({ code: 'model_not_found' })
+    expect(forgotten).toEqual(['gone:1b'])
+  })
+
+  it('leaves other failures and good replies alone', async () => {
+    const other = wrapped(new SirusError('provider_unreachable', 'down'))
+    await expect(other.run()).rejects.toMatchObject({ code: 'provider_unreachable' })
+    const fine = wrapped(undefined)
+    await fine.run()
+    expect(other.forgotten.concat(fine.forgotten)).toEqual([])
   })
 })

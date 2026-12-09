@@ -36,7 +36,7 @@ import type { SessionRecord, SessionStore } from './session-store.js'
 import { createSideChannel, type SideChannel } from './side-channel.js'
 import { promptForSkill, toolsForSkill } from './skills.js'
 import type { Ownership } from '@sirus/models'
-import { resolveTarget, type TargetInput, type TurnTarget } from './target.js'
+import { commitTarget, resolveTarget, type TargetInput, type TurnTarget } from './target.js'
 import {
   compactForTurn,
   compactionSettings,
@@ -231,7 +231,7 @@ async function choose(
       orchestrator,
       signal,
     }),
-    resolveTarget(targetInput),
+    resolveTarget(targetInput, { deferRecord: true }),
   ])
   if (decided.status === 'rejected') throw decided.reason
   if (resolved.status === 'rejected') throw resolved.reason
@@ -249,6 +249,9 @@ async function choose(
   const selection = picks
     ? await selectTarget(select)
     : { target: base, cold: undefined, notes: [] }
+  // Only the model the turn will really run on is recorded as a load to come; a router's other
+  // pick recorded its own (see `selectTarget`).
+  if (selection.target === base) commitTarget(targetInput, base)
   return { routed, select, selection }
 }
 
