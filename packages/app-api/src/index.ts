@@ -6,6 +6,8 @@ export * from './brain-schemas.js'
 export { BRAIN_ROUTES } from './brain-routes.js'
 export * from './browser-schemas.js'
 export { BROWSER_ROUTES } from './browser-routes.js'
+export * from './search-tools-schemas.js'
+export { SEARCH_TOOLS_ROUTES } from './search-tools-routes.js'
 export {
   AppApiError,
   createAppClient,
@@ -13,6 +15,7 @@ export {
   type AppClientOptions,
   type BrainClient,
   type BrowserClient,
+  type SearchToolsClient,
   type SetupClient,
   type StreamHandlers,
 } from './client.js'

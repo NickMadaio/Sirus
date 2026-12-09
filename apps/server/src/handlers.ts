@@ -20,6 +20,7 @@ import {
 } from './mappers.js'
 import type { BrainService } from './brain-service.js'
 import type { BrowserService } from './browser-service.js'
+import type { SearchToolsService } from './search-tools-service.js'
 import { createBrainHandlers } from './brain-handlers.js'
 import { createSetupHandlers } from './setup-handlers.js'
 import type { SettingsStore } from './settings-store.js'
@@ -42,6 +43,8 @@ export interface HandlerDeps {
   readonly brain: BrainService
   /** SIRUS's own browser: status, download and removal. */
   readonly browser: BrowserService
+  /** The optional local search tools: status, download and removal. */
+  readonly searchTools: SearchToolsService
 }
 
 const param = (input: RouteInput, name: string): string => input.params[name] ?? ''
@@ -101,6 +104,9 @@ export function createHandlers(deps: HandlerDeps): Record<RouteName, Handler> {
     browser: () => deps.browser.info(),
     browserInstall: () => deps.browser.install(),
     browserRemove: () => deps.browser.remove(),
+    searchTools: () => deps.searchTools.info(),
+    searchToolsInstall: () => deps.searchTools.install(),
+    searchToolsRemove: () => deps.searchTools.remove(),
     health: async () => toApiHealth(await core.health(), version),
     models: async () => toApiModels(await core.models()),
     unloadModel: async (input) => {

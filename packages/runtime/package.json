@@ -31,6 +31,7 @@
     "@sirus/policy": "workspace:*",
     "@sirus/provider": "workspace:*",
     "@sirus/router": "workspace:*",
+    "@sirus/search-tools": "workspace:*",
     "@sirus/social": "workspace:*",
     "@sirus/tools": "workspace:*",
     "@sirus/trace": "workspace:*",

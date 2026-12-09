@@ -32,6 +32,7 @@ async function withCore(
     setup: t.setup,
     brain: t.brain,
     browser: t.browser,
+    searchTools: t.searchTools,
     version: 'x',
     allowedOrigins: [],
     token: 'k',
@@ -74,6 +75,7 @@ describe('authentication', () => {
       setup: t.setup,
       brain: t.brain,
       browser: t.browser,
+      searchTools: t.searchTools,
       version: 'x',
       allowedOrigins: [],
     })
@@ -146,6 +148,7 @@ describe('origin and host', () => {
       setup: t.setup,
       brain: t.brain,
       browser: t.browser,
+      searchTools: t.searchTools,
       version: 'x',
       allowedOrigins: [],
     })

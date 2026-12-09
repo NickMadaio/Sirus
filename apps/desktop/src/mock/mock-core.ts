@@ -21,6 +21,7 @@ import { GENERAL_ID, SEED_MODELS, SEED_SETTINGS } from './seed.js'
 import { createMockProjects } from './mock-projects.js'
 import { createMockBrain } from './mock-brain.js'
 import { createMockBrowser } from './mock-browser.js'
+import { createMockSearchTools } from './mock-search-tools.js'
 import { createMockSkills } from './mock-skills.js'
 import { createMockSetup, type MockSetupMode } from './mock-setup.js'
 import type { AskReply, Script } from './script-kit.js'
@@ -114,6 +115,7 @@ export function createMockCore(options: MockOptions = {}): AppClient {
   let turns: ReadonlyMap<string, RunningTurn> = new Map()
   let settings: Settings = SEED_SETTINGS
   const mockBrowser = createMockBrowser(() => settings.browser?.enabled === true)
+  const mockSearchTools = createMockSearchTools(() => settings.search.ddgs)
   /** What the real core does with a leading `/name`: the turn follows that skill. */
   const slashSkill = (body: StartTurnBody): string | undefined => {
     if (body.userSkill !== undefined) return body.userSkill
@@ -414,6 +416,7 @@ export function createMockCore(options: MockOptions = {}): AppClient {
     setup: createMockSetup(options.setup ?? 'done', now),
     brain: createMockBrain(now),
     browser: mockBrowser.client,
+    searchTools: mockSearchTools.client,
     skills: (projectId) => run(() => mockSkills.list(projectId)),
     createSkill: (body) => run(() => mockSkills.create(body)),
     settings: () => run(() => settings),
@@ -428,6 +431,9 @@ export function createMockCore(options: MockOptions = {}): AppClient {
       const offChanged = projects.onChanged((project) => handlers?.onProjectChanged?.(project))
       const offRemoved = projects.onRemoved((id) => handlers?.onProjectRemoved?.(id))
       const offBrowser = mockBrowser.onStatus((info) => handlers?.onBrowserStatus?.(info))
+      const offSearchTools = mockSearchTools.onStatus((info) =>
+        handlers?.onSearchToolsStatus?.(info),
+      )
       queueMicrotask(() => handlers?.onStatus?.('open'))
       return () => {
         turnListeners.delete(onEvent)
@@ -435,6 +441,7 @@ export function createMockCore(options: MockOptions = {}): AppClient {
         offChanged()
         offRemoved()
         offBrowser()
+        offSearchTools()
         handlers?.onStatus?.('closed')
       }
     },

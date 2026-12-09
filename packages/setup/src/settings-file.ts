@@ -87,7 +87,12 @@ export function defaultSettings(env: Env): Settings {
   return {
     runtime: { kind: 'ollama', baseUrl: ollamaUrlFromEnv(env) },
     orchestrator: false,
-    search: { ...(searxngUrl === undefined ? {} : { searxngUrl }), ddgs: true },
+    search: {
+      ...(searxngUrl === undefined ? {} : { searxngUrl }),
+      ddgs: true,
+      cloudKeyless: true,
+      browserFallback: true,
+    },
     shortcut: DEFAULT_SHORTCUT,
     workspaceRoots: [],
   }

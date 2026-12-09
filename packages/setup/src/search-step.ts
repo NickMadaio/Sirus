@@ -8,11 +8,12 @@ import { isIP } from 'node:net'
 import type { LookupAll } from '@sirus/web'
 
 export const KEYS_NOTE =
-  'Brave and Tavily keys are coming soon. They will be kept in your computer’s keychain, never in a file. ' +
-  'Until then, SIRUS reads SIRUS_BRAVE_API_KEY or SIRUS_TAVILY_API_KEY from your environment if you set one.'
+  'Brave, Tavily and Exa keys are read from SIRUS_BRAVE_API_KEY, SIRUS_TAVILY_API_KEY or SIRUS_EXA_API_KEY in your environment. ' +
+  'They are never written to a file. Storage in your computer’s keychain is coming.'
 
 export const FALLBACK_NOTE =
-  'With no SearXNG, SIRUS uses a keyless DuckDuckGo search. It needs the "uv" tool installed.'
+  'With no key or SearXNG, SIRUS uses Tavily’s free keyless search (the query goes to Tavily), then Wikipedia. ' +
+  'Optional local search tools (about 100 MB) add a DuckDuckGo search that runs on this computer.'
 
 /** An http(s) URL with no spaces, or a validation error. */
 export function checkSearchUrl(input: string): string {
@@ -142,8 +143,11 @@ async function firstAnswering(
 export function withSearchChoice(settings: Settings, body: SetupSearchBody): Settings {
   const raw = body.searxngUrl?.trim() ?? ''
   const searxngUrl = raw === '' ? undefined : checkSearchUrl(raw)
+  const kept = Object.fromEntries(
+    Object.entries(settings.search).filter(([key]) => key !== 'searxngUrl'),
+  ) as Settings['search']
   return {
     ...settings,
-    search: { ...(searxngUrl === undefined ? {} : { searxngUrl }), ddgs: body.ddgs },
+    search: { ...kept, ...(searxngUrl === undefined ? {} : { searxngUrl }), ddgs: body.ddgs },
   }
 }

@@ -114,7 +114,15 @@ export const SettingsSchema = z.object({
   }),
   defaultModel: z.string().optional(),
   orchestrator: z.boolean(),
-  search: z.object({ searxngUrl: z.string().optional(), ddgs: z.boolean() }),
+  search: z.object({
+    searxngUrl: z.string().optional(),
+    /** Use the local search tools (uv and ddgs) once installed. */
+    ddgs: z.boolean(),
+    /** Use Tavily's keyless search; the query goes to Tavily's cloud. On unless false. */
+    cloudKeyless: z.boolean().optional(),
+    /** Let SIRUS's own browser read a results page as the last resort. On unless false. */
+    browserFallback: z.boolean().optional(),
+  }),
   /** Global shortcut. Default `Control+Option+Space`; Option+Space clashes with ChatGPT. */
   shortcut: z.string().min(1),
   brainPath: z.string().optional(),

@@ -16,6 +16,7 @@ import type {
 } from './schemas.js'
 import type { BrainNotesQuery } from './brain-schemas.js'
 import type { BrowserInfo } from './browser-schemas.js'
+import type { SearchToolsInfo } from './search-tools-schemas.js'
 import type {
   RuntimeChoice,
   SetupAccountsBody,
@@ -56,6 +57,8 @@ export interface StreamHandlers {
   readonly onProjectRemoved?: (projectId: string) => void
   /** The browser download moved on: progress, ready, failed or removed. */
   readonly onBrowserStatus?: (info: BrowserInfo) => void
+  /** The local search tools download moved on: progress, ready, failed or removed. */
+  readonly onSearchToolsStatus?: (info: SearchToolsInfo) => void
 }
 
 type Out<Name extends RouteName> = z.output<(typeof ROUTES)[Name]['response']>
@@ -94,6 +97,14 @@ export interface BrowserClient {
   remove(): Promise<Out<'browserRemove'>>
 }
 
+/** The local search tools (uv, then ddgs): where they stand, and the explicit download and removal. */
+export interface SearchToolsClient {
+  info(): Promise<Out<'searchTools'>>
+  /** Start the download (returns at once; watch `onSearchToolsStatus`). Nothing downloads any other way. */
+  install(): Promise<Out<'searchToolsInstall'>>
+  remove(): Promise<Out<'searchToolsRemove'>>
+}
+
 /** One method per endpoint; the UI codes against this, so a mock can stand in. */
 export interface AppClient {
   health(): Promise<Out<'health'>>
@@ -123,6 +134,7 @@ export interface AppClient {
   readonly setup: SetupClient
   readonly brain: BrainClient
   readonly browser: BrowserClient
+  readonly searchTools: SearchToolsClient
   stream(
     onEvent: (envelope: TurnEnvelope) => void,
     onSession: (session: SessionSummary) => void,
@@ -263,6 +275,11 @@ export function createAppClient(options: AppClientOptions): AppClient {
       install: () => call('browserInstall'),
       remove: () => call('browserRemove'),
     },
+    searchTools: {
+      info: () => call('searchTools'),
+      install: () => call('searchToolsInstall'),
+      remove: () => call('searchToolsRemove'),
+    },
     stream: (onEvent, onSession, handlers = {}) =>
       openStream({
         baseUrl: options.baseUrl,
@@ -275,6 +292,7 @@ export function createAppClient(options: AppClientOptions): AppClient {
         onProjectChanged: handlers.onProjectChanged,
         onProjectRemoved: handlers.onProjectRemoved,
         onBrowserStatus: handlers.onBrowserStatus,
+        onSearchToolsStatus: handlers.onSearchToolsStatus,
       }),
   }
 }

@@ -3,7 +3,6 @@ import { lookup as dnsLookup } from 'node:dns/promises'
 import { totalmem } from 'node:os'
 import { join } from 'node:path'
 import {
-  SirusError,
   randomIdGen,
   systemClock,
   type Clock,
@@ -40,19 +39,13 @@ import {
 import { createJsonlTraceSink, type JsonlTraceSink } from '@sirus/trace'
 import { createSocialSearch, createSocialSearchTool, type WebSearchFn } from '@sirus/social'
 import {
-  createBraveProvider,
-  createDdgsProvider,
   createPageReader,
   createPinnedFetch,
   createSearchChain,
-  createSearxngProvider,
-  createTavilyProvider,
   createWebTools,
-  detectSearxng,
   type LookupAll,
   type PageReader,
   type SearchChain,
-  type SearchProvider,
   type WebClock,
 } from '@sirus/web'
 import {
@@ -63,6 +56,7 @@ import {
 } from './url-provenance.js'
 import { createBrowserKit, type BrowserKit } from './browser-kit.js'
 import { createGetTimeTool } from './chat-tools.js'
+import { searchProviders } from './search-wiring.js'
 import { computerAvailability, screenAvailability } from './computer-availability.js'
 import { createComputerKit, type ComputerKitOptions } from './computer-kit.js'
 import type { SirusCoreConfig } from './config.js'
@@ -93,6 +87,8 @@ export interface SirusCoreDeps {
   readonly realpath?: (path: string) => string
   /** Paces page reads; tests pass one that does not wait. */
   readonly webClock?: WebClock
+  /** The SIRUS version, for the User-Agent of reference lookups. */
+  readonly version?: string
   /** Offer exactly these tools in every turn, whatever the skill (demos and tests). */
   readonly tools?: readonly ToolDefinition[]
   /**
@@ -190,42 +186,6 @@ function buildProvider(config: SirusCoreConfig, deps: SirusCoreDeps): ModelProvi
 }
 
 type WebFetch = (input: string, init?: RequestInit) => Promise<Response>
-
-/** SearXNG: the configured URL, else whatever answers on the usual local ports (found on first use). */
-function lazySearxng(url: string | undefined, fetch: WebFetch): SearchProvider {
-  let found: Promise<SearchProvider | undefined> | undefined
-  const find = (): Promise<SearchProvider | undefined> =>
-    url === undefined
-      ? detectSearxng({ fetch })
-      : Promise.resolve(createSearxngProvider({ baseUrl: url, fetch }))
-  return {
-    id: 'searxng',
-    async search(query, options) {
-      found ??= find()
-      const provider = await found
-      if (provider === undefined) {
-        found = undefined
-        throw new SirusError('unsupported', 'No SearXNG is running here.')
-      }
-      return provider.search(query, options)
-    },
-  }
-}
-
-/** The search order: SearXNG, then keyed APIs the user supplied, then keyless ddgs. */
-function searchProviders(
-  config: SirusCoreConfig,
-  fetch: WebFetch,
-  exec: ExecFn,
-): readonly SearchProvider[] {
-  const { braveApiKey, tavilyApiKey } = config.search
-  return [
-    lazySearxng(config.searxngUrl, fetch),
-    ...(braveApiKey === undefined ? [] : [createBraveProvider({ apiKey: braveApiKey, fetch })]),
-    ...(tavilyApiKey === undefined ? [] : [createTavilyProvider({ apiKey: tavilyApiKey, fetch })]),
-    ...(config.ddgs ? [createDdgsProvider({ exec })] : []),
-  ]
-}
 
 /** The web search chain in the shape the social search takes (it does not depend on @sirus/web). */
 export function socialWebSearch(chain: SearchChain): WebSearchFn {
@@ -340,7 +300,16 @@ export function assemble(config: SirusCoreConfig, deps: SirusCoreDeps = {}): Ass
     ...(deps.webClock === undefined ? {} : { clock: deps.webClock }),
     ...(browser.escalate === undefined ? {} : { escalate: browser.escalate }),
   })
-  const search = createSearchChain(searchProviders(config, fetch, platform.exec))
+  const search = createSearchChain(
+    searchProviders({
+      config,
+      fetch,
+      exec: platform.exec,
+      browser: browser.manager,
+      version: deps.version ?? '0.0.0',
+      ...(deps.webClock === undefined ? {} : { clock: deps.webClock }),
+    }),
+  )
   const social = createSocialSearchTool(
     createSocialSearch({
       fetch,

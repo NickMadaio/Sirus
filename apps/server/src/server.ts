@@ -5,6 +5,7 @@ import type { ProjectWithCount, SirusCore } from '@sirus/runtime'
 import type { SetupService } from '@sirus/setup'
 import type { BrainService } from './brain-service.js'
 import type { BrowserService } from './browser-service.js'
+import type { SearchToolsService } from './search-tools-service.js'
 import { HttpError, toHttpError } from './errors.js'
 import { toApiProject, toApiSession } from './mappers.js'
 import { createHandlers, type Handler } from './handlers.js'
@@ -33,6 +34,7 @@ export interface AppServerOptions {
   readonly setup: SetupService
   readonly brain: BrainService
   readonly browser: BrowserService
+  readonly searchTools: SearchToolsService
   readonly version: string
   /** Origins that may call the API besides callers that send none. */
   readonly allowedOrigins: readonly string[]
@@ -114,9 +116,13 @@ export function createAppServer(options: AppServerOptions): AppServer {
       streams = new Set([...streams].filter((entry) => entry !== connection))
       unsubscribe()
       unsubscribeBrowser()
+      unsubscribeSearchTools()
     })
     const unsubscribeBrowser = options.browser.subscribe((info) => {
       connection.browser(info)
+    })
+    const unsubscribeSearchTools = options.searchTools.subscribe((info) => {
+      connection.searchTools(info)
     })
     const inOrder = projectFrames()
     const unsubscribe = options.core.subscribe((event) => {

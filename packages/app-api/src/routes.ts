@@ -24,6 +24,7 @@ import {
 } from './schemas.js'
 import { BRAIN_ROUTES } from './brain-routes.js'
 import { BROWSER_ROUTES } from './browser-routes.js'
+import { SEARCH_TOOLS_ROUTES } from './search-tools-routes.js'
 import { SETUP_ROUTES } from './setup-routes.js'
 
 export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
@@ -136,6 +137,7 @@ export const ROUTES = {
   ...SETUP_ROUTES,
   ...BRAIN_ROUTES,
   ...BROWSER_ROUTES,
+  ...SEARCH_TOOLS_ROUTES,
 } as const satisfies Record<string, Route>
 
 export type RouteName = keyof typeof ROUTES

@@ -4,15 +4,17 @@ import { lookup as dnsLookup } from 'node:dns/promises'
 import { homedir, totalmem } from 'node:os'
 import { join } from 'node:path'
 import { systemClock } from '@sirus/contracts'
-import { createBrowserManager } from '@sirus/browser'
+import { createBrowserManager, extractZip } from '@sirus/browser'
 import { createOwnership, probeModel } from '@sirus/models'
 import { nodeExec } from '@sirus/platform'
 import { createBrainSource, createSirusCore, resolveSirusHome } from '@sirus/runtime'
+import { createSearchToolsManager } from '@sirus/search-tools'
 import { createSetupService, type SetupDeps } from '@sirus/setup'
 import { checkHost } from '@sirus/web'
 import { APP_ORIGINS, type ServerArgs } from './args.js'
 import { createBrainService } from './brain-service.js'
 import { createBrowserService } from './browser-service.js'
+import { createSearchToolsService } from './search-tools-service.js'
 import { createCoreSwitch } from './core-switch.js'
 import { createAppServer, type Logger } from './server.js'
 import {
@@ -76,13 +78,23 @@ export async function startServer(options: RunOptions): Promise<RunningServer> {
     consent: async () => (await store.load()).browser?.enabled === true,
     vetHost: (host) => checkHost(host, (name, opts) => dnsLookup(name, opts)),
   })
+  // Likewise for the local search tools: a download survives a settings change, and starts only
+  // from the install route.
+  const searchTools = createSearchToolsManager({
+    dataDir,
+    platform: process.platform,
+    arch: process.arch,
+    fetch: (url, init) => fetch(url, init),
+    now: () => Date.now(),
+    unzip: extractZip,
+  })
   const build = (settings: Parameters<typeof toCoreConfig>[0]) => {
     const config = toCoreConfig(settings, dataDir, env, home)
     // The default workspace is made the first time a core needs it.
     if (settings.workspaceRoots.every((root) => root === '')) {
       mkdirSync(defaultWorkspace(home), { recursive: true })
     }
-    return createSirusCore(config, { ownership, brainSource, browser })
+    return createSirusCore(config, { ownership, brainSource, browser, version: options.version })
   }
 
   const defaults = defaultSettings(env)
@@ -121,12 +133,14 @@ export async function startServer(options: RunOptions): Promise<RunningServer> {
   })
   const brain = createBrainService({ settings: store, dataDir })
   const browserService = createBrowserService({ settings: store, manager: browser })
+  const searchToolsService = createSearchToolsService({ settings: store, manager: searchTools })
   const server = createAppServer({
     core,
     settingsStore: store,
     setup,
     brain,
     browser: browserService,
+    searchTools: searchToolsService,
     version: options.version,
     allowedOrigins: [...APP_ORIGINS, ...args.devOrigins],
     logger: options.logger,
@@ -143,6 +157,7 @@ export async function startServer(options: RunOptions): Promise<RunningServer> {
       await server.close()
       brain.close()
       await browserService.close()
+      await searchToolsService.close()
       await rm(serverFile, { force: true })
     },
   }

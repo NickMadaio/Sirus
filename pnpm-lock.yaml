@@ -336,6 +336,9 @@ importers:
       '@sirus/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime
+      '@sirus/search-tools':
+        specifier: workspace:*
+        version: link:../../packages/search-tools
       '@sirus/setup':
         specifier: workspace:*
         version: link:../../packages/setup
@@ -480,6 +483,9 @@ importers:
       '@sirus/router':
         specifier: workspace:*
         version: link:../router
+      '@sirus/search-tools':
+        specifier: workspace:*
+        version: link:../search-tools
       '@sirus/social':
         specifier: workspace:*
         version: link:../social
@@ -489,6 +495,18 @@ importers:
       '@sirus/trace':
         specifier: workspace:*
         version: link:../trace
+      '@sirus/web':
+        specifier: workspace:*
+        version: link:../web
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
+  packages/search-tools:
+    dependencies:
+      '@sirus/contracts':
+        specifier: workspace:*
+        version: link:../contracts
       '@sirus/web':
         specifier: workspace:*
         version: link:../web

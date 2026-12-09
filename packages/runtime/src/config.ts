@@ -14,10 +14,19 @@ export const RuntimeSettingsSchema = z.strictObject({
 
 export type RuntimeSettings = z.infer<typeof RuntimeSettingsSchema>
 
-/** Keys for the optional keyed search providers. They come from the caller's own config. */
+/**
+ * Search settings. The keys for the optional keyed providers come from the caller's own config
+ * (never a file). `cloudKeyless` allows the keyless Tavily service, which sends the query to
+ * Tavily; `browserFallback` allows SIRUS's own browser as the last resort once it is installed.
+ */
 export const SearchKeysSchema = z.strictObject({
   braveApiKey: z.string().min(1).optional(),
   tavilyApiKey: z.string().min(1).optional(),
+  exaApiKey: z.string().min(1).optional(),
+  /** On unless false. */
+  cloudKeyless: z.boolean().optional(),
+  /** On unless false. */
+  browserFallback: z.boolean().optional(),
 })
 
 /**
