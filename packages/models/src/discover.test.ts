@@ -93,3 +93,26 @@ describe('discoverModels', () => {
     await expect(discoverModels(provider, controller.signal)).rejects.toBeInstanceOf(SirusError)
   })
 })
+
+describe('discoverModels concurrency', () => {
+  const many = Array.from({ length: 17 }, (_, i) => modelInfo(`m${String(i)}:1b`))
+
+  it('reads at most four models at a time, and keeps the listed order', async () => {
+    const base = createScriptedProvider({ script, models: many })
+    let inFlight = 0
+    let peak = 0
+    const provider = {
+      ...base,
+      showModel: async (name: string, signal?: AbortSignal) => {
+        inFlight += 1
+        peak = Math.max(peak, inFlight)
+        await new Promise((resolve) => setTimeout(resolve, 1))
+        inFlight -= 1
+        return base.showModel(name, signal)
+      },
+    }
+    const found = await discoverModels(provider)
+    expect(peak).toBe(4)
+    expect(found.models.map((m) => m.info.name)).toEqual(many.map((m) => m.name))
+  })
+})
