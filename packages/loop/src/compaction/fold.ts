@@ -4,6 +4,8 @@ import { layoutHistory, type Group } from './layout.js'
 export interface FoldPlan {
   /** The session's first message as written; empty when it was already trimmed away. */
   readonly head: string
+  /** Images attached to the first message; they ride along on the breadcrumb that holds it. */
+  readonly headImages?: readonly string[]
   /** What gets summarized, oldest first: any earlier summary is part of it. */
   readonly middle: readonly ChatMessage[]
   /** The last `keepTurns` turns, kept word for word. */
@@ -35,8 +37,10 @@ export function planFold(
   const crumb = first?.kind === 'breadcrumb' ? first.crumb : undefined
   const anchorHead = anchor?.messages[0]?.role === 'user' ? anchor.messages[0].content : undefined
   const earlier = crumb === undefined ? [] : [earlierSummary(crumb.from, crumb.to, crumb.summary)]
+  const images = imagesOf(crumb === undefined ? anchor?.messages[0] : first?.messages[0])
   return {
     head: crumb?.head ?? anchorHead ?? '',
+    ...(images === undefined || images.length === 0 ? {} : { headImages: images }),
     middle: [
       ...(anchor?.messages.slice(anchorHead === undefined ? 0 : 1) ?? []),
       ...earlier,
@@ -46,6 +50,10 @@ export function planFold(
     from: anchor?.number ?? crumb?.from ?? foldedTurns[0]?.number ?? lastFolded.number,
     to: lastFolded.number,
   }
+}
+
+function imagesOf(message: ChatMessage | undefined): readonly string[] | undefined {
+  return message?.role === 'user' ? message.images : undefined
 }
 
 function earlierSummary(from: number, to: number, summary: string): ChatMessage {

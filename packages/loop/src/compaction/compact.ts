@@ -149,7 +149,9 @@ function folded(input: CompactInput, plan: FoldPlan, summary: string): readonly 
     { sessionId: input.sessionId, from: plan.from, to: plan.to, summary, head: plan.head },
     input.nonce,
   )
-  return [crumb, ...plan.keep]
+  const withImages =
+    plan.headImages === undefined ? crumb : { ...crumb, images: [...plan.headImages] }
+  return [withImages, ...plan.keep]
 }
 
 /**
