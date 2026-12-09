@@ -10,6 +10,7 @@ export default tseslint.config(
       '**/node_modules/**',
       'Docs/**',
       'spikes/**',
+      'packages/*/scripts/**',
       '**/src-tauri/target/**',
       '**/src-tauri/gen/**',
     ],
