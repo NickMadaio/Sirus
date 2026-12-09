@@ -133,7 +133,7 @@ describe('TurnBlock', () => {
   it('draws the streaming draft with a caret instead of Thinking, then the final answer', () => {
     const start = [
       { type: 'turn.started', mode: 'chat', model: MODEL, text: 'q' },
-      { type: 'turn.state', state: 'running' },
+      { type: 'turn.state', state: 'working' },
       { type: 'answer.delta', text: 'Hello', reset: true },
       { type: 'answer.delta', text: ' there' },
     ] as const
