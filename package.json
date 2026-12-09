@@ -13,7 +13,7 @@
     "lint": "eslint .",
     "typecheck": "pnpm -r run typecheck",
     "app:dev": "pnpm -F @sirus/desktop tauri dev",
-    "app:build": "pnpm -F @sirus/desktop tauri build --bundles app",
+    "app:build": "pnpm -F @sirus/desktop build:sidecar && pnpm -F @sirus/desktop bundle",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "format": "prettier --write .",

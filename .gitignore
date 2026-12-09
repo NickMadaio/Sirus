@@ -71,3 +71,6 @@ Thumbs.db
 
 # ── Throwaway M0 spikes (findings live in Docs/spikes/) ─────────────
 /spikes/
+
+# Sidecar binaries built by apps/desktop/scripts/build-sidecar.mjs
+apps/*/src-tauri/binaries/
