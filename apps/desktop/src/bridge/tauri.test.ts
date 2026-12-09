@@ -51,6 +51,17 @@ describe('tauri bridge', () => {
     expect(deps.invoke).toHaveBeenCalledWith('open_home')
   })
 
+  it('opens the brain folder through a command that takes no path', async () => {
+    const deps = fakeDeps()
+    await buildBridge(deps, undefined).openBrainFolder?.()
+    expect(deps.invoke).toHaveBeenCalledWith('open_brain_folder')
+  })
+
+  it('passes a failed folder open back to the caller', async () => {
+    const deps = fakeDeps({ invoke: vi.fn(() => Promise.reject(new Error('no drive'))) })
+    await expect(buildBridge(deps, undefined).openBrainFolder?.()).rejects.toThrow('no drive')
+  })
+
   it('still installs the hooks when the core never answers', () => {
     const deps = fakeDeps({ invoke: vi.fn(() => Promise.reject(new Error('down'))) })
     const hooks = buildBridge(deps, undefined)

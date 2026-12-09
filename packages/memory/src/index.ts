@@ -1,6 +1,7 @@
 export * from './brain-fs.js'
 export * from './brain-handle.js'
 export * from './brain-index.js'
+export * from './brain-reader.js'
 export * from './conflict-copies.js'
 export * from './create-brain.js'
 export * from './diff.js'

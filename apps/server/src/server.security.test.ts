@@ -30,6 +30,7 @@ async function withCore(
     core: { ...createFakeCore(), ...override },
     settingsStore: t.store,
     setup: t.setup,
+    brain: t.brain,
     version: 'x',
     allowedOrigins: [],
     token: 'k',
@@ -70,6 +71,7 @@ describe('authentication', () => {
       core: createFakeCore(),
       settingsStore: t.store,
       setup: t.setup,
+      brain: t.brain,
       version: 'x',
       allowedOrigins: [],
     })
@@ -139,6 +141,7 @@ describe('origin and host', () => {
       core: createFakeCore(),
       settingsStore: t.store,
       setup: t.setup,
+      brain: t.brain,
       version: 'x',
       allowedOrigins: [],
     })

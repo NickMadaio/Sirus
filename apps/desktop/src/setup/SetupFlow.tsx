@@ -15,6 +15,8 @@ interface Props {
   readonly status: SetupStatus
   /** Run again from Settings: starts at the first step and can be closed. */
   readonly rerun: boolean
+  /** Open on this step instead of the first one still to do. */
+  readonly startAt?: SetupStep
   /** Leave the flow (setup is finished and saved). */
   readonly onExit: () => void
   /** Leave the flow and start a normal research turn with this question. */
@@ -69,8 +71,8 @@ function Dots({
 }
 
 /** First-run setup: one step per screen, with Back, Skip and Continue, in the app's dark glass look. */
-export function SetupFlow({ client, status, rerun, onExit, onTryIt }: Props) {
-  const [flow, setFlow] = useState(() => initialFlow(status.completedSteps, rerun))
+export function SetupFlow({ client, status, rerun, startAt, onExit, onTryIt }: Props) {
+  const [flow, setFlow] = useState(() => initialFlow(status.completedSteps, rerun, startAt))
   const [completed, setCompleted] = useState(status.completedSteps)
   const [problem, setProblem] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)

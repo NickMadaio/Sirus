@@ -1,7 +1,7 @@
 import type { ProjectSummary, SessionSummary } from '@sirus/app-api'
 import { useState } from 'preact/hooks'
 import { chipFor, relativeTime } from '../state/selectors.js'
-import { BellIcon, ChevronIcon, FolderIcon, GearIcon, PlusIcon } from '../ui/icons.js'
+import { BellIcon, BookIcon, ChevronIcon, FolderIcon, GearIcon, PlusIcon } from '../ui/icons.js'
 import { StatusChip } from '../ui/StatusChip.js'
 import { dropTarget } from './drag.js'
 
@@ -19,6 +19,9 @@ interface Props {
   readonly onNew: (projectId?: string) => void
   readonly onMove: (sessionId: string, projectId: string) => void
   readonly onSettings: () => void
+  /** The Brain view is showing instead of a chat. */
+  readonly brainOpen: boolean
+  readonly onBrain: () => void
 }
 
 function Row({
@@ -167,6 +170,15 @@ export function Sidebar(props: Props) {
         <BellIcon size={14} />
         <span>Needs you</span>
         {props.needs.length > 0 && <span class="badge">{props.needs.length}</span>}
+      </button>
+      <button
+        type="button"
+        class={props.brainOpen ? 'needs brain-on' : 'needs'}
+        aria-pressed={props.brainOpen}
+        onClick={props.onBrain}
+      >
+        <BookIcon size={14} />
+        <span>Brain</span>
       </button>
       <div class="caption side-caption">
         {props.view === 'needs' ? 'Waiting on you' : 'Projects'}

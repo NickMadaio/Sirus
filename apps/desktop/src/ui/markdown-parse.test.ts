@@ -124,3 +124,20 @@ describe('parseMarkdown', () => {
     expect(parseMarkdown('  \n\n')).toEqual([])
   })
 })
+
+describe('wikilinks', () => {
+  it('parses [[Note]], aliases and headings, ahead of citations', () => {
+    expect(parseInline('see [[Beta]], [[Folder/Gamma#Part|the gamma]] and [[1]]')).toEqual([
+      { type: 'text', text: 'see ' },
+      { type: 'wikilink', target: 'Beta', label: 'Beta' },
+      { type: 'text', text: ', ' },
+      { type: 'wikilink', target: 'Folder/Gamma#Part', label: 'the gamma' },
+      { type: 'text', text: ' and ' },
+      { type: 'wikilink', target: '1', label: '1' },
+    ])
+  })
+
+  it('leaves an unclosed [[ as text', () => {
+    expect(parseInline('a [[b')).toEqual([{ type: 'text', text: 'a [[b' }])
+  })
+})

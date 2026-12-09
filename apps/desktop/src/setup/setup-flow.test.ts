@@ -4,6 +4,7 @@ import {
   currentStep,
   dotsFor,
   initialFlow,
+  FLOW_STEPS,
   isFirst,
   isLastStep,
   reduceFlow,
@@ -56,5 +57,17 @@ describe('the setup flow state machine', () => {
     const dots = dotsFor(flow, ['models'])
     expect(dots).toHaveLength(SETUP_STEPS.length)
     expect(dots.map((d) => d.status)).toEqual(['done', 'current', 'todo', 'todo', 'todo', 'todo'])
+  })
+})
+
+describe('opening at a chosen step', () => {
+  it('starts on that step when asked, finished or not', () => {
+    expect(initialFlow(['models'], true, 'brain').index).toBe(FLOW_STEPS.indexOf('brain'))
+    expect(initialFlow([...FLOW_STEPS], false, 'brain').index).toBe(FLOW_STEPS.indexOf('brain'))
+  })
+
+  it('falls back to the usual start without one', () => {
+    expect(initialFlow(['models'], false).index).toBe(1)
+    expect(initialFlow(['models'], true).index).toBe(0)
   })
 })

@@ -1,9 +1,10 @@
-import type { StartTurnBody } from '@sirus/app-api'
+import type { SetupStep, StartTurnBody } from '@sirus/app-api'
 import { useEffect, useState } from 'preact/hooks'
 import { chipFor } from '../state/selectors.js'
 import type { Store } from '../state/store.js'
 import { isRunning } from '../state/turn-view.js'
 import { latestTurn } from '../state/thread.js'
+import { BrainView } from '../brain/BrainView.js'
 import { SetupFlow } from '../setup/SetupFlow.js'
 import { StatusChip } from '../ui/StatusChip.js'
 import { Composer } from './Composer.js'
@@ -22,6 +23,8 @@ export function HomeApp({
   const [view, setView] = useState<SidebarView>('projects')
   const [sheet, setSheet] = useState(false)
   const [rerunSetup, setRerunSetup] = useState(false)
+  const [setupAt, setSetupAt] = useState<SetupStep | undefined>(undefined)
+  const [brainOpen, setBrainOpen] = useState(false)
   const selectedId = store.selectedId.value
   const session = store.sessions.value.find((s) => s.id === selectedId)
   const turns = (selectedId === null ? undefined : store.threads.value.get(selectedId)) ?? []
@@ -48,6 +51,7 @@ export function HomeApp({
   if (showSetup && setupStatus !== null) {
     const leave = async (): Promise<void> => {
       setRerunSetup(false)
+      setSetupAt(undefined)
       await store.refresh()
     }
     return (
@@ -55,6 +59,7 @@ export function HomeApp({
         client={store.client}
         status={setupStatus}
         rerun={rerunSetup}
+        {...(setupAt === undefined ? {} : { startAt: setupAt })}
         onExit={() => void leave()}
         onTryIt={(question) => {
           void leave()
@@ -79,8 +84,18 @@ export function HomeApp({
         view={view}
         now={Date.now()}
         onView={setView}
-        onSelect={(id) => void store.openSession(id)}
-        onNew={(projectId) => void store.newSession(projectId)}
+        onSelect={(id) => {
+          setBrainOpen(false)
+          void store.openSession(id)
+        }}
+        onNew={(projectId) => {
+          setBrainOpen(false)
+          void store.newSession(projectId)
+        }}
+        brainOpen={brainOpen}
+        onBrain={() => {
+          setBrainOpen((open) => !open)
+        }}
         onMove={(id, projectId) => void store.moveSession(id, projectId)}
         onSettings={() => {
           setSheet(true)
@@ -89,28 +104,41 @@ export function HomeApp({
       <div class="vline" aria-hidden="true" />
       <main class="main">
         <header class="topbar">
-          <h1 class="topbar-title">{session?.title ?? 'New chat'}</h1>
-          {chip !== null && <StatusChip chip={chip} />}
+          <h1 class="topbar-title">{brainOpen ? 'Brain' : (session?.title ?? 'New chat')}</h1>
+          {!brainOpen && chip !== null && <StatusChip chip={chip} />}
           {store.connection.value === 'reconnecting' && <span class="offline">Reconnecting</span>}
         </header>
-        <Thread
-          turns={turns}
-          onAnswer={(turnId, body) => void store.answer(turnId, body)}
-          onSuggest={(text) => void send({ text, skill: 'auto' })}
-        />
-        {store.error.value !== null && (
-          <p class="toast" role="alert">
-            {store.error.value}
-          </p>
+        {brainOpen ? (
+          <BrainView
+            client={store.client.brain}
+            onLocate={() => {
+              setBrainOpen(false)
+              setSetupAt('brain')
+              setRerunSetup(true)
+            }}
+          />
+        ) : (
+          <>
+            <Thread
+              turns={turns}
+              onAnswer={(turnId, body) => void store.answer(turnId, body)}
+              onSuggest={(text) => void send({ text, skill: 'auto' })}
+            />
+            {store.error.value !== null && (
+              <p class="toast" role="alert">
+                {store.error.value}
+              </p>
+            )}
+            <Composer
+              running={running}
+              models={store.models.value}
+              defaultModel={settings?.defaultModel}
+              defaultOrchestrator={settings?.orchestrator ?? false}
+              onSend={(body) => void send(body)}
+              onStop={() => last !== null && void store.cancel(last.turnId)}
+            />
+          </>
         )}
-        <Composer
-          running={running}
-          models={store.models.value}
-          defaultModel={settings?.defaultModel}
-          defaultOrchestrator={settings?.orchestrator ?? false}
-          onSend={(body) => void send(body)}
-          onStop={() => last !== null && void store.cancel(last.turnId)}
-        />
       </main>
       {sheet && settings !== null && (
         <SettingsSheet

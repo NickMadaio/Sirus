@@ -18,6 +18,7 @@
   "dependencies": {
     "@sirus/app-api": "workspace:*",
     "@sirus/contracts": "workspace:*",
+    "@sirus/memory": "workspace:*",
     "@sirus/models": "workspace:*",
     "@sirus/platform": "workspace:*",
     "@sirus/runtime": "workspace:*",

@@ -40,6 +40,7 @@ function draw(view: 'projects' | 'needs' = 'projects') {
     onNew: vi.fn(),
     onMove: vi.fn(),
     onSettings: vi.fn(),
+    onBrain: vi.fn(),
   }
   render(
     h(Sidebar, {
@@ -49,6 +50,7 @@ function draw(view: 'projects' | 'needs' = 'projects') {
       selectedId: 'a',
       view,
       now: NOW,
+      brainOpen: false,
       ...handlers,
     }),
   )
@@ -108,6 +110,8 @@ describe('Sidebar', () => {
         selectedId: null,
         view: 'needs',
         now: NOW,
+        brainOpen: false,
+        onBrain: vi.fn(),
         onView: vi.fn(),
         onSelect: vi.fn(),
         onNew: vi.fn(),

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, render } from '@testing-library/preact'
 import { h } from 'preact'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Markdown } from './MarkdownView.js'
 
 afterEach(cleanup)
@@ -61,5 +61,38 @@ describe('Markdown view', () => {
     const root = draw('[x](https://example.org/"onmouseover="alert(1))')
     const anchor = root.querySelector('a')
     expect(anchor?.getAttributeNames().sort()).toEqual(['href', 'rel', 'target'])
+  })
+})
+
+describe('Markdown view wikilinks', () => {
+  const links = { resolve: (target: string) => (target === 'Beta' ? 'Inbox/Beta.md' : null) }
+
+  it('opens a resolved link and shows a missing one as plain text', () => {
+    const open = vi.fn()
+    const root = render(
+      h(Markdown, { source: 'to [[Beta]] and [[Nope]]', links: { ...links, open } }),
+    ).container as HTMLElement
+    const buttons = root.querySelectorAll<HTMLButtonElement>('button.wikilink')
+    expect(buttons).toHaveLength(1)
+    buttons[0]?.click()
+    expect(open).toHaveBeenCalledWith('Inbox/Beta.md')
+    expect(root.querySelector('span.wikilink-missing')?.textContent).toBe('Nope')
+  })
+
+  it('shows a wikilink as plain text when no resolver is given', () => {
+    const root = draw('see [[Beta]]')
+    expect(root.querySelector('button')).toBeNull()
+    expect(root.textContent).toContain('Beta')
+  })
+
+  it('never turns note text into elements', () => {
+    const root = render(
+      h(Markdown, {
+        source: '<img src=x onerror=alert(1)> [[<b>x</b>]]',
+        links: { ...links, open: vi.fn() },
+      }),
+    ).container as HTMLElement
+    expect(root.querySelector('img')).toBeNull()
+    expect(root.querySelector('b')).toBeNull()
   })
 })

@@ -9,6 +9,7 @@ import type {
   StartTurnBody,
   TurnEnvelope,
 } from './schemas.js'
+import type { BrainNotesQuery } from './brain-schemas.js'
 import type {
   RuntimeChoice,
   SetupAccountsBody,
@@ -64,6 +65,14 @@ export interface SetupClient {
   checkPermissions(): Promise<Out<'setupPermissionsCheck'>>
 }
 
+/** The read-only brain viewer calls. */
+export interface BrainClient {
+  info(): Promise<Out<'brain'>>
+  notes(query?: BrainNotesQuery): Promise<Out<'brainNotes'>>
+  note(path: string): Promise<Out<'brainNote'>>
+  backlinks(path: string): Promise<Out<'brainBacklinks'>>
+}
+
 /** One method per endpoint; the UI codes against this, so a mock can stand in. */
 export interface AppClient {
   health(): Promise<Out<'health'>>
@@ -80,6 +89,7 @@ export interface AppClient {
   settings(): Promise<Settings>
   putSettings(settings: Settings): Promise<Settings>
   readonly setup: SetupClient
+  readonly brain: BrainClient
   stream(
     onEvent: (envelope: TurnEnvelope) => void,
     onSession: (session: SessionSummary) => void,
@@ -191,6 +201,18 @@ export function createAppClient(options: AppClientOptions): AppClient {
       applyAccounts: (body) => call('setupAccountsApply', { body }),
       permissions: () => call('setupPermissions'),
       checkPermissions: () => call('setupPermissionsCheck'),
+    },
+    brain: {
+      info: () => call('brain'),
+      notes: (query = {}) =>
+        call('brainNotes', {
+          query: {
+            q: query.q === '' ? undefined : query.q,
+            limit: query.limit === undefined ? undefined : String(query.limit),
+          },
+        }),
+      note: (path) => call('brainNote', { query: { path } }),
+      backlinks: (path) => call('brainBacklinks', { query: { path } }),
     },
     stream: (onEvent, onSession, handlers = {}) =>
       openStream({

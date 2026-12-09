@@ -112,6 +112,11 @@ export const FolderIcon = (p: IconProps) => (
     <path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h2.8l1.4 1.6h4.8A1.5 1.5 0 0 1 14 6.1v5.4a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5z" />
   </Svg>
 )
+export const BookIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M3 3.5A1.5 1.5 0 0 1 4.5 2H13v10.5H4.5A1.5 1.5 0 0 0 3 14zM3 14a1.5 1.5 0 0 0 1.5 0M13 12.5V14H4.5" />
+  </Svg>
+)
 export const BellIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M4 11V7.5a4 4 0 0 1 8 0V11l1 1.5H3zM6.5 14a1.6 1.6 0 0 0 3 0" />

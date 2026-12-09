@@ -12,6 +12,8 @@ export interface SirusBridge {
   readonly showChatBar?: () => void
   readonly toggleChatbar?: () => void
   readonly openHome?: (sessionId?: string) => void
+  /** Show the brain's folder in Finder or Explorer. The shell asks the core where it is. */
+  readonly openBrainFolder?: () => Promise<void>
   /** Ask the system for a folder (a native dialog). Absent where the shell has none. */
   readonly pickFolder?: () => Promise<string | null>
 }

@@ -13,6 +13,7 @@ import type { TurnEvent, TurnEventPayload } from '@sirus/contracts'
 import { codeScript } from './code-script.js'
 import { researchScript } from './research-script.js'
 import { INBOX_ID, SEED_MODELS, SEED_PROJECTS, SEED_SETTINGS } from './seed.js'
+import { createMockBrain } from './mock-brain.js'
 import { createMockSetup, type MockSetupMode } from './mock-setup.js'
 import type { AskReply, Script } from './script-kit.js'
 
@@ -341,6 +342,7 @@ export function createMockCore(options: MockOptions = {}): AppClient {
         return { accepted: true as const }
       }),
     setup: createMockSetup(options.setup ?? 'done', now),
+    brain: createMockBrain(now),
     settings: () => run(() => settings),
     putSettings: (next) =>
       run(() => {

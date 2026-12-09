@@ -11,6 +11,8 @@ export type Inline =
   | { readonly type: 'em'; readonly children: readonly Inline[] }
   | { readonly type: 'link'; readonly href: string; readonly children: readonly Inline[] }
   | { readonly type: 'cite'; readonly n: number }
+  /** `[[Note]]` or `[[Note|label]]`: a link to another note, resolved by the viewer. */
+  | { readonly type: 'wikilink'; readonly target: string; readonly label: string }
 
 export type Block =
   | {
@@ -43,7 +45,7 @@ export function safeHref(raw: string): string | null {
 
 // Order matters: code spans first so their contents are never parsed further.
 const INLINE_PATTERN =
-  /`([^`]+)`|\*\*(.+?)\*\*|(?<!\w)__(.+?)__(?!\w)|\*([^*\s][^*]*?)\*|(?<!\w)_([^_\s][^_]*?)_(?!\w)|\[(\d{1,3})\]|\[([^\]]+)\]\(([^)\s]+)\)/g
+  /`([^`]+)`|\[\[([^\]\n|]+?)(?:\|([^\]\n]+?))?\]\]|\*\*(.+?)\*\*|(?<!\w)__(.+?)__(?!\w)|\*([^*\s][^*]*?)\*|(?<!\w)_([^_\s][^_]*?)_(?!\w)|\[(\d{1,3})\]|\[([^\]]+)\]\(([^)\s]+)\)/g
 
 function pushText(out: Inline[], text: string): void {
   if (text !== '') out.push({ type: 'text', text })
@@ -58,15 +60,18 @@ export function parseInline(source: string, depth = 0): readonly Inline[] {
     const nest = (text: string | undefined): readonly Inline[] =>
       depth >= 3 ? [{ type: 'text', text: text ?? '' }] : parseInline(text ?? '', depth + 1)
     if (match[1] !== undefined) out.push({ type: 'code', text: match[1] })
-    else if (match[2] !== undefined || match[3] !== undefined)
-      out.push({ type: 'strong', children: nest(match[2] ?? match[3]) })
-    else if (match[4] !== undefined || match[5] !== undefined)
-      out.push({ type: 'em', children: nest(match[4] ?? match[5]) })
-    else if (match[6] !== undefined) out.push({ type: 'cite', n: Number(match[6]) })
+    else if (match[2] !== undefined) {
+      const target = match[2].trim()
+      out.push({ type: 'wikilink', target, label: match[3]?.trim() ?? target })
+    } else if (match[4] !== undefined || match[5] !== undefined)
+      out.push({ type: 'strong', children: nest(match[4] ?? match[5]) })
+    else if (match[6] !== undefined || match[7] !== undefined)
+      out.push({ type: 'em', children: nest(match[6] ?? match[7]) })
+    else if (match[8] !== undefined) out.push({ type: 'cite', n: Number(match[8]) })
     else {
-      const href = safeHref(match[8] ?? '')
-      if (href === null) pushText(out, match[7] ?? '')
-      else out.push({ type: 'link', href, children: nest(match[7]) })
+      const href = safeHref(match[10] ?? '')
+      if (href === null) pushText(out, match[9] ?? '')
+      else out.push({ type: 'link', href, children: nest(match[9]) })
     }
   }
   pushText(out, source.slice(cursor))

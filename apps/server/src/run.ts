@@ -8,6 +8,7 @@ import { nodeExec } from '@sirus/platform'
 import { createSirusCore, resolveSirusHome } from '@sirus/runtime'
 import { createSetupService, type SetupDeps } from '@sirus/setup'
 import { APP_ORIGINS, type ServerArgs } from './args.js'
+import { createBrainService } from './brain-service.js'
 import { createCoreSwitch } from './core-switch.js'
 import { createAppServer, type Logger } from './server.js'
 import {
@@ -98,10 +99,12 @@ export async function startServer(options: RunOptions): Promise<RunningServer> {
     probe: probeModel,
     ...options.setup,
   })
+  const brain = createBrainService({ settings: store, dataDir })
   const server = createAppServer({
     core,
     settingsStore: store,
     setup,
+    brain,
     version: options.version,
     allowedOrigins: [...APP_ORIGINS, ...args.devOrigins],
     logger: options.logger,
@@ -116,6 +119,7 @@ export async function startServer(options: RunOptions): Promise<RunningServer> {
     async stop() {
       await core.close()
       await server.close()
+      brain.close()
       await rm(serverFile, { force: true })
     },
   }

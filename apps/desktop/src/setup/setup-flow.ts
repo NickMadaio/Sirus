@@ -18,8 +18,14 @@ export function startIndex(completed: readonly SetupStep[], rerun: boolean): num
   return index < 0 ? 0 : index
 }
 
-export function initialFlow(completed: readonly SetupStep[] = [], rerun = false): FlowState {
-  return { index: startIndex(completed, rerun) }
+/** `at` opens the flow on one step (the Brain view's "Locate…" goes straight to the brain step). */
+export function initialFlow(
+  completed: readonly SetupStep[] = [],
+  rerun = false,
+  at?: SetupStep,
+): FlowState {
+  const chosen = at === undefined ? -1 : FLOW_STEPS.indexOf(at)
+  return { index: chosen >= 0 ? chosen : startIndex(completed, rerun) }
 }
 
 /** Moves never leave the first or last screen. */

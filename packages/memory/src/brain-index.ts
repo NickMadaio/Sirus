@@ -13,6 +13,12 @@ export interface SearchHit {
   readonly score: number
 }
 
+export interface NoteEntry {
+  readonly path: string
+  readonly title: string
+  readonly modifiedMs: number
+}
+
 export interface SyncReport {
   readonly added: number
   readonly updated: number
@@ -26,6 +32,8 @@ export interface BrainIndex {
   search(query: string, limit?: number): readonly SearchHit[]
   /** Notes that link to `notePath`. */
   backlinks(notePath: string): readonly string[]
+  /** Every indexed note, most recently changed first. */
+  list(): readonly NoteEntry[]
   close(): void
 }
 
@@ -75,6 +83,8 @@ async function listNotes(root: string, dir = root): Promise<readonly string[]> {
   const nested = await Promise.all(
     entries.map(async (entry) => {
       const full = path.join(dir, entry.name)
+      // A link could point outside the brain; it is never followed or indexed.
+      if (entry.isSymbolicLink()) return []
       if (entry.isDirectory()) {
         const skip = entry.name.startsWith('.') || SKIPPED_DIRS.has(entry.name.toLowerCase())
         return skip ? [] : listNotes(root, full)
@@ -188,6 +198,19 @@ export function createBrainIndex(options: { readonly dbPath: string }): BrainInd
         )
         .all(rel, name, notePath) as unknown as { source: string }[]
       return rows.map((row) => row.source)
+    },
+    list() {
+      const rows = db
+        .prepare(
+          `SELECT n.path AS path, n.title AS title, f.mtime_ms AS modifiedMs
+           FROM notes n JOIN files f ON f.path = n.path ORDER BY f.mtime_ms DESC, n.path`,
+        )
+        .all() as unknown as NoteEntry[]
+      return rows.map((row) => ({
+        path: row.path,
+        title: row.title,
+        modifiedMs: row.modifiedMs,
+      }))
     },
     close() {
       db.close()

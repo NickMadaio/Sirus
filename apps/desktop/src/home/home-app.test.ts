@@ -232,4 +232,19 @@ describe('HomeApp', () => {
       ).toBe(true)
     })
   })
+
+  it('opens the Brain view from the sidebar and goes back to chats', async () => {
+    draw()
+    fireEvent.click(await screen.findByText('Brain', { selector: '.needs span' }))
+    expect(await screen.findByLabelText('Search notes')).toBeTruthy()
+    fireEvent.click(screen.getByText('Fix the flaky retry test', { selector: '.row-title' }))
+    expect(screen.queryByLabelText('Search notes')).toBeNull()
+  })
+
+  it('Locate… leads to the setup flow at the brain step', async () => {
+    draw()
+    fireEvent.click(await screen.findByText('Brain', { selector: '.needs span' }))
+    fireEvent.click(await screen.findByText('Locate…'))
+    expect(await screen.findByRole('heading', { name: /brain/i })).toBeTruthy()
+  })
 })

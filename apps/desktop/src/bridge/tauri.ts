@@ -81,6 +81,7 @@ export function buildBridge(deps: TauriDeps, core: CoreInfo | undefined): SirusB
     openHome: () => {
       quiet(deps.invoke('open_home'))
     },
+    openBrainFolder: () => deps.invoke<undefined>('open_brain_folder'),
   }
 }
 

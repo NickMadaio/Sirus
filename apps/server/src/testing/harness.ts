@@ -11,6 +11,7 @@ import {
   type Settings,
 } from '@sirus/app-api'
 import type { SetupDeps, SetupService } from '@sirus/setup'
+import { createBrainService, type BrainService } from '../brain-service.js'
 import { createAppServer, type AppServer } from '../server.js'
 import { createFileSettingsStore, type SettingsStore } from '../settings-store.js'
 import { createFakeCore, type FakeCore } from './fake-core.js'
@@ -35,6 +36,7 @@ export interface TestServer {
   readonly settingsPath: string
   readonly store: SettingsStore
   readonly setup: SetupService
+  readonly brain: BrainService
   /** A request with the right token unless `headers` replaces it. */
   request(path: string, init?: RequestInit): Promise<Response>
   stop(): Promise<void>
@@ -115,10 +117,12 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
     ...(options.onSaved === undefined ? {} : { onSaved: options.onSaved }),
   })
   const { setup } = await createTestSetup(store, options.setup)
+  const brain = createBrainService({ settings: store, dataDir: join(dir, 'data') })
   const server = createAppServer({
     core,
     settingsStore: store,
     setup,
+    brain,
     version: '1.2.3',
     allowedOrigins: ['tauri://localhost', 'http://tauri.localhost', DEV_ORIGIN],
     ...(options.heartbeatMs === undefined ? {} : { heartbeatMs: options.heartbeatMs }),
@@ -135,6 +139,7 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
     settingsPath,
     store,
     setup,
+    brain,
     request: (path, init = {}) =>
       fetch(`${base}${path}`, {
         ...init,
@@ -142,6 +147,7 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
       }),
     stop: async () => {
       await server.close()
+      brain.close()
       await rm(dir, { recursive: true, force: true })
     },
   }

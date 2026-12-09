@@ -3,6 +3,8 @@ import type { AnswerPayload, SirusCore, StartTurnOptions } from '@sirus/runtime'
 import type { SetupService } from '@sirus/setup'
 import { HttpError } from './errors.js'
 import { toApiHealth, toApiModels, toApiProjects, toApiSession } from './mappers.js'
+import type { BrainService } from './brain-service.js'
+import { createBrainHandlers } from './brain-handlers.js'
 import { createSetupHandlers } from './setup-handlers.js'
 import type { SettingsStore } from './settings-store.js'
 
@@ -20,6 +22,8 @@ export interface HandlerDeps {
   readonly version: string
   /** First-run setup (also what `sirus setup` runs). */
   readonly setup: SetupService
+  /** The read-only brain viewer. */
+  readonly brain: BrainService
 }
 
 const param = (input: RouteInput, name: string): string => input.params[name] ?? ''
@@ -74,6 +78,7 @@ export function createHandlers(deps: HandlerDeps): Record<RouteName, Handler> {
   const { core, settingsStore, version } = deps
   return {
     ...createSetupHandlers(deps.setup),
+    ...createBrainHandlers(deps.brain),
     health: async () => toApiHealth(await core.health(), version),
     models: async () => toApiModels(await core.models()),
     projects: async () => {

@@ -3,6 +3,7 @@ import type { AddressInfo } from 'node:net'
 import { STREAM_PATH } from '@sirus/app-api'
 import type { SirusCore } from '@sirus/runtime'
 import type { SetupService } from '@sirus/setup'
+import type { BrainService } from './brain-service.js'
 import { HttpError, toHttpError } from './errors.js'
 import { toApiSession } from './mappers.js'
 import { createHandlers, type Handler } from './handlers.js'
@@ -29,6 +30,7 @@ export interface AppServerOptions {
   readonly core: SirusCore
   readonly settingsStore: SettingsStore
   readonly setup: SetupService
+  readonly brain: BrainService
   readonly version: string
   /** Origins that may call the API besides callers that send none. */
   readonly allowedOrigins: readonly string[]

@@ -318,6 +318,9 @@ importers:
       '@sirus/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@sirus/memory':
+        specifier: workspace:*
+        version: link:../../packages/memory
       '@sirus/models':
         specifier: workspace:*
         version: link:../../packages/models

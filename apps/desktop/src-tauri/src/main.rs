@@ -2,6 +2,7 @@
 // the core server as a child process, a global shortcut, a tray icon.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod brain;
 mod bubble_drag;
 mod commands;
 mod core_sidecar;
@@ -31,6 +32,7 @@ fn main() {
             commands::open_home,
             commands::hide_window,
             commands::set_chatbar_height,
+            brain::open_brain_folder,
             bubble_drag::bubble_drag_begin,
             bubble_drag::bubble_drag_move,
             bubble_drag::bubble_drag_end,
