@@ -3,13 +3,25 @@ import type { Cluster, ScoredItem, SocialResult, SourceReport } from './types.js
 const SOURCE_NAMES = { hn: 'Hacker News', reddit: 'Reddit', youtube: 'YouTube', x: 'X' } as const
 const ITEMS_PER_CLUSTER = 3
 const MAX_EXCERPT = 240
+const MAX_TITLE = 200
+const MAX_SHORT = 80
+const MAX_URL = 500
+
+/** One line, no control characters, at most `max` characters: content cannot start a new line. */
+export function oneLine(value: string, max: number): string {
+  const flat = value.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\s]+/gu, ' ').trim()
+  return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat
+}
 
 function contactedLine(reports: readonly SourceReport[]): string {
   const parts = reports.map((r) => {
     const name = SOURCE_NAMES[r.source]
     if (r.status === 'disabled') return `${name} (off)`
-    const hosts = r.contacted.join(', ')
-    const state = r.status === 'ok' ? `${r.count} found` : `failed: ${r.detail ?? 'no answer'}`
+    const hosts = r.contacted.map((h) => oneLine(h, MAX_SHORT)).join(', ')
+    const state =
+      r.status === 'ok'
+        ? `${r.count} found`
+        : `failed: ${oneLine(r.detail ?? 'no answer', MAX_TITLE)}`
     return `${name} [${hosts === '' ? 'nothing contacted' : hosts}] ${state}`
   })
   return `Sources contacted: ${parts.join('; ')}`
@@ -23,7 +35,7 @@ function stats(scored: ScoredItem): string {
     item.score === undefined ? undefined : `${Math.round(item.score)} ${noun}`,
     item.comments === undefined ? undefined : `${item.comments} comments`,
     item.createdAt?.slice(0, 10),
-    item.author === undefined ? undefined : `by ${item.author}`,
+    item.author === undefined ? undefined : `by ${oneLine(item.author, MAX_SHORT)}`,
   ]
     .filter((part) => part !== undefined)
     .join(' | ')
@@ -31,14 +43,16 @@ function stats(scored: ScoredItem): string {
 
 function itemLines(scored: ScoredItem, number: number): readonly string[] {
   const { item } = scored
-  const excerpt = item.text.replace(/\s+/g, ' ').trim().slice(0, MAX_EXCERPT)
+  const excerpt = oneLine(item.text, MAX_EXCERPT)
+  const url = oneLine(item.url, MAX_URL)
+  const title = oneLine(item.title, MAX_TITLE)
   return [
-    `[${number}] ${item.title === '' ? item.url : item.title}`,
+    `[${number}] ${title === '' ? url : title}`,
     `    ${stats(scored)}`,
-    `    ${item.url}`,
-    ...(item.threadUrl === item.url ? [] : [`    thread: ${item.threadUrl}`]),
+    `    ${url}`,
+    ...(item.threadUrl === item.url ? [] : [`    thread: ${oneLine(item.threadUrl, MAX_URL)}`]),
     ...(excerpt === '' ? [] : [`    ${excerpt}`]),
-    ...(item.note === undefined ? [] : [`    note: ${item.note}`]),
+    ...(item.note === undefined ? [] : [`    note: ${oneLine(item.note, MAX_TITLE)}`]),
   ]
 }
 
@@ -56,7 +70,7 @@ export function visibleItems(clusters: readonly Cluster[], limit: number): reado
 export function formatResult(result: SocialResult, limit: number): string {
   const shown = visibleItems(result.clusters, limit)
   const total = result.clusters.reduce((n, c) => n + c.items.length, 0)
-  const header = `Social search for "${result.query}": ${total} threads in ${result.clusters.length} themes.`
+  const header = `Social search for "${oneLine(result.query, MAX_TITLE)}": ${total} threads in ${result.clusters.length} themes.`
   if (shown.length === 0) {
     return [
       header,
@@ -71,7 +85,7 @@ export function formatResult(result: SocialResult, limit: number): string {
       return itemLines(scored, number)
     })
     const spans = cluster.sources.map((s) => SOURCE_NAMES[s]).join(', ')
-    return [`Theme ${index + 1}: ${cluster.label} (${spans})`, ...lines]
+    return [`Theme ${index + 1}: ${oneLine(cluster.label, MAX_TITLE)} (${spans})`, ...lines]
   })
   return [header, ...themes, contactedLine(result.reports)].join('\n')
 }

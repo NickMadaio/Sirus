@@ -308,7 +308,7 @@ describe('transport', () => {
     expect((await off.transport.get('https://mobile.twitter.com/a')).status).toBe(0)
     expect((await off.transport.get('not a url')).status).toBe(0)
     expect(off.net.calls).toHaveLength(0)
-    const on = setup('hn', recordedHandler(), { x: true })
+    const on = setup('x', recordedHandler(), { x: true })
     expect((await on.transport.get('https://x.com/a')).status).toBe(404)
   })
 

@@ -1,5 +1,6 @@
 import type { Transport } from './transport.js'
-import { hostOf, isXHost } from './urls.js'
+import { mapValid } from './dates.js'
+import { hostOf, httpUrl, isXHost } from './urls.js'
 import {
   buildItem,
   SourceFailure,
@@ -15,7 +16,14 @@ import {
 function postFromHit(hit: WebHit): SocialItem | undefined {
   const host = hostOf(hit.url)
   const match = /^\/([\w]{1,15})\/status\/(\d+)/.exec(safePath(hit.url))
-  if (host === undefined || !isXHost(host) || match?.[2] === undefined) return undefined
+  if (
+    host === undefined ||
+    httpUrl(hit.url) === undefined ||
+    !isXHost(host) ||
+    match?.[2] === undefined
+  ) {
+    return undefined
+  }
   const snippet = hit.snippet.replace(/\s+/g, ' ').trim()
   return buildItem({
     source: 'x',
@@ -43,7 +51,7 @@ export function createXSource(transport: Transport): SocialSource {
     id: 'x',
     async search(query, { limit }) {
       const hits = await transport.webSearch(`site:x.com ${query}`, limit)
-      const posts = hits.map(postFromHit).filter((item) => item !== undefined)
+      const posts = mapValid(hits, postFromHit)
       if (posts.length === 0) throw new SourceFailure('No X posts found by web search')
       return posts.slice(0, limit)
     },

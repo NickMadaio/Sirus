@@ -6,6 +6,7 @@ import { SOURCE_IDS, systemClock, type SocialClock, type SocialResult } from './
 
 const DAY_MS = 86_400_000
 const RANGE_DAYS = { day: 1, week: 7, month: 30, year: 365 } as const
+const RANGE_NAMES = ['day', 'week', 'month', 'year'] as const
 
 export const SocialSearchInput = z.strictObject({
   query: z.string().trim().min(1).max(300).describe('The topic to look up'),
@@ -15,11 +16,13 @@ export const SocialSearchInput = z.strictObject({
     .optional()
     .describe('Which of hn, reddit, youtube, x; default is every enabled one'),
   since: z
-    .string()
-    .refine(
-      (value) => value in RANGE_DAYS || !Number.isNaN(Date.parse(value)),
-      'must be day, week, month, year or an ISO date',
-    )
+    .union([
+      z.enum(RANGE_NAMES),
+      z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}/)
+        .refine((value) => !Number.isNaN(Date.parse(value)), 'must be a valid ISO date'),
+    ])
     .default('month')
     .describe('Only newer than this: day, week, month, year or an ISO date'),
   limit: z.number().int().min(1).max(30).default(10).describe('Most threads to show (1 to 30)'),
@@ -27,8 +30,8 @@ export const SocialSearchInput = z.strictObject({
 
 /** Resolve `since` (a range name or an ISO date) to a date. */
 export function resolveSince(since: string, now: number): Date {
-  const days = RANGE_DAYS[since as keyof typeof RANGE_DAYS] as number | undefined
-  return days === undefined ? new Date(since) : new Date(now - days * DAY_MS)
+  if (!Object.hasOwn(RANGE_DAYS, since)) return new Date(since)
+  return new Date(now - RANGE_DAYS[since as keyof typeof RANGE_DAYS] * DAY_MS)
 }
 
 export function createSocialSearchTool(

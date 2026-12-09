@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { normalizeHost } from './urls.js'
 
 const MARKER = /ytInitialPlayerResponse\s*=\s*/
 const MAX_JSON_CHARS = 1_500_000
@@ -104,15 +105,26 @@ function safeJson(text: string): unknown {
   }
 }
 
-/** The video id from a watch, short or shorts URL. */
+const VIDEO_ID = /^[\w-]{6,20}$/
+
+/** The watch-page URL for a video id, built with URL so the id cannot add parts. */
+export function watchUrl(id: string): string {
+  const url = new URL('https://www.youtube.com/watch')
+  url.searchParams.set('v', id)
+  return url.toString()
+}
+
+/** The video id from a watch, short, shorts or embed URL; undefined unless it looks like an id. */
 export function videoIdOf(raw: string): string | undefined {
   try {
     const url = new URL(raw)
-    const host = url.hostname.replace(/^(www|m)\./, '')
-    if (host === 'youtu.be') return url.pathname.slice(1) || undefined
-    if (host !== 'youtube.com') return undefined
-    if (url.pathname === '/watch') return url.searchParams.get('v') ?? undefined
-    return /^\/(?:shorts|embed)\/([\w-]{6,})/.exec(url.pathname)?.[1]
+    const host = normalizeHost(url.hostname).replace(/^(www|m)\./, '')
+    let candidate: string | undefined
+    if (host === 'youtu.be') candidate = url.pathname.slice(1)
+    else if (host !== 'youtube.com') candidate = undefined
+    else if (url.pathname === '/watch') candidate = url.searchParams.get('v') ?? undefined
+    else candidate = /^\/(?:shorts|embed)\/([^/]+)\/?$/.exec(url.pathname)?.[1]
+    return candidate !== undefined && VIDEO_ID.test(candidate) ? candidate : undefined
   } catch {
     return undefined
   }

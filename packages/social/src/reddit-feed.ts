@@ -1,4 +1,6 @@
 import { blocks, htmlToText, tagAttr, tagText } from './xml.js'
+import { isoFromMillis, mapValid } from './dates.js'
+import { httpUrl } from './urls.js'
 import { buildItem, type SocialItem } from './types.js'
 
 function idFromEntry(entry: string, link: string): string | undefined {
@@ -9,7 +11,7 @@ function idFromEntry(entry: string, link: string): string | undefined {
 function parseEntry(entry: string): SocialItem | undefined {
   const link = tagAttr(entry, 'link', 'href')
   const title = tagText(entry, 'title')
-  if (link === undefined || title === undefined) return undefined
+  if (link === undefined || title === undefined || httpUrl(link) === undefined) return undefined
   const id = idFromEntry(entry, link)
   if (id === undefined) return undefined
   const author = tagText(tagText(entry, 'author') ?? '', 'name') ?? tagText(entry, 'name')
@@ -22,7 +24,7 @@ function parseEntry(entry: string): SocialItem | undefined {
     title: htmlToText(title),
     text: htmlToText(tagText(entry, 'content') ?? '').slice(0, 500),
     author: author?.replace(/^\/?u\//, ''),
-    createdAt: Number.isNaN(time) ? undefined : new Date(time).toISOString(),
+    createdAt: Number.isNaN(time) ? undefined : isoFromMillis(time),
     threadUrl: link,
     via: 'rss',
   })
@@ -30,7 +32,5 @@ function parseEntry(entry: string): SocialItem | undefined {
 
 /** Reddit's Atom search feed: titles and summaries only, no scores. Entries it can't read are skipped. */
 export function parseRedditFeed(xml: string): readonly SocialItem[] {
-  return blocks(xml, 'entry')
-    .map(parseEntry)
-    .filter((item) => item !== undefined)
+  return mapValid(blocks(xml, 'entry'), parseEntry)
 }

@@ -1,7 +1,7 @@
 import { parseTranscript } from './transcript.js'
 import type { Transport } from './transport.js'
-import { hostOf, isHostOrSubdomain } from './urls.js'
-import { parseWatchPage, videoIdOf, type WatchPage } from './youtube-page.js'
+import { isAllowedUrl, SOURCE_HOSTS } from './urls.js'
+import { parseWatchPage, videoIdOf, watchUrl, type WatchPage } from './youtube-page.js'
 import {
   buildItem,
   SourceFailure,
@@ -35,10 +35,7 @@ async function fetchTranscript(
   page: WatchPage | undefined,
 ): Promise<string | undefined> {
   const url = page?.captionUrl
-  const host = url === undefined ? undefined : hostOf(url)
-  if (url === undefined || host === undefined || !isHostOrSubdomain(host, 'youtube.com')) {
-    return undefined
-  }
+  if (url === undefined || !isAllowedUrl(url, SOURCE_HOSTS.youtube)) return undefined
   const response = await transport.get(url, { Accept: 'text/xml, application/xml' })
   if (!response.ok) return undefined
   const text = parseTranscript(response.text)
@@ -50,7 +47,7 @@ function toItem(
   page: WatchPage | undefined,
   transcript: string | undefined,
 ): SocialItem {
-  const watch = `https://www.youtube.com/watch?v=${candidate.id}`
+  const watch = watchUrl(candidate.id)
   const excerpt = transcript ?? page?.description ?? candidate.hit.snippet
   return buildItem({
     source: 'youtube',
@@ -69,7 +66,7 @@ function toItem(
 }
 
 async function enrich(transport: Transport, candidate: Candidate): Promise<SocialItem> {
-  const response = await transport.get(`https://www.youtube.com/watch?v=${candidate.id}`, {
+  const response = await transport.get(watchUrl(candidate.id), {
     Accept: 'text/html',
   })
   const page = response.ok ? parseWatchPage(response.text) : undefined

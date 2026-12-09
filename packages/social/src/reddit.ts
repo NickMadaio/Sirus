@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import { parseRedditFeed } from './reddit-feed.js'
 import type { Transport } from './transport.js'
-import { hostOf, isHostOrSubdomain } from './urls.js'
+import { isoFromSeconds, mapValid } from './dates.js'
+import { hostOf, httpUrl, isHostOrSubdomain } from './urls.js'
 import {
   buildItem,
   SourceFailure,
@@ -26,8 +27,9 @@ const PostSchema = z.looseObject({
   url: z.string().nullish(),
   subreddit: z.string().nullish(),
 })
+const ChildSchema = z.looseObject({ data: PostSchema })
 const ListingSchema = z.looseObject({
-  data: z.looseObject({ children: z.array(z.looseObject({ data: PostSchema })) }),
+  data: z.looseObject({ children: z.array(z.unknown()) }),
 })
 
 /** Reddit's `t` window: the smallest one that covers `since`. */
@@ -44,9 +46,18 @@ function queryString(query: string, limit: number, t: string): string {
   return new URLSearchParams({ q: query, sort: 'relevance', t, limit: String(limit) }).toString()
 }
 
-function fromPost(post: z.infer<typeof PostSchema>): SocialItem {
-  const thread = `${BASE}${post.permalink}`
-  const external = post.url != null && !post.url.startsWith(BASE) ? post.url : thread
+/** The thread URL for a permalink, only when it is a `/r/` or `/user/` path that stays on Reddit. */
+function threadUrlOf(permalink: string): string | undefined {
+  if (!/^\/(?:r|user)\//.test(permalink)) return undefined
+  const url = new URL(permalink, BASE)
+  return url.origin === BASE ? url.toString() : undefined
+}
+
+function fromPost(post: z.infer<typeof PostSchema>): SocialItem | undefined {
+  const thread = threadUrlOf(post.permalink)
+  if (thread === undefined) return undefined
+  const link = httpUrl(post.url)
+  const external = link !== undefined && !link.startsWith(BASE) ? link : thread
   return buildItem({
     source: 'reddit',
     id: post.id,
@@ -56,8 +67,7 @@ function fromPost(post: z.infer<typeof PostSchema>): SocialItem {
     author: post.author ?? undefined,
     score: post.score ?? undefined,
     comments: post.num_comments ?? undefined,
-    createdAt:
-      post.created_utc == null ? undefined : new Date(post.created_utc * 1000).toISOString(),
+    createdAt: isoFromSeconds(post.created_utc),
     threadUrl: thread,
     via: 'json',
   })
@@ -71,7 +81,10 @@ async function viaJson(
   if (!response.ok) return undefined
   try {
     const listing = ListingSchema.parse(JSON.parse(response.text))
-    return listing.data.children.map((child) => fromPost(child.data))
+    return mapValid(listing.data.children, (child) => {
+      const parsed = ChildSchema.safeParse(child)
+      return parsed.success ? fromPost(parsed.data.data) : undefined
+    })
   } catch {
     return undefined
   }
@@ -92,7 +105,12 @@ async function viaRss(
 function threadFromHit(hit: WebHit): SocialItem | undefined {
   const host = hostOf(hit.url)
   const match = /\/comments\/([a-z0-9]+)/i.exec(hit.url)
-  if (host === undefined || !isHostOrSubdomain(host, 'reddit.com') || match?.[1] === undefined) {
+  if (
+    host === undefined ||
+    httpUrl(hit.url) === undefined ||
+    !isHostOrSubdomain(host, 'reddit.com') ||
+    match?.[1] === undefined
+  ) {
     return undefined
   }
   return buildItem({
@@ -113,7 +131,7 @@ async function viaSearch(
   limit: number,
 ): Promise<readonly SocialItem[] | undefined> {
   const hits = await transport.webSearch(`site:reddit.com ${query}`, limit)
-  const items = hits.map(threadFromHit).filter((item) => item !== undefined)
+  const items = mapValid(hits, threadFromHit)
   return items.length === 0 ? undefined : items
 }
 

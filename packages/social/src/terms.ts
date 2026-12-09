@@ -20,15 +20,20 @@ export function stem(word: string): string {
   return word
 }
 
+/** NFKC-normalised, lowercased text. */
+function fold(text: string): string {
+  return text.normalize('NFKC').toLowerCase()
+}
+
 /** Lowercase word tokens, stopwords removed, stemmed. Keeps tokens like "gpt-4" and "c++" readable. */
 export function terms(text: string): readonly string[] {
-  const words = text.toLowerCase().match(/[a-z0-9][a-z0-9+#.-]*[a-z0-9+#]|[a-z0-9]/g) ?? []
-  return words.filter((w) => w.length > 1 && !STOPWORDS.has(w)).map(stem)
+  const words = fold(text).match(/[\p{L}\p{N}][\p{L}\p{N}+#.-]*[\p{L}\p{N}+#]|[\p{L}\p{N}]/gu) ?? []
+  return words.filter((w) => (w.length > 1 || /\P{ASCII}/u.test(w)) && !STOPWORDS.has(w)).map(stem)
 }
 
 /** Every word (stopwords kept), for shingling. */
 export function words(text: string): readonly string[] {
-  return text.toLowerCase().match(/[a-z0-9]+/g) ?? []
+  return fold(text).match(/[\p{L}\p{N}]+/gu) ?? []
 }
 
 export function jaccard<T>(a: ReadonlySet<T>, b: ReadonlySet<T>): number {

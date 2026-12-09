@@ -20,6 +20,7 @@ export function createSourceLimiter(minIntervalMs: number, clock: SocialClock): 
   let lastStart: number | undefined
 
   async function turn<T>(task: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+    signal?.throwIfAborted()
     if (lastStart !== undefined) {
       const wait = lastStart + minIntervalMs - clock.now()
       if (wait > 0) await clock.sleep(wait, signal)

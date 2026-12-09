@@ -1,4 +1,4 @@
-import { decodeEntities } from './xml.js'
+import { blocks, decodeEntities, stripTags } from './xml.js'
 
 /**
  * Plain text from a YouTube caption file. Handles the classic format (`<transcript><text start dur>`)
@@ -6,9 +6,10 @@ import { decodeEntities } from './xml.js'
  */
 export function parseTranscript(xml: string): string {
   const pieces: string[] = []
-  for (const match of xml.matchAll(/<(text|p)(?:\s[^>]*)?>([\s\S]*?)<\/\1>/gi)) {
-    const inner = (match[2] ?? '').replace(/<[^>]*>/g, '')
-    const line = decodeEntities(decodeEntities(inner)).replace(/\s+/g, ' ').trim()
+  for (const inner of [...blocks(xml, 'text'), ...blocks(xml, 'p')]) {
+    const line = decodeEntities(decodeEntities(stripTags(inner)))
+      .replace(/\s+/g, ' ')
+      .trim()
     if (line !== '') pieces.push(line)
   }
   return pieces.join(' ')
