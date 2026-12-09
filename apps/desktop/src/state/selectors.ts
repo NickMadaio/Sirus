@@ -70,6 +70,11 @@ export function needsYou(state: SessionState): boolean {
   return chipFor(state) === 'needs-you'
 }
 
+/** A turn is in flight: the core refuses to delete such a chat until it is stopped. */
+export function sessionRunning(state: SessionState): boolean {
+  return state === 'working' || state === 'paused' || needsYou(state)
+}
+
 export function formatDuration(ms: number): string {
   if (ms < 1000) return `${String(Math.round(ms))} ms`
   const seconds = ms / 1000

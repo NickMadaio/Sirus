@@ -8,6 +8,7 @@ import {
   formatContext,
   formatDuration,
   formatTokens,
+  sessionRunning,
   latestNotes,
   needsYou,
   planProgress,
@@ -90,5 +91,12 @@ describe('formatting', () => {
     expect(relativeTime('2026-12-09T09:00:00.000Z', now)).toBe('3 h')
     expect(relativeTime('2026-12-06T12:00:00.000Z', now)).toBe('3 d')
     expect(relativeTime('garbage', now)).toBe('now')
+  })
+
+  it('knows which states have a turn in flight', () => {
+    expect(
+      (['working', 'paused', 'waiting_input', 'waiting_approval'] as const).map(sessionRunning),
+    ).toEqual([true, true, true, true])
+    expect((['idle', 'done', 'failed', 'cancelled'] as const).some(sessionRunning)).toBe(false)
   })
 })
