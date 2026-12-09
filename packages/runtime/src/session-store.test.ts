@@ -5,12 +5,16 @@ import { createFixedClock, createSequentialIdGen, type TurnEvent } from '@sirus/
 import { createSessionStore } from './session-store.js'
 import { tempDir } from './testing/harness.js'
 
-function store() {
-  const dir = join(tempDir('sessions'), 'sessions')
+function store(move?: (from: string, to: string) => Promise<void>) {
+  const root = tempDir('sessions')
+  const dir = join(root, 'sessions')
   return {
     dir,
+    trash: join(root, 'trash', 'sessions'),
     store: createSessionStore({
       dir,
+      trashDir: join(root, 'trash', 'sessions'),
+      ...(move === undefined ? {} : { move }),
       clock: createFixedClock(Date.parse('2026-12-09T10:00:00.000Z'), 1000),
       idGen: createSequentialIdGen(),
     }),
@@ -80,7 +84,7 @@ describe('session store', () => {
   })
 
   it('moves a session and its events into a timestamped trash folder', async () => {
-    const { store: s, dir } = store()
+    const { store: s, dir, trash } = store()
     const keep = await s.create()
     const gone = await s.create({ title: 'Old', projectId: 'Home' })
     await s.appendEvents(gone.id, [event])
@@ -89,7 +93,6 @@ describe('session store', () => {
     expect((await s.list()).map((r) => r.id)).toEqual([keep.id])
     expect(await s.listProjects()).toEqual([{ id: 'Inbox', name: 'Inbox', sessionCount: 1 }])
     await expect(s.read(gone.id)).rejects.toThrow('No session')
-    const trash = join(dir, '..', 'trash', 'sessions')
     const [folder] = readdirSync(trash)
     expect(folder).toMatch(/^2026-12-09T10-00-0\d-\d{3}Z-/)
     expect(folder).toContain(gone.id)
@@ -106,5 +109,34 @@ describe('session store', () => {
     await s.remove(r.id)
     await expect(s.remove(r.id)).rejects.toThrow('No session')
     await expect(s.remove('../x')).rejects.toThrow('not a session id')
+  })
+
+  it('rejects ids that start with a dot or dash, including . and ..', async () => {
+    const { store: s } = store()
+    for (const bad of ['.', '..', '.hidden', '-x']) {
+      await expect(s.read(bad)).rejects.toThrow('not a session id')
+      await expect(s.remove(bad)).rejects.toThrow('not a session id')
+    }
+  })
+
+  it('puts the record back when the events cannot be moved', async () => {
+    const { rename } = await import('node:fs/promises')
+    const {
+      store: s,
+      dir,
+      trash,
+    } = store(async (from, to) => {
+      if (from.endsWith('.events.jsonl')) throw new Error('disk full')
+      await rename(from, to)
+    })
+    const r = await s.create()
+    await s.appendEvents(r.id, [event])
+    await expect(s.remove(r.id)).rejects.toThrow('disk full')
+    expect(existsSync(join(dir, `${r.id}.json`))).toBe(true)
+    expect(existsSync(join(dir, `${r.id}.events.jsonl`))).toBe(true)
+    const folders = readdirSync(trash)
+    const leftovers = folders.flatMap((f) => readdirSync(join(trash, f)))
+    expect(leftovers).toEqual([])
+    expect((await s.list()).map((x) => x.id)).toEqual([r.id])
   })
 })

@@ -58,8 +58,10 @@ function turnEvents(turnId: string, text: string, answer: string): readonly Turn
 }
 
 async function setup(turns: number) {
+  const root = tempDir('lookup')
   const store = createSessionStore({
-    dir: join(tempDir('lookup'), 'sessions'),
+    dir: join(root, 'sessions'),
+    trashDir: join(root, 'trash', 'sessions'),
     clock: createFixedClock(Date.parse(ts), 1),
     idGen: createSequentialIdGen(),
   })

@@ -252,6 +252,30 @@ describe('deleting a session', () => {
     expect(await t.core.sessions.list()).toEqual([])
   })
 
+  it('refuses a turn that races the delete and leaves no events file behind', async () => {
+    const t = await createTestCore({ script: [say('late')] })
+    const session = await t.core.sessions.create()
+    const deleting = t.core.sessions.delete(session.id)
+    await expect(t.core.startTurn(session.id, { text: 'too late' })).rejects.toMatchObject({
+      code: 'validation',
+    })
+    await deleting
+    expect(readdirSync(join(t.dataDir, 'sessions'))).toEqual([])
+    // The id is free again afterwards (it is gone, so the turn is refused for that reason).
+    await expect(t.core.startTurn(session.id, { text: 'again' })).rejects.toThrow()
+  })
+
+  it('tells subscribers the session was removed', async () => {
+    const t = await createTestCore({ script: [] })
+    const heard: CoreEvent[] = []
+    t.core.subscribe((e) => {
+      heard.push(e)
+    })
+    const session = await t.core.sessions.create()
+    await t.core.sessions.delete(session.id)
+    expect(heard).toContainEqual({ type: 'session.removed', sessionId: session.id })
+  })
+
   it('rejects an unsafe id', async () => {
     const t = await createTestCore({ script: [] })
     await expect(t.core.sessions.delete('../x')).rejects.toMatchObject({ code: 'validation' })

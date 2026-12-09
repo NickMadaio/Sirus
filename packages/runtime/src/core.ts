@@ -103,6 +103,7 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
   const assembly = { ...assembled, provider: forgetMissing(tracked, roster) }
   const store = createSessionStore({
     dir: assembly.dirs.sessions,
+    trashDir: assembly.dirs.trash,
     clock: assembly.clock,
     idGen: assembly.idGen,
   })
@@ -177,7 +178,13 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
         if (claimed.has(id) || active.bySession(id) !== undefined) {
           throw conflict('This chat is still running. Stop it first, then delete it.')
         }
-        await store.remove(id)
+        claimed = new Set([...claimed, id])
+        try {
+          await store.remove(id)
+        } finally {
+          claimed = new Set([...claimed].filter((entry) => entry !== id))
+        }
+        emit({ type: 'session.removed', sessionId: id })
       },
       listProjects: () => store.listProjects(),
     },
