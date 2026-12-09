@@ -1,36 +1,71 @@
 import type { LoadedModel } from '@sirus/contracts'
 import { describe, expect, it } from 'vitest'
-import { createOwnership, PENDING_LOAD_MS } from './ownership.js'
-
-const loaded = (name: string): LoadedModel => ({
-  name,
-  digest: `d-${name}`,
-  sizeBytes: 1,
-  vramBytes: 1,
-  contextLength: 8192,
-  expiresAt: '2026-12-09T13:00:00.000Z',
-})
+import { createOwnership, EXPIRY_SLACK_MS, PENDING_LOAD_MS, type Ownership } from './ownership.js'
 
 const T0 = 1_000_000
+const KEEP = 300
 
-describe('model ownership', () => {
-  it('owns a model SIRUS cold-loaded, once the runtime shows it', () => {
+interface Spec {
+  readonly digest?: string
+  readonly ctx?: number
+  readonly expiresMs?: number
+}
+
+const loaded = (name: string, spec: Spec = {}): LoadedModel => ({
+  name,
+  digest: spec.digest ?? `d-${name}`,
+  sizeBytes: 1,
+  vramBytes: 1,
+  contextLength: spec.ctx ?? 8192,
+  expiresAt: new Date(spec.expiresMs ?? T0 + KEEP * 1000).toISOString(),
+})
+
+/** SIRUS plans, sends and streams a cold load of `name` at `T0`; returns the instance's owner. */
+function sirusLoads(own: Ownership, name: string, at = T0): void {
+  own.observe([], at)
+  own.recordLoad(name, 8192, at)
+  own.requestSent(name, [], at, KEEP)
+  own.requestStreaming(name, [loaded(name, { expiresMs: at + KEEP * 1000 })], at + 1000)
+  own.requestEnded(name, at + 2000)
+}
+
+describe('model ownership: the happy path', () => {
+  it('owns a model once SIRUS has loaded it and the runtime shows that instance', () => {
     const own = createOwnership()
-    own.observe([], T0)
-    own.recordLoad('big', T0)
-    expect(own.ownedLoaded()).toEqual([])
-    own.observe([loaded('big')], T0 + 1000)
+    sirusLoads(own, 'big')
     expect(own.isOwned('big')).toBe(true)
+    own.observe([loaded('big', { expiresMs: T0 + 2000 + KEEP * 1000 })], T0 + 3000)
     expect(own.ownedLoaded()).toEqual(['big'])
   })
 
-  it('never owns a model that was already loaded when SIRUS first saw it', () => {
+  it('stays owned while SIRUS keeps refreshing it, and while a turn is running', () => {
+    const own = createOwnership()
+    sirusLoads(own, 'big')
+    own.requestSent('big', undefined, T0 + 100_000, KEEP)
+    own.observe([loaded('big', { expiresMs: T0 + 100_000 + KEEP * 1000 })], T0 + 200_000)
+    expect(own.isOwned('big')).toBe(true)
+    own.requestEnded('big', T0 + 250_000)
+    own.observe([loaded('big', { expiresMs: T0 + 250_000 + KEEP * 1000 })], T0 + 260_000)
+    expect(own.isOwned('big')).toBe(true)
+  })
+
+  it('does not own a model that SIRUS only planned to load', () => {
+    const own = createOwnership()
+    own.observe([], T0)
+    own.recordLoad('big', 8192, T0)
+    expect(own.isOwned('big')).toBe(false)
+    expect(own.phaseOf('big')).toBe('planned')
+  })
+})
+
+describe('model ownership: never what was already there', () => {
+  it('never owns a model already loaded when SIRUS first saw it', () => {
     const own = createOwnership()
     own.observe([loaded('theirs')], T0)
-    own.recordLoad('theirs', T0 + 10)
-    own.observe([loaded('theirs')], T0 + 20)
+    own.recordLoad('theirs', 8192, T0 + 10)
+    expect(own.phaseOf('theirs')).toBeUndefined()
+    own.requestStreaming('theirs', [loaded('theirs')], T0 + 20)
     expect(own.isOwned('theirs')).toBe(false)
-    expect(own.ownedLoaded()).toEqual([])
   })
 
   it('does not own a model another app loaded after SIRUS first looked', () => {
@@ -40,40 +75,154 @@ describe('model ownership', () => {
     expect(own.isOwned('theirs')).toBe(false)
   })
 
-  it('forgets a confirmed model once it leaves, so another app loading it later is not mistaken for SIRUS', () => {
+  it('scenario A: ours expires, then another app reloads it: not owned', () => {
     const own = createOwnership()
-    own.recordLoad('big', T0)
-    own.observe([loaded('big')], T0 + 1000)
-    own.observe([], T0 + 2000)
+    sirusLoads(own, 'big')
+    own.observe([], T0 + (KEEP + 10) * 1000)
     expect(own.isOwned('big')).toBe(false)
-    own.observe([loaded('big')], T0 + 3000)
+    own.observe([loaded('big', { expiresMs: T0 + 900_000 })], T0 + 600_000)
     expect(own.isOwned('big')).toBe(false)
   })
 
-  it('keeps a load that has not shown up yet, then drops it if it never does', () => {
+  it('scenario A, unseen expiry: a reload that refreshed the expiry past ours is not owned', () => {
     const own = createOwnership()
-    own.recordLoad('slow', T0)
-    own.observe([], T0 + 1000)
-    expect(own.isOwned('slow')).toBe(true)
+    sirusLoads(own, 'big')
+    own.observe([loaded('big', { expiresMs: T0 + 900_000 })], T0 + 600_000)
+    expect(own.isOwned('big')).toBe(false)
+  })
+
+  it('scenario B: SIRUS load fails, another app loads it within the window: not owned', () => {
+    const own = createOwnership()
+    own.observe([], T0)
+    own.recordLoad('big', 8192, T0)
+    own.requestSent('big', [], T0, KEEP)
+    own.requestEnded('big', T0 + 500)
+    expect(own.phaseOf('big')).toBeUndefined()
+    own.observe([loaded('big')], T0 + 60_000)
+    own.requestStreaming('big', [loaded('big')], T0 + 60_001)
+    expect(own.isOwned('big')).toBe(false)
+  })
+
+  it('scenario B, silent: a sent load that never streams is never owned even if the model appears', () => {
+    const own = createOwnership()
+    own.observe([], T0)
+    own.recordLoad('big', 8192, T0)
+    own.requestSent('big', [], T0, KEEP)
+    own.observe([loaded('big')], T0 + 60_000)
+    expect(own.isOwned('big')).toBe(false)
+    own.observe([loaded('big')], T0 + PENDING_LOAD_MS + 1)
+    expect(own.phaseOf('big')).toBeUndefined()
+  })
+
+  it('scenario C: another app loads it between the snapshot and the request: not owned', () => {
+    const own = createOwnership()
+    own.observe([], T0)
+    own.recordLoad('big', 8192, T0)
+    own.requestSent('big', [loaded('big')], T0 + 50, KEEP)
+    expect(own.phaseOf('big')).toBeUndefined()
+    own.requestStreaming('big', [loaded('big')], T0 + 100)
+    expect(own.isOwned('big')).toBe(false)
+  })
+
+  it('scenario C, seen by a timer look before the request: not owned', () => {
+    const own = createOwnership()
+    own.observe([], T0)
+    own.recordLoad('big', 8192, T0)
+    own.observe([loaded('big')], T0 + 20)
+    expect(own.phaseOf('big')).toBeUndefined()
+  })
+
+  it('fails closed when the snapshot before the request could not be read', () => {
+    const own = createOwnership()
+    own.observe([], T0)
+    own.recordLoad('big', 8192, T0)
+    own.requestSent('big', undefined, T0, KEEP)
+    expect(own.phaseOf('big')).toBeUndefined()
+  })
+
+  it('refuses a stream whose instance is at another context than SIRUS asked for', () => {
+    const own = createOwnership()
+    own.observe([], T0)
+    own.recordLoad('big', 8192, T0)
+    own.requestSent('big', [], T0, KEEP)
+    own.requestStreaming('big', [loaded('big', { ctx: 4096 })], T0 + 10)
+    expect(own.isOwned('big')).toBe(false)
+  })
+
+  it('drops a pending load when the turn ends before it streamed', () => {
+    const own = createOwnership()
+    own.observe([], T0)
+    own.recordLoad('big', 8192, T0)
+    own.requestSent('big', [], T0, KEEP)
+    own.requestEnded('big', T0 + 5)
+    expect(own.phaseOf('big')).toBeUndefined()
+  })
+
+  it('drops a load that never gets sent after the window', () => {
+    const own = createOwnership()
+    own.observe([], T0)
+    own.recordLoad('big', 8192, T0)
     own.observe([], T0 + PENDING_LOAD_MS + 1)
-    expect(own.isOwned('slow')).toBe(false)
+    expect(own.phaseOf('big')).toBeUndefined()
+  })
+})
+
+describe('model ownership: each look must match the instance', () => {
+  it('drops ownership when the digest changes', () => {
+    const own = createOwnership()
+    sirusLoads(own, 'big')
+    own.observe([loaded('big', { digest: 'other', expiresMs: T0 + 300_000 })], T0 + 10_000)
+    expect(own.isOwned('big')).toBe(false)
   })
 
-  it('lets SIRUS own a model again after a foreign copy was unloaded', () => {
+  it('drops ownership when the context changes', () => {
     const own = createOwnership()
-    own.observe([loaded('m')], T0)
-    own.observe([], T0 + 100)
-    own.recordLoad('m', T0 + 200)
-    own.observe([loaded('m')], T0 + 300)
-    expect(own.isOwned('m')).toBe(true)
+    sirusLoads(own, 'big')
+    own.observe([loaded('big', { ctx: 16384, expiresMs: T0 + 300_000 })], T0 + 10_000)
+    expect(own.isOwned('big')).toBe(false)
+  })
+
+  it('drops ownership when the expiry has passed even though the model is still listed', () => {
+    const own = createOwnership()
+    sirusLoads(own, 'big')
+    const stale = T0 + 400_000
+    own.observe([loaded('big', { expiresMs: stale - 1000 })], stale)
+    expect(own.isOwned('big')).toBe(false)
+  })
+
+  it('drops ownership when the expiry moves later than SIRUS could have set it', () => {
+    const own = createOwnership()
+    sirusLoads(own, 'big')
+    const past = T0 + 2000 + KEEP * 1000 + EXPIRY_SLACK_MS + 1
+    own.observe([loaded('big', { expiresMs: past })], T0 + 100_000)
+    expect(own.isOwned('big')).toBe(false)
+  })
+
+  it('drops ownership when the expiry moves earlier (someone shortened it)', () => {
+    const own = createOwnership()
+    sirusLoads(own, 'big')
+    own.observe([loaded('big', { expiresMs: T0 + 60_000 })], T0 + 10_000)
+    expect(own.isOwned('big')).toBe(false)
+  })
+
+  it('keeps a keep-forever load owned', () => {
+    const own = createOwnership()
+    own.observe([], T0)
+    own.recordLoad('big', 8192, T0)
+    own.requestSent('big', [], T0, -1)
+    const forever = T0 + 9e12
+    own.requestStreaming('big', [loaded('big', { expiresMs: forever })], T0 + 10)
+    own.requestEnded('big', T0 + 20)
+    own.observe([loaded('big', { expiresMs: forever })], T0 + 10_000_000)
+    expect(own.isOwned('big')).toBe(true)
   })
 
   it('lists only owned models that are still loaded', () => {
     const own = createOwnership()
-    own.recordLoad('a', T0)
-    own.recordLoad('b', T0)
-    own.observe([loaded('a'), loaded('b'), loaded('c')], T0 + 10)
-    own.observe([loaded('a'), loaded('c')], T0 + 20)
+    sirusLoads(own, 'a')
+    own.recordLoad('b', 8192, T0)
+    own.observe([loaded('a', { expiresMs: T0 + 2000 + KEEP * 1000 })], T0 + 3000)
     expect(own.ownedLoaded()).toEqual(['a'])
+    expect([...own.ownedNames()]).toEqual(['a'])
   })
 })

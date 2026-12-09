@@ -1,5 +1,5 @@
 import { SirusError, parseContract, toIsoTimestamp, type AskRequest } from '@sirus/contracts'
-import { createOwnership, type Ownership } from '@sirus/models'
+import { createOwnership, OWNERSHIP_POLL_MS, type Ownership } from '@sirus/models'
 import type { UndoResult } from '@sirus/tools'
 import { createActiveTurns } from './active-turns.js'
 import type { AnswerResult } from './answers.js'
@@ -7,6 +7,7 @@ import { assemble, type Assembly, type SirusCoreDeps } from './assemble.js'
 import { SirusCoreConfigSchema, type SirusCoreConfig, type SirusCoreConfigInput } from './config.js'
 import { summarizeModels, type ModelsReport } from './models-summary.js'
 import { createPendingAsks } from './pending-asks.js'
+import { trackOwnership } from './owned-provider.js'
 import { createRouting } from './routing.js'
 import { createSessionNotes } from './session-memory.js'
 import { createSessionStore, type SessionPatch, type SessionStore } from './session-store.js'
@@ -84,7 +85,12 @@ function toSummary(
 /** Assemble the core from config. Nothing runs and no file is written until it is used. */
 export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps = {}): SirusCore {
   const config: SirusCoreConfig = parseContract(SirusCoreConfigSchema, input, 'SIRUS config')
-  const assembly = assemble(config, deps)
+  const ownership = deps.ownership ?? createOwnership()
+  const assembled = assemble(config, deps)
+  const assembly = {
+    ...assembled,
+    provider: trackOwnership(assembled.provider, ownership, () => assembled.clock.now()),
+  }
   const store = createSessionStore({
     dir: assembly.dirs.sessions,
     clock: assembly.clock,
@@ -92,7 +98,6 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
   })
   const active = createActiveTurns()
   const pending = createPendingAsks()
-  const ownership = deps.ownership ?? createOwnership()
   let claimed: ReadonlySet<string> = new Set()
   let listeners: readonly ((event: CoreEvent) => void)[] = []
 
@@ -128,6 +133,7 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
     )
   }
 
+  const stopWatching = watchOwnership(assembly, ownership)
   const startContext: StartContext = {
     assembly,
     config,
@@ -199,7 +205,7 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
       unloadOwned({
         provider: assembly.provider,
         ownership,
-        busy: claimed.size > 0 || active.count() > 0,
+        busy: () => claimed.size > 0 || active.count() > 0,
         name,
         nowMs: assembly.clock.now(),
       }),
@@ -211,10 +217,28 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
       }
     },
     async close() {
+      stopWatching()
       for (const id of claimed) active.bySession(id)?.controller.abort()
       assembly.kit.computer.close()
       await assembly.trace.close().catch(() => undefined)
     },
+  }
+}
+
+/** Keeps ownership honest between requests: a look at the runtime every `OWNERSHIP_POLL_MS`. */
+function watchOwnership(assembly: Assembly, ownership: Ownership): () => void {
+  const timer = setInterval(() => {
+    if (!ownership.tracking() || assembly.provider.kind !== 'ollama') return
+    void assembly.provider.loadedModels().then(
+      (loaded) => {
+        ownership.observe(loaded, assembly.clock.now())
+      },
+      () => undefined,
+    )
+  }, OWNERSHIP_POLL_MS)
+  timer.unref()
+  return () => {
+    clearInterval(timer)
   }
 }
 
@@ -225,7 +249,8 @@ function conflict(message: string): SirusError {
 interface UnloadInput {
   readonly provider: Assembly['provider']
   readonly ownership: Ownership
-  readonly busy: boolean
+  /** Asked after the runtime was read, so a turn that began meanwhile still counts. */
+  readonly busy: () => boolean
   readonly name: string
   readonly nowMs: number
 }
@@ -242,7 +267,7 @@ async function unloadOwned(input: UnloadInput): Promise<void> {
   if (!ownership.isOwned(name)) {
     throw conflict(`SIRUS did not load ${name}, so it will not unload it.`)
   }
-  if (input.busy) {
+  if (input.busy()) {
     throw conflict(`A chat is still running, so ${name} was left loaded.`)
   }
   await provider.unloadModel(name)

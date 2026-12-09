@@ -82,6 +82,9 @@ export function modelInfo(name: string, patch: Partial<ModelInfo> = {}): ModelIn
   }
 }
 
+/** Where the fake clock starts; fake runtimes set expiries relative to it. */
+const FIXED_START = Date.parse('2026-12-09T10:00:00.000Z')
+
 export function loadedModel(name: string, contextLength: number): LoadedModel {
   return {
     name,
@@ -150,7 +153,9 @@ export function createFakeProvider(options: FakeProviderOptions = {}): FakeProvi
     const reply = (options.script ?? [])[seen.length]
     seen = [...seen, request]
     if (options.loadOnChat === true && !loaded.some((m) => m.name === request.model)) {
-      loaded = [...loaded, loadedModel(request.model, request.numCtx)]
+      const keep = request.keepAlive ?? 300
+      const expiresAt = new Date(FIXED_START + 2000 + (keep < 0 ? 9e9 : keep * 1000)).toISOString()
+      loaded = [...loaded, { ...loadedModel(request.model, request.numCtx), expiresAt }]
     }
     if (reply === undefined) throw new SirusError('internal', 'script ran out of replies')
     if (reply === hang) {
@@ -244,7 +249,7 @@ export function createFakeEnv(options: FakeEnvOptions = {}): CliEnv {
     isTty: options.isTty ?? false,
     totalMemBytes: options.totalMemBytes ?? 32 * GIB,
     fetch: options.fetch ?? (() => Promise.reject(new Error('no network in tests'))),
-    clock: createFixedClock(Date.parse('2026-12-09T10:00:00.000Z'), 10),
+    clock: createFixedClock(FIXED_START, 10),
     idGen: createSequentialIdGen(),
     lines: options.lines ?? scriptedLines([]),
     interrupts: options.interrupts ?? createManualInterrupts(),

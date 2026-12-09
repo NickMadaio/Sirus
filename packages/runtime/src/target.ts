@@ -167,8 +167,8 @@ export async function resolveTarget(input: TargetInput): Promise<TurnTarget> {
       throw new LoadRefusedError(safety.refusal, safety.reason, safety.overridable)
     }
     notice = safety.notice
-    // A model nothing was holding is about to be loaded because SIRUS asked: SIRUS owns it.
-    if (hit === undefined) input.ownership?.recordLoad(info.name, input.nowMs)
+    // Nothing held it a moment ago and SIRUS is about to ask for it: a load to confirm, not yet owned.
+    if (hit === undefined) input.ownership?.recordLoad(info.name, numCtx, input.nowMs)
   }
   const keepAlive =
     provider.kind === 'ollama'

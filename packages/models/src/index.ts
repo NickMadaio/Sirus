@@ -31,7 +31,14 @@ export {
   type MemoryCheck,
   type PlanLoadInput,
 } from './plan-load.js'
-export { createOwnership, PENDING_LOAD_MS, type Ownership } from './ownership.js'
+export {
+  createOwnership,
+  EXPIRY_SLACK_MS,
+  OWNERSHIP_POLL_MS,
+  PENDING_LOAD_MS,
+  type LoadPhase,
+  type Ownership,
+} from './ownership.js'
 export { probeModel, type ProbeOptions, type ProbeProgress } from './probe.js'
 export { PROBE_VERSION } from './probe-version.js'
 export {
