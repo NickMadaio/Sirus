@@ -533,7 +533,9 @@ describe('xml scanning is linear', () => {
       htmlToText(body)
       parseRedditFeed(body)
     }
-    expect(Date.now() - start).toBeLessThan(1000)
+    // Linear scans take well under a second; a quadratic one would take minutes on 2 MB.
+    // The margin keeps this from failing on a busy machine (a full coverage run hit 1.4 s).
+    expect(Date.now() - start).toBeLessThan(5000)
   })
 
   it('still parses nested and mixed-case blocks', () => {
