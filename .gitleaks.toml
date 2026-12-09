@@ -1,0 +1,10 @@
+title = "SIRUS gitleaks config"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Generated or vendored paths that never hold secrets"
+paths = [
+  '''pnpm-lock\.yaml$''',
+]

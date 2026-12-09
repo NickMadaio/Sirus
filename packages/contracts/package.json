@@ -1,0 +1,27 @@
+{
+  "name": "@sirus/contracts",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Zod schemas for SIRUS contracts, with JSON Schema generation.",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "schema"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "emit-schemas": "pnpm run build && node dist/emit-schemas-main.js"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}

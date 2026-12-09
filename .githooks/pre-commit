@@ -1,0 +1,13 @@
+#!/bin/sh
+# Pre-commit secret scan. Blocks the commit if gitleaks finds a secret in the
+# staged changes. Install gitleaks (https://github.com/gitleaks/gitleaks) to
+# enable it; without it the hook warns and lets the commit through, and CI
+# still runs the same scan.
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks git --staged --redact --no-banner --config .gitleaks.toml || {
+    echo "pre-commit: gitleaks found a possible secret. Commit blocked." >&2
+    exit 1
+  }
+else
+  echo "pre-commit: gitleaks not installed, skipping local secret scan (CI still runs it)." >&2
+fi

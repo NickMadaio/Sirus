@@ -67,3 +67,6 @@ Thumbs.db
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# ── Throwaway M0 spikes (findings live in Docs/spikes/) ─────────────
+/spikes/
