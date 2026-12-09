@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { systemClock } from '@sirus/contracts'
 import { createOwnership, probeModel } from '@sirus/models'
 import { nodeExec } from '@sirus/platform'
-import { createSirusCore, resolveSirusHome } from '@sirus/runtime'
+import { createBrainSource, createSirusCore, resolveSirusHome } from '@sirus/runtime'
 import { createSetupService, type SetupDeps } from '@sirus/setup'
 import { APP_ORIGINS, type ServerArgs } from './args.js'
 import { createBrainService } from './brain-service.js'
@@ -59,13 +59,15 @@ export async function startServer(options: RunOptions): Promise<RunningServer> {
   // One registry for the life of the process: a settings change rebuilds the core, and the models
   // SIRUS loaded must not be forgotten (or the quit prompt would never offer to unload them).
   const ownership = createOwnership()
+  // The brain's tools follow the brain path in settings, which can change without a new core.
+  const brainSource = createBrainSource({ readPath: async () => (await store.load()).brainPath })
   const build = (settings: Parameters<typeof toCoreConfig>[0]) => {
     const config = toCoreConfig(settings, dataDir, env, home)
     // The default workspace is made the first time a core needs it.
     if (settings.workspaceRoots.every((root) => root === '')) {
       mkdirSync(defaultWorkspace(home), { recursive: true })
     }
-    return createSirusCore(config, { ownership })
+    return createSirusCore(config, { ownership, brainSource })
   }
 
   const defaults = defaultSettings(env)

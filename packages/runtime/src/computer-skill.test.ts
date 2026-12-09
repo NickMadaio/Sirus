@@ -27,7 +27,12 @@ const kitWith = (availability: ComputerKit['availability']): ToolKit => ({
     close: () => undefined,
     takeNotice: () => undefined,
     helperRunning: false,
+    screenAvailability: { available: false, reason: 'off' },
+    screenTools: () => [],
+    windowTitle: undefined,
   },
+  awareness: [],
+  screen: [],
 })
 
 describe('the computer skill', () => {

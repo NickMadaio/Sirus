@@ -81,6 +81,11 @@ export const SirusCoreConfigSchema = z.strictObject({
         .optional(),
     })
     .optional(),
+  /**
+   * Screen viewing (macOS only): `look_at_screen` reads the front window as text when asked. Off
+   * unless the user turns it on. It is separate from `computer`: viewing never needs control.
+   */
+  screen: z.strictObject({ enabled: z.boolean().default(false) }).optional(),
 })
 
 export type SirusCoreConfig = z.output<typeof SirusCoreConfigSchema>

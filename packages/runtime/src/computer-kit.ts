@@ -7,9 +7,12 @@ import {
   createComputerTools,
   createGrantStore,
   createHelperClient,
+  createLookAtScreenTool,
+  createWindowTitleReader,
   spawnHelperTransport,
   type AppBroker,
   type HelperClient,
+  type TitledApp,
 } from '@sirus/computer'
 import type { ExecFn } from '@sirus/platform'
 import type { ComputerAvailability } from './computer-availability.js'
@@ -32,6 +35,15 @@ export interface ComputerKit {
    * Only meaningful after `prepare`.
    */
   takeNotice(): string | undefined
+  /** Whether `look_at_screen` can run: its own switch, separate from computer control. */
+  readonly screenAvailability: ComputerAvailability
+  /** `look_at_screen` when screen viewing is on, else nothing. No helper starts until it is used. */
+  screenTools(): readonly ToolDefinition[]
+  /**
+   * The front window's title for `front_app`: present only when the helper may be used (computer
+   * use or screen viewing is on), and it answers only for apps that are not on the deny list.
+   */
+  readonly windowTitle: ((app: TitledApp) => Promise<string | undefined>) | undefined
   /** Stop the helper, if one was started. */
   close(): void
   /** Whether a helper process is up (for tests and status). */
@@ -40,6 +52,8 @@ export interface ComputerKit {
 
 export interface ComputerKitOptions {
   readonly availability: ComputerAvailability
+  /** Screen viewing. Default: off. */
+  readonly screenAvailability?: ComputerAvailability
   readonly dataDir: string
   readonly helperPath: string | undefined
   readonly env: Readonly<Record<string, string | undefined>>
@@ -63,6 +77,11 @@ const spawnClient = (path: string): HelperClient =>
 
 export function createComputerKit(options: ComputerKitOptions): ComputerKit {
   const { availability } = options
+  const screenAvailability: ComputerAvailability = options.screenAvailability ?? {
+    available: false,
+    reason: 'Screen viewing is off.',
+  }
+  const helperUsable = availability.available || screenAvailability.available
   const exists = options.exists ?? existsSync
   let helper: LazyHelper | undefined
   let broker: Promise<AppBroker> | undefined
@@ -112,8 +131,18 @@ export function createComputerKit(options: ComputerKitOptions): ComputerKit {
     return createAppBroker(store, DEFAULT_DENY_LIST)
   }
 
+  const windowTitle = helperUsable
+    ? createWindowTitleReader(lazyHelper(), DEFAULT_DENY_LIST)
+    : undefined
+
   return {
     availability,
+    screenAvailability,
+    windowTitle,
+    screenTools: () =>
+      screenAvailability.available
+        ? [createLookAtScreenTool({ helper: lazyHelper(), denyList: DEFAULT_DENY_LIST })]
+        : [],
     get helperRunning() {
       return helper?.running === true
     },

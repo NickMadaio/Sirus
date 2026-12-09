@@ -120,6 +120,8 @@ export const SettingsSchema = z.object({
   socialX: z.boolean().optional(),
   /** Let SIRUS use apps on this Mac (macOS only; it asks per app). Off unless true. */
   computerUse: z.boolean().optional(),
+  /** Let SIRUS read the front window as text when asked (macOS only; read-only). Off unless true. */
+  screen: z.object({ enabled: z.boolean() }).optional(),
   /** Native notifications when a chat needs the user or ends. On unless false. */
   notifications: z.boolean().optional(),
   /** Put the chat's title in a notification. Off unless true: a title can be private. */

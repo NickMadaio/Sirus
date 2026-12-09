@@ -72,3 +72,11 @@ export {
 } from './observation.js'
 
 export * from './awareness/index.js'
+export {
+  createLookAtScreenTool,
+  MAX_SCREEN_CHARS,
+  SCREEN_PERMISSION_MESSAGE,
+  type LookAtScreenDeps,
+} from './look-at-screen.js'
+export { createWindowTitleReader, type TitledApp } from './window-title.js'
+export { denyReason } from './deny-list.js'

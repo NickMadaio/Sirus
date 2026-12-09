@@ -10,7 +10,6 @@ describe('the computer rule', () => {
     'open Safari and find the flight status',
     'launch the Mail app',
     'click on the blue button',
-    'what is on my screen?',
     'change a setting in System Settings',
   ])('routes "%s" to the computer skill', (text) => {
     expect(skillOf(text)).toBe('computer')
@@ -22,6 +21,37 @@ describe('the computer rule', () => {
     ['what is the latest news on solar panels', 'research'],
     ['tell me a joke', 'chat'],
   ])('leaves "%s" to %s', (text, skill) => {
+    expect(skillOf(text)).toBe(skill)
+  })
+
+  it.each([
+    ['what is on my screen?', 'chat'],
+    ["what's on my screen right now", 'chat'],
+    ['what am I looking at', 'chat'],
+    ['describe my window', 'chat'],
+    ['what is my battery at?', 'chat'],
+    ['how much battery do I have left', 'chat'],
+    ['what apps are open?', 'chat'],
+    ['which app is in front', 'chat'],
+    ['how much disk space is left', 'chat'],
+    ['am I online?', 'chat'],
+    ['what version of macOS is this', 'chat'],
+    ['find the file with my tax return', 'chat'],
+    ['where did I save the budget file', 'chat'],
+    ['locate my resume pdf', 'chat'],
+  ])('routes the read-only question "%s" to %s, not to control', (text, skill) => {
+    expect(skillOf(text)).toBe(skill)
+  })
+
+  it.each([
+    ['click on the Save button on my screen', 'computer'],
+    ['launch Mail and tell me what is on my screen', 'computer'],
+    ['open Safari and check the battery page', 'computer'],
+    ['find the file that has the bug and fix the test', 'code'],
+    ['search for the file where tests live and refactor it', 'code'],
+    ['what is the latest news on laptop battery recalls', 'research'],
+    ['what is on my screen? click the first link', 'computer'],
+  ])('still sends "%s" to %s', (text, skill) => {
     expect(skillOf(text)).toBe(skill)
   })
 

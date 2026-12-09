@@ -117,7 +117,7 @@ export const ROUTING_CASES: readonly RoutingCase[] = [
   { text: 'open Safari and go to the weather page', skill: 'computer', roles: COMPUTER },
   { text: 'open the Notes app and add a reminder to buy milk', skill: 'computer', roles: COMPUTER },
   { text: 'click on the Save button in this window', skill: 'computer', roles: COMPUTER },
-  { text: 'what is on my screen right now?', skill: 'computer', roles: COMPUTER },
+  { text: 'click the Next button on my screen', skill: 'computer', roles: COMPUTER },
   { text: 'switch to Slack and read my latest message', skill: 'computer', roles: COMPUTER },
   {
     text: 'in the Mail app, find the email from Sam and archive it',

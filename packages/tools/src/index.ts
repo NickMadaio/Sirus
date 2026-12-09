@@ -12,3 +12,9 @@ export type { CodingToolDeps } from './deps.js'
 export { applyEdits, type Edit } from './apply-edits.js'
 export { unifiedDiff } from './diff.js'
 export { buildShellEnv } from './run-shell.js'
+export {
+  createOsAwarenessTools,
+  NOT_AVAILABLE_MESSAGE,
+  type FrontAppInfo,
+  type OsAwarenessDeps,
+} from './os-awareness/index.js'

@@ -126,7 +126,14 @@ describe('startTurn', () => {
       await collect((await t.core.startTurn(s.id, { text: 'x', skill })).events)
     }
     const names = t.provider.requests().map((r) => (r.tools ?? []).map((tool) => tool.name))
-    expect(names[0]).toEqual(['get_time'])
+    // The clock, then the read-only awareness set; no brain and no screen viewing here.
+    expect(names[0]).toEqual([
+      'get_time',
+      'front_app',
+      'running_apps',
+      'system_status',
+      'find_files',
+    ])
     expect(names[1]).toContain('edit_file')
     expect(names[2]).toContain('web_search')
     expect(t.provider.requests()[1]?.messages[0]?.content).toContain('working on code')
