@@ -5,6 +5,8 @@ import { ClickInput, COMPUTER_TOOL_INTENTS, OpenUrlInput, readOnlyTools } from '
 import { HelperError } from './helper-client.js'
 
 const methods = (kit: Kit) => kit.calls.map((c) => c.method)
+/** Mail's pid in the fixture kit; every action carries the pid it was approved for. */
+const MAIL_PID = 7
 const acts = (kit: Kit) => kit.calls.filter((c) => c.method === 'act').map((c) => c.params)
 
 describe('permission flow for reading', () => {
@@ -142,7 +144,7 @@ describe('acting', () => {
         { role: 'AXButton', frame: [0, 0, 20, 10], depth: 1, n: 4, title: 'Cancel' },
       ])
     const result = await kit.run('computer_click', { n: 1 })
-    expect(acts(kit)).toEqual([{ kind: 'click', n: 1 }])
+    expect(acts(kit)).toEqual([{ kind: 'click', n: 1, pid: MAIL_PID }])
     expect(result.content).toContain('Clicked [1] button "Compose"')
     expect(result.content).toContain('+ [4] button "Cancel"')
     expect(kit.asked).toHaveLength(0)
@@ -174,7 +176,7 @@ describe('acting', () => {
     await kit.run('computer_type', { n: 3, text: 'hello\n' })
     expect(kit.asked).toHaveLength(2)
     await kit.run('computer_type', { n: 3, text: 'plain' })
-    expect(acts(kit).at(-1)).toEqual({ kind: 'type', n: 3, text: 'plain' })
+    expect(acts(kit).at(-1)).toEqual({ kind: 'type', n: 3, text: 'plain', pid: MAIL_PID })
   })
 
   it('every write in System Settings asks', async () => {
@@ -234,7 +236,7 @@ describe('acting', () => {
     expect(first.content).toContain('(nothing visible)')
     expect(first.content).toContain('(b1) ocrtext "Hello OCR"')
     await kit.run('computer_click', { box: 1 })
-    expect(acts(kit)).toEqual([{ kind: 'click', at: [30, 20] }])
+    expect(acts(kit)).toEqual([{ kind: 'click', at: [30, 20], pid: MAIL_PID }])
     expect((await kit.run('computer_click', { box: 7 })).content).toContain('no OCR box b7')
   })
 
@@ -263,9 +265,9 @@ describe('acting', () => {
     kit.responders.clipboard_get = () => ({ text: 'abc' })
     await kit.run('computer_paste', {})
     expect(acts(kit)).toEqual([
-      { kind: 'scroll', dy: -5 },
-      { kind: 'scroll', n: 3, dx: 2 },
-      { kind: 'key', key: 'cmd+v' },
+      { kind: 'scroll', dy: -5, pid: MAIL_PID },
+      { kind: 'scroll', n: 3, dx: 2, pid: MAIL_PID },
+      { kind: 'key', key: 'cmd+v', pid: MAIL_PID },
     ])
     expect((await kit.run('computer_scroll', { n: 42 })).ok).toBe(false)
   })

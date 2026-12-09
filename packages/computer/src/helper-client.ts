@@ -44,7 +44,9 @@ export class HelperError extends SirusError {
         ? 'policy_denied'
         : helperCode === 'unknown_method'
           ? 'unsupported'
-          : helperCode === 'bad_params' || helperCode === 'stale_node'
+          : helperCode === 'bad_params' ||
+              helperCode === 'stale_node' ||
+              helperCode === 'app_changed'
             ? 'validation'
             : CODE_BY_KIND[kind]
     super(code, `Helper ${method}: ${message}`, { details: { kind, helperCode, method } })

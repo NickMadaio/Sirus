@@ -95,10 +95,15 @@ interface Step {
 }
 
 const STALE_NODE = 'stale_node'
+const APP_CHANGED = 'app_changed'
+const NOT_ACTED = 'Another app came to the front just before the action. Nothing was done.'
 
 function actFailure(error: unknown): ToolResult<never> | undefined {
   if (error instanceof HelperError && error.helperCode === STALE_NODE) {
     return toolError('validation', CHANGED)
+  }
+  if (error instanceof HelperError && error.helperCode === APP_CHANGED) {
+    return toolError('validation', NOT_ACTED)
   }
   return undefined
 }
@@ -130,7 +135,9 @@ async function perform(
   await assertStillFront(deps, app, ctx.signal)
   let outcome
   try {
-    outcome = await deps.helper.call('act', step.params, { signal: ctx.signal })
+    // The helper re-checks the frontmost pid at the moment of acting (closes the last race).
+    const params = { ...step.params, pid: app.pid }
+    outcome = await deps.helper.call('act', params, { signal: ctx.signal })
   } catch (error) {
     const known = actFailure(error)
     if (known !== undefined) return known

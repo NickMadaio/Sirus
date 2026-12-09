@@ -45,11 +45,18 @@ export const OcrBoxSchema = z.object({
 })
 export type OcrBox = z.infer<typeof OcrBoxSchema>
 
+/**
+ * The app the action is meant for. The helper refuses with `app_changed`, without acting,
+ * if another app's pid is frontmost when the action would run.
+ */
+const forPid = { pid: z.number().int().positive().optional() }
+
 /** What `act` can do. `n` is a snapshot node number, never a coordinate the model invents. */
 export const ActParamsSchema = z.discriminatedUnion('kind', [
   z
     .strictObject({
       kind: z.literal('click'),
+      ...forPid,
       /** Snapshot node number. Give this or `at`. */
       n: z.number().int().positive().optional(),
       /** Screen point, used for OCR boxes that have no accessibility node. */
@@ -58,15 +65,17 @@ export const ActParamsSchema = z.discriminatedUnion('kind', [
     .refine((click) => click.n !== undefined || click.at !== undefined, {
       error: 'a click needs n or at',
     }),
-  z.strictObject({ kind: z.literal('focus'), n: z.number().int().positive() }),
+  z.strictObject({ kind: z.literal('focus'), ...forPid, n: z.number().int().positive() }),
   z.strictObject({
     kind: z.literal('type'),
+    ...forPid,
     n: z.number().int().positive().optional(),
     text: z.string().max(20_000),
   }),
-  z.strictObject({ kind: z.literal('key'), key: z.string().min(1).max(64) }),
+  z.strictObject({ kind: z.literal('key'), ...forPid, key: z.string().min(1).max(64) }),
   z.strictObject({
     kind: z.literal('scroll'),
+    ...forPid,
     n: z.number().int().positive().optional(),
     /** Horizontal wheel delta (CGEvent): negative scrolls right, positive left. */
     dx: z.number().optional(),

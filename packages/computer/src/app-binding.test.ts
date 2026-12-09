@@ -173,6 +173,26 @@ describe('after an action the follow-up read goes through the gate', () => {
     expect(result).toMatchObject({ ok: false, error: { code: 'validation' } })
     expect(result.content).toContain('Take a new one with computer_snapshot')
   })
+  it('sends the approved pid with every action, so the helper can refuse a switched app', async () => {
+    const kit = await readKit()
+    await kit.run('computer_snapshot', {})
+    await kit.run('computer_scroll', { dy: -3 })
+    const sent = acts(kit)
+    expect(sent.length).toBeGreaterThan(0)
+    for (const params of sent) expect(params).toMatchObject({ pid: kit.state.front.pid })
+  })
+
+  it('turns app_changed from the helper into a not-acted message', async () => {
+    const kit = await readKit()
+    await kit.run('computer_snapshot', {})
+    const { HelperError } = await import('./helper-client.js')
+    kit.responders.act = () => {
+      throw new HelperError('remote', 'act', 'moved', 'app_changed')
+    }
+    const result = await kit.run('computer_scroll', { dy: -3 })
+    expect(result).toMatchObject({ ok: false, error: { code: 'validation' } })
+    expect(result.content).toContain('Nothing was done')
+  })
 })
 
 describe('clicking an OCR box', () => {
