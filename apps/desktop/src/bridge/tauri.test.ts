@@ -62,6 +62,35 @@ describe('tauri bridge', () => {
     await expect(buildBridge(deps, undefined).openBrainFolder?.()).rejects.toThrow('no drive')
   })
 
+  it('maps the notification hooks onto the Rust commands', async () => {
+    const handlers: Record<string, (payload: unknown) => void> = {}
+    const deps = fakeDeps({
+      listen: vi.fn((name: string, handler: (payload: unknown) => void) => {
+        handlers[name] = handler
+        return Promise.resolve(undefined)
+      }),
+    })
+    const notify = buildBridge(deps, undefined).notify
+    await notify?.permission()
+    await notify?.requestPermission()
+    await notify?.appFocused()
+    await notify?.show({ title: 'SIRUS', body: 'Done.', sessionId: 's1' })
+    expect(deps.invoke).toHaveBeenCalledWith('notify_permission')
+    expect(deps.invoke).toHaveBeenCalledWith('notify_request_permission')
+    expect(deps.invoke).toHaveBeenCalledWith('app_focused')
+    expect(deps.invoke).toHaveBeenCalledWith('notify_show', {
+      title: 'SIRUS',
+      body: 'Done.',
+      sessionId: 's1',
+    })
+    const opened = vi.fn()
+    notify?.onOpenSession(opened)
+    handlers['sirus://open-session']?.('s9')
+    handlers['sirus://open-session']?.({ not: 'a string' })
+    expect(opened).toHaveBeenCalledTimes(1)
+    expect(opened).toHaveBeenCalledWith('s9')
+  })
+
   it('still installs the hooks when the core never answers', () => {
     const deps = fakeDeps({ invoke: vi.fn(() => Promise.reject(new Error('down'))) })
     const hooks = buildBridge(deps, undefined)

@@ -1,3 +1,4 @@
+import type { NotifyHooks, PermissionState } from '../notify/notifier.js'
 import type { SirusBridge } from '../ui/bridge.js'
 
 /** The slice of the Tauri API the bridge needs; injectable so tests need no shell. */
@@ -13,6 +14,7 @@ interface CoreInfo {
 
 const SHOWN = 'sirus://chatbar-shown'
 const HIDDEN = 'sirus://chatbar-hidden'
+const OPEN_SESSION = 'sirus://open-session'
 const SHORTCUT_ERROR = 'sirus://shortcut-error'
 /** Room around the content for the window's own edge. */
 const CHATBAR_PADDING = 16
@@ -55,6 +57,22 @@ async function readCore(deps: TauriDeps): Promise<CoreInfo | undefined> {
   }
 }
 
+function buildNotify(deps: TauriDeps): NotifyHooks {
+  return {
+    permission: () => deps.invoke<PermissionState>('notify_permission'),
+    requestPermission: () => deps.invoke<PermissionState>('notify_request_permission'),
+    appFocused: () => deps.invoke<boolean>('app_focused'),
+    show: ({ title, body, sessionId }) => deps.invoke('notify_show', { title, body, sessionId }),
+    onOpenSession: (handler) => {
+      quiet(
+        deps.listen(OPEN_SESSION, (payload) => {
+          if (typeof payload === 'string' && payload !== '') handler(payload)
+        }),
+      )
+    },
+  }
+}
+
 /** The hooks the UI calls (see SirusBridge), backed by the Rust commands. */
 export function buildBridge(deps: TauriDeps, core: CoreInfo | undefined): SirusBridge {
   const toggle = (): void => {
@@ -82,6 +100,7 @@ export function buildBridge(deps: TauriDeps, core: CoreInfo | undefined): SirusB
       quiet(deps.invoke('open_home'))
     },
     openBrainFolder: () => deps.invoke<undefined>('open_brain_folder'),
+    notify: buildNotify(deps),
   }
 }
 

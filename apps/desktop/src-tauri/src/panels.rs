@@ -139,6 +139,11 @@ pub fn toggle_chatbar(app: &AppHandle) {
     });
 }
 
+/// True while the chat bar is up. Call on the main thread (a sync command runs there).
+pub fn chatbar_visible(app: &AppHandle) -> bool {
+    app.get_webview_panel(CHATBAR).map(|p| p.is_visible()).unwrap_or(false)
+}
+
 pub fn show_chatbar(app: &AppHandle) {
     run_on_main(app, show_chatbar_now);
 }

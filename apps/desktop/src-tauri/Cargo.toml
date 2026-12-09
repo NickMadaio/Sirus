@@ -17,6 +17,7 @@ serde_json = "1"
 tokio = { version = "1", features = ["sync", "time"] }
 # Blocking HTTP, only to read the shortcut from the local core's settings.
 ureq = "2"
+tauri-plugin-notification = "2"
 
 [profile.release]
 opt-level = "s"

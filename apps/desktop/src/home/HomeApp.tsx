@@ -33,6 +33,11 @@ export function HomeApp({
   const settings = store.settings.value
   const chip = session === undefined ? null : chipFor(session.state)
 
+  // A chat opened from elsewhere (a clicked notification) takes over the Brain view.
+  useEffect(() => {
+    setBrainOpen(false)
+  }, [selectedId])
+
   useEffect(() => {
     void store.refresh().then(() => {
       if (initialSession !== undefined && initialSession !== null)

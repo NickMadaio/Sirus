@@ -8,6 +8,7 @@ mod commands;
 mod core_sidecar;
 mod guard;
 mod home;
+mod notify;
 mod panels;
 mod position;
 mod quit;
@@ -20,6 +21,7 @@ fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_nspanel::init())
         .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(guard::plugin())
         .plugin(shortcut::plugin())
         .manage(core_sidecar::CoreState::new())
@@ -33,6 +35,10 @@ fn main() {
             commands::hide_window,
             commands::set_chatbar_height,
             brain::open_brain_folder,
+            notify::notify_permission,
+            notify::notify_request_permission,
+            notify::notify_show,
+            notify::app_focused,
             bubble_drag::bubble_drag_begin,
             bubble_drag::bubble_drag_move,
             bubble_drag::bubble_drag_end,
@@ -45,6 +51,7 @@ fn main() {
             home::create(&handle)?;
             home::hide_on_close(&handle);
             tray::create(&handle)?;
+            notify::on_click(&handle);
             core_sidecar::spawn(&handle);
             Ok(())
         })

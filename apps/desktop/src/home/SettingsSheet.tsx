@@ -1,5 +1,7 @@
 import { MODEL_ROLES, type ModelRole, type ModelSummary, type Settings } from '@sirus/app-api'
 import { useEffect, useRef, useState } from 'preact/hooks'
+import { ensureNotifyPermission } from '../notify/notifier.js'
+import { bridge } from '../ui/bridge.js'
 import { CrossIcon } from '../ui/icons.js'
 
 interface Props {
@@ -68,6 +70,7 @@ export function SettingsSheet({ settings, models, onSave, onClose, onRunSetup }:
   const [draft, setDraft] = useState(settings)
   const [roots, setRoots] = useState(settings.workspaceRoots.join('\n'))
   const first = useRef<HTMLInputElement>(null)
+  const notify = bridge().notify
   useEffect(() => first.current?.focus(), [])
 
   return (
@@ -174,6 +177,21 @@ export function SettingsSheet({ settings, models, onSave, onClose, onRunSetup }:
               />
               <span>Let SIRUS use apps on this Mac (asks per app)</span>
             </label>
+            {notify !== undefined && (
+              <label class="check">
+                <input
+                  type="checkbox"
+                  checked={draft.notifications !== false}
+                  onChange={(e) => {
+                    const on = e.currentTarget.checked
+                    setDraft({ ...draft, notifications: on })
+                    // The one place the system may be asked, and only when the user turns this on.
+                    if (on) void ensureNotifyPermission(notify).catch(() => false)
+                  }}
+                />
+                <span>Notify me when a chat needs me or finishes (while SIRUS is in the back)</span>
+              </label>
+            )}
             {MODEL_ROLES.map((role) => (
               <Field
                 key={role}

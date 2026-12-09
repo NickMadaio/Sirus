@@ -106,6 +106,8 @@ export const SettingsSchema = z.object({
   socialX: z.boolean().optional(),
   /** Let SIRUS use apps on this Mac (macOS only; it asks per app). Off unless true. */
   computerUse: z.boolean().optional(),
+  /** Native notifications when a chat needs the user or ends. On unless false. */
+  notifications: z.boolean().optional(),
   /** Which roster model plays each router role. A role left out is picked automatically. */
   roles: z.partialRecord(ModelRoleSchema, z.string().min(1)).optional(),
   /** The user's changes to the router's policy table. A bad one is ignored with a notice. */
