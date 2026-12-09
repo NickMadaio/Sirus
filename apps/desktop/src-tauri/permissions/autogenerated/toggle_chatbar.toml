@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-toggle-chatbar"
+description = "Enables the toggle_chatbar command without any pre-configured scope."
+commands.allow = ["toggle_chatbar"]
+
+[[permission]]
+identifier = "deny-toggle-chatbar"
+description = "Denies the toggle_chatbar command without any pre-configured scope."
+commands.deny = ["toggle_chatbar"]

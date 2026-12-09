@@ -4,6 +4,7 @@
 
 mod brain;
 mod bubble_drag;
+mod capabilities;
 mod commands;
 mod core_sidecar;
 mod guard;
