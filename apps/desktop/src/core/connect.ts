@@ -1,5 +1,6 @@
 import { createAppClient, type AppClient } from '@sirus/app-api'
 import { createMockCore } from '../mock/mock-core.js'
+import type { MockSetupMode } from '../mock/mock-setup.js'
 
 export interface Connection {
   readonly client: AppClient
@@ -32,6 +33,14 @@ function mockSpeed(search: URLSearchParams): number {
   return Number.isFinite(value) && value > 0 ? value : 1
 }
 
+/** `?firstrun=1` shows the setup flow in the mock; `norun` and `nomodels` show its empty states. */
+function mockSetup(search: URLSearchParams): MockSetupMode {
+  const value = search.get('firstrun')
+  if (value === null) return 'done'
+  if (value === 'norun') return 'no-runtime'
+  return value === 'nomodels' ? 'no-models' : 'fresh'
+}
+
 /**
  * Pick the core to talk to: `?mock=1` forces the in-memory mock; otherwise the
  * shell's injected config (Tauri), then the dev server's proxy config; with
@@ -44,7 +53,7 @@ export async function connectCore(
 ): Promise<Connection> {
   const params = new URLSearchParams(search)
   const mock = (): Connection => ({
-    client: createMockCore({ speed: mockSpeed(params) }),
+    client: createMockCore({ speed: mockSpeed(params), setup: mockSetup(params) }),
     mock: true,
   })
   if (params.get('mock') === '1') return mock()

@@ -7,6 +7,7 @@ import {
   type ProjectSummary,
   type SessionSummary,
   type Settings,
+  type SetupStatus,
   type StartTurnBody,
   type StreamStatus,
   type TurnEnvelope,
@@ -23,6 +24,8 @@ export interface Store {
   readonly sessions: Signal<readonly SessionSummary[]>
   readonly models: Signal<readonly ModelSummary[]>
   readonly settings: Signal<Settings | null>
+  /** First-run progress; null until the core has answered (or if it cannot say). */
+  readonly setup: Signal<SetupStatus | null>
   readonly threads: Signal<Threads>
   readonly selectedId: Signal<string | null>
   readonly connection: Signal<StreamStatus>
@@ -38,6 +41,7 @@ export interface Store {
   cancel(turnId: string): Promise<void>
   moveSession(id: string, projectId: string): Promise<void>
   saveSettings(next: Settings): Promise<void>
+  refreshSetup(): Promise<void>
   connect(): () => void
 }
 
@@ -79,6 +83,7 @@ export function createStore(client: AppClient): Store {
   const sessions = signal<readonly SessionSummary[]>([])
   const models = signal<readonly ModelSummary[]>([])
   const settings = signal<Settings | null>(null)
+  const setup = signal<SetupStatus | null>(null)
   const threads = signal<Threads>(new Map())
   const selectedId = signal<string | null>(null)
   const connection = signal<StreamStatus>('connecting')
@@ -128,6 +133,7 @@ export function createStore(client: AppClient): Store {
     sessions,
     models,
     settings,
+    setup,
     threads,
     selectedId,
     connection,
@@ -137,12 +143,17 @@ export function createStore(client: AppClient): Store {
 
     refresh: () =>
       guard(async () => {
-        const [nextProjects, nextSessions, nextModels, nextSettings] = await Promise.all([
-          client.projects(),
-          client.sessions(),
-          client.models(),
-          client.settings(),
-        ])
+        const [nextProjects, nextSessions, nextModels, nextSettings, nextSetup] = await Promise.all(
+          [
+            client.projects(),
+            client.sessions(),
+            client.models(),
+            client.settings(),
+            // A core that cannot say leaves setup out of the way rather than blocking the app.
+            client.setup.status().catch(() => null),
+          ],
+        )
+        setup.value = nextSetup
         projects.value = nextProjects
         sessions.value = [...nextSessions].sort(byRecent)
         models.value = nextModels
@@ -198,6 +209,10 @@ export function createStore(client: AppClient): Store {
       guard(async () => {
         settings.value = await client.putSettings(next)
       }),
+
+    refreshSetup: async () => {
+      setup.value = await client.setup.status().catch(() => setup.value)
+    },
 
     connect: () => {
       let wasDown = false

@@ -19,6 +19,16 @@ describe('connectCore', () => {
     expect((await client.health()).version).toBe('mock')
   })
 
+  it.each([
+    ['?mock=1', false],
+    ['?mock=1&firstrun=1', true],
+    ['?mock=1&firstrun=norun', true],
+    ['?mock=1&firstrun=nomodels', true],
+  ])('the mock opens setup only when asked: %s', async (search, first) => {
+    const { client } = await connectCore(search, undefined, vi.fn() as never)
+    expect((await client.setup.status()).firstRunNeeded).toBe(first)
+  })
+
   it('uses the shell-injected config before anything else', async () => {
     const fetchImpl = vi.fn()
     const result = await connectCore(

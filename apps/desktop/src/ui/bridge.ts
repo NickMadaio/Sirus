@@ -12,6 +12,8 @@ export interface SirusBridge {
   readonly showChatBar?: () => void
   readonly toggleChatbar?: () => void
   readonly openHome?: (sessionId?: string) => void
+  /** Ask the system for a folder (a native dialog). Absent where the shell has none. */
+  readonly pickFolder?: () => Promise<string | null>
 }
 
 export interface BubbleDrag {

@@ -4,6 +4,7 @@ import { chipFor } from '../state/selectors.js'
 import type { Store } from '../state/store.js'
 import { isRunning } from '../state/turn-view.js'
 import { latestTurn } from '../state/thread.js'
+import { SetupFlow } from '../setup/SetupFlow.js'
 import { StatusChip } from '../ui/StatusChip.js'
 import { Composer } from './Composer.js'
 import { SettingsSheet } from './SettingsSheet.js'
@@ -20,6 +21,7 @@ export function HomeApp({
 }) {
   const [view, setView] = useState<SidebarView>('projects')
   const [sheet, setSheet] = useState(false)
+  const [rerunSetup, setRerunSetup] = useState(false)
   const selectedId = store.selectedId.value
   const session = store.sessions.value.find((s) => s.id === selectedId)
   const turns = (selectedId === null ? undefined : store.threads.value.get(selectedId)) ?? []
@@ -39,6 +41,32 @@ export function HomeApp({
   const send = async (body: StartTurnBody): Promise<void> => {
     const id = selectedId ?? (await store.newSession())?.id
     if (id !== undefined) await store.send(id, body)
+  }
+
+  const setupStatus = store.setup.value
+  const showSetup = rerunSetup || setupStatus?.firstRunNeeded === true
+  if (showSetup && setupStatus !== null) {
+    const leave = async (): Promise<void> => {
+      setRerunSetup(false)
+      await store.refresh()
+    }
+    return (
+      <SetupFlow
+        client={store.client}
+        status={setupStatus}
+        rerun={rerunSetup}
+        onExit={() => void leave()}
+        onTryIt={(question) => {
+          void leave()
+            .then(() => store.newSession())
+            .then((created) => {
+              if (created !== null)
+                return store.send(created.id, { text: question, skill: 'research' })
+              return undefined
+            })
+        }}
+      />
+    )
   }
 
   return (
@@ -89,6 +117,10 @@ export function HomeApp({
           settings={settings}
           models={store.models.value}
           onSave={(next) => void store.saveSettings(next)}
+          onRunSetup={() => {
+            setSheet(false)
+            setRerunSetup(true)
+          }}
           onClose={() => {
             setSheet(false)
           }}

@@ -7,6 +7,8 @@ interface Props {
   readonly models: readonly ModelSummary[]
   readonly onSave: (next: Settings) => void
   readonly onClose: () => void
+  /** Open first-run setup again. */
+  readonly onRunSetup?: () => void
 }
 
 /** Pure: the settings a form edit produces (roots are one per line). */
@@ -62,7 +64,7 @@ function Field({
 }
 
 /** The glass sheet for settings. Escape or the backdrop closes it. */
-export function SettingsSheet({ settings, models, onSave, onClose }: Props) {
+export function SettingsSheet({ settings, models, onSave, onClose, onRunSetup }: Props) {
   const [draft, setDraft] = useState(settings)
   const [roots, setRoots] = useState(settings.workspaceRoots.join('\n'))
   const first = useRef<HTMLInputElement>(null)
@@ -219,9 +221,18 @@ export function SettingsSheet({ settings, models, onSave, onClose }: Props) {
                 }}
               />
             </Field>
-            <Field label="Brain folder" hint="Coming in the memory milestone.">
+            <Field label="Brain folder" hint="Chosen in setup.">
               <input type="text" readOnly value={draft.brainPath ?? 'Not set yet'} />
             </Field>
+            {onRunSetup !== undefined && (
+              <div class="field">
+                <span class="field-label">First-run setup</span>
+                <button type="button" class="pill pill-quiet" onClick={onRunSetup}>
+                  Run setup again
+                </button>
+                <small>Models, brain, search, accounts and permissions, one step at a time.</small>
+              </div>
+            )}
           </div>
           <footer class="sheet-foot">
             <button type="button" class="pill pill-quiet" onClick={onClose}>

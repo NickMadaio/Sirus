@@ -13,6 +13,7 @@ import type { TurnEvent, TurnEventPayload } from '@sirus/contracts'
 import { codeScript } from './code-script.js'
 import { researchScript } from './research-script.js'
 import { INBOX_ID, SEED_MODELS, SEED_PROJECTS, SEED_SETTINGS } from './seed.js'
+import { createMockSetup, type MockSetupMode } from './mock-setup.js'
 import type { AskReply, Script } from './script-kit.js'
 
 export interface MockOptions {
@@ -21,6 +22,8 @@ export interface MockOptions {
   readonly now?: () => number
   /** Skip the pre-filled history (tests that want a clean slate). */
   readonly empty?: boolean
+  /** How first-run setup starts. Default `done`, so the home view shows at once. */
+  readonly setup?: MockSetupMode
 }
 
 interface MockSession {
@@ -337,6 +340,7 @@ export function createMockCore(options: MockOptions = {}): AppClient {
         patchTurn(turnId, { steers: [...turn.steers, text] })
         return { accepted: true as const }
       }),
+    setup: createMockSetup(options.setup ?? 'done', now),
     settings: () => run(() => settings),
     putSettings: (next) =>
       run(() => {

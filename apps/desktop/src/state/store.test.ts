@@ -43,6 +43,33 @@ describe('helpers', () => {
   })
 })
 
+describe('store: first-run status', () => {
+  it('loads it with everything else, and refreshes it on its own', async () => {
+    const mock = createMockCore({ speed: Infinity, setup: 'fresh' })
+    const store = createStore(mock)
+    expect(store.setup.value).toBeNull()
+    await store.refresh()
+    expect(store.setup.value?.firstRunNeeded).toBe(true)
+    await mock.setup.finish()
+    await store.refreshSetup()
+    expect(store.setup.value?.firstRunNeeded).toBe(false)
+  })
+
+  it('leaves setup out of the way when the core cannot say', async () => {
+    const mock = createMockCore({ speed: Infinity })
+    const store = createStore({
+      ...mock,
+      setup: { ...mock.setup, status: () => Promise.reject(new Error('older core')) },
+    })
+    await store.refresh()
+    expect(store.setup.value).toBeNull()
+    expect(store.error.value).toBeNull()
+    expect(store.projects.value.length).toBeGreaterThan(0)
+    await store.refreshSetup()
+    expect(store.setup.value).toBeNull()
+  })
+})
+
 describe('store', () => {
   it('refreshes everything from the client', async () => {
     const store = make()

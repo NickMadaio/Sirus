@@ -102,7 +102,7 @@ describe('HomeApp', () => {
     fireEvent.click(screen.getByLabelText('Settings'))
     expect(screen.getByRole('dialog')).toBeTruthy()
     expect(screen.getByText(/Option\+Space clashes with ChatGPT/)).toBeTruthy()
-    expect(screen.getByText('Coming in the memory milestone.')).toBeTruthy()
+    expect(screen.getByText('Chosen in setup.')).toBeTruthy()
     fireEvent.input(screen.getByLabelText('Runtime URL', { exact: false }), {
       target: { value: 'http://127.0.0.1:9999' },
     })
