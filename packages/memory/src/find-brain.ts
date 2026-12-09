@@ -6,8 +6,9 @@ import { BRAIN_DIR, readMarker, type BrainMarker } from './marker.js'
 import {
   DEFAULT_SCAN_DEPTH,
   describeCandidate,
-  scanForBrains,
+  scanForCandidates,
   type BrainCandidate,
+  type VaultCandidate,
 } from './scan.js'
 
 export type BrainSource = 'settings' | 'locator' | 'scan'
@@ -33,8 +34,10 @@ export type FindBrainResult =
     }
   | {
       readonly status: 'choose'
-      readonly why: 'same-id-copies' | 'different-brains' | 'multiple-found'
+      readonly why: 'same-id-copies' | 'different-brains' | 'multiple-found' | 'vaults-found'
       readonly candidates: readonly BrainCandidate[]
+      /** Unmarked note vaults. Using one writes a marker, and only after the user says so. */
+      readonly vaults: readonly VaultCandidate[]
       readonly reason: string
     }
   | {
@@ -122,6 +125,7 @@ async function chooseBetween(
       status: 'choose',
       why: 'different-brains',
       candidates,
+      vaults: [],
       reason:
         'Settings and the shared locator point to two different brains. Ask which one to use; leave the other untouched.',
     }
@@ -141,6 +145,7 @@ async function chooseBetween(
     status: 'choose',
     why: 'same-id-copies',
     candidates,
+    vaults: [],
     reason: 'Two copies of the same brain look equally current. Never merge, never auto-pick.',
   }
 }
@@ -189,17 +194,25 @@ async function resolveSaved(
 }
 
 async function resolveScan(fs: BrainFs, options: FindBrainOptions): Promise<FindBrainResult> {
-  const hits = await scanForBrains(fs, options.scanRoots, options.scanDepth ?? DEFAULT_SCAN_DEPTH)
-  const [only] = hits
-  if (only === undefined)
-    return { status: 'none', reason: 'No brain found in settings, the locator or the scan.' }
-  if (hits.length === 1)
+  const { brains, vaults } = await scanForCandidates(
+    fs,
+    options.scanRoots,
+    options.scanDepth ?? DEFAULT_SCAN_DEPTH,
+  )
+  const [only] = brains
+  if (only !== undefined && brains.length === 1)
     return found(fs, options, { ...only, source: 'scan' }, 'Found by scanning for a marker.')
+  if (only === undefined && vaults.length === 0)
+    return { status: 'none', reason: 'No brain found in settings, the locator or the scan.' }
   return {
     status: 'choose',
-    why: 'multiple-found',
-    candidates: hits,
-    reason: 'The scan found several brains; let the user pick.',
+    why: only === undefined ? 'vaults-found' : 'multiple-found',
+    candidates: brains,
+    vaults,
+    reason:
+      only === undefined
+        ? 'The scan found note folders that could be a brain; let the user pick.'
+        : 'The scan found several brains; let the user pick.',
   }
 }
 
