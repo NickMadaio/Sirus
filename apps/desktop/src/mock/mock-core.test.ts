@@ -54,6 +54,8 @@ describe('turns', () => {
     expect(detail.session.state).toBe('done')
     expect(detail.session.title).toBe('fix the bug')
     expect(seen).toContain('final')
+    expect(seen.indexOf('answer.delta')).toBeGreaterThan(-1)
+    expect(seen.indexOf('answer.delta')).toBeLessThan(seen.indexOf('final'))
     expect(detail.events.every((event) => event.turnId === turnId)).toBe(true)
     expect(checkTurnStream(detail.events as never)).toEqual([])
   })

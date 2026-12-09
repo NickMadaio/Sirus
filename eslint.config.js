@@ -9,6 +9,8 @@ export default tseslint.config(
       '**/coverage/**',
       '**/node_modules/**',
       'Docs/**',
+      // Agent worktrees are whole copies of the repo; linting them triples the work.
+      '.claude/**',
       'spikes/**',
       'packages/*/scripts/**',
       '**/src-tauri/target/**',

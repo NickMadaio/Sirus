@@ -9,6 +9,8 @@ export const SUGGESTIONS: readonly string[] = [
 ]
 
 interface Props {
+  /** Switching between two chats plays a soft fade; no remount, so the composer is untouched. */
+  readonly sessionId: string | null
   readonly turns: ThreadData
   readonly onAnswer: (turnId: string, body: AnswerBody) => void
   readonly onSuggest: (text: string) => void
@@ -39,9 +41,15 @@ function Empty({ onSuggest }: { readonly onSuggest: (text: string) => void }) {
 }
 
 /** The centred reading column. Follows new content only while you are near the bottom. */
-export function Thread({ turns, onAnswer, onSuggest }: Props) {
+export function Thread({ sessionId, turns, onAnswer, onSuggest }: Props) {
   const scroller = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
+  const last = useRef(sessionId)
+  const phase = useRef(0)
+  if (last.current !== sessionId) {
+    if (last.current !== null && sessionId !== null) phase.current += 1
+    last.current = sessionId
+  }
 
   useEffect(() => {
     const element = scroller.current
@@ -50,7 +58,7 @@ export function Thread({ turns, onAnswer, onSuggest }: Props) {
 
   return (
     <div
-      class="thread-scroll"
+      class={`thread-scroll thread-in-${String(phase.current % 2)}`}
       ref={scroller}
       onScroll={(event) => {
         const el = event.currentTarget

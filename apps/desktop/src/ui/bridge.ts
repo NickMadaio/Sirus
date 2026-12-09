@@ -34,6 +34,9 @@ declare global {
   }
 }
 
+/** Dispatched on `window` by the shell bridge each time the chat bar window is shown. */
+export const CHATBAR_SHOWN_EVENT = 'sirus:chatbar-shown'
+
 export const bridge = (): SirusBridge => window.__SIRUS__ ?? {}
 
 /** The connection settings, from `config` or, failing that, the shell's `core`. */

@@ -1,5 +1,5 @@
 import type { NotifyHooks, PermissionState } from '../notify/notifier.js'
-import type { SirusBridge } from '../ui/bridge.js'
+import { CHATBAR_SHOWN_EVENT, type SirusBridge } from '../ui/bridge.js'
 
 /** The slice of the Tauri API the bridge needs; injectable so tests need no shell. */
 export interface TauriDeps {
@@ -124,6 +124,7 @@ function keepChatbarFocused(deps: TauriDeps, target: Window): void {
   quiet(
     deps.listen(SHOWN, () => {
       visible = true
+      target.dispatchEvent(new Event(CHATBAR_SHOWN_EVENT))
       focusInput(target.document)
       target.setTimeout(() => {
         focusInput(target.document)

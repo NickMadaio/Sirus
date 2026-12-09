@@ -26,14 +26,17 @@ describe('ChatBar', () => {
     expect((screen.getByLabelText('Send') as HTMLButtonElement).disabled).toBe(true)
   })
 
-  it('Escape asks the shell to hide the bar, and is harmless without a shell', () => {
+  it('Escape asks the shell to hide the bar, and is harmless without a shell', async () => {
     draw()
     fireEvent.keyDown(window, { key: 'Escape' })
     const hide = vi.fn()
     window.__SIRUS__ = { hide }
     fireEvent.keyDown(window, { key: 'Escape' })
     fireEvent.keyDown(window, { key: 'a' })
-    expect(hide).toHaveBeenCalledOnce()
+    // The bar plays its short exit before the shell hides it.
+    await waitFor(() => {
+      expect(hide).toHaveBeenCalledOnce()
+    })
   })
 
   it('sends on Enter, shows the plan and the inline approval, then the result with Open in app', async () => {

@@ -1,6 +1,7 @@
 import type { BrainClient, BrainNoteItem } from '@sirus/app-api'
 import { SearchIcon } from '../ui/icons.js'
 import { bridge } from '../ui/bridge.js'
+import { Thinking } from '../ui/Thinking.js'
 import { folderOf, noteCountText } from './brain-model.js'
 import { NoteViewer } from './NoteViewer.js'
 import { useBrain } from './use-brain.js'
@@ -47,12 +48,25 @@ export function BrainView({ client, onLocate }: Props) {
   const { info } = brain
   const openFolder = bridge().openBrainFolder
 
-  if (brain.loading) return <p class="brain-empty">Loading the brain</p>
+  if (brain.loading) {
+    return (
+      <div class="brain-empty">
+        <Thinking label="Reading the brain" />
+      </div>
+    )
+  }
   if (!info?.available) {
     return (
       <section class="brain-empty" aria-label="Brain">
+        <span class="orb-ring orb-ring-lg" aria-hidden="true">
+          <span class="orb-dot" />
+        </span>
         <h2>No brain yet</h2>
         <p>{info?.reason ?? brain.problem ?? 'The brain could not be read.'}</p>
+        <p class="brain-empty-hint">
+          A brain is a folder of notes SIRUS can read. Point it at one you already have, or let it
+          create a new one.
+        </p>
         <button type="button" class="pill pill-accent" onClick={onLocate}>
           Locate or create a brain
         </button>

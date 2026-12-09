@@ -58,6 +58,27 @@ describe('HomeApp', () => {
     expect(store.needsYouSessions.value).toHaveLength(0)
   })
 
+  it('keeps the composer choices after the first send creates a chat', async () => {
+    const store = draw()
+    await screen.findByText('Compare local embedding models')
+    const toggle = screen.getByLabelText<HTMLInputElement>('Orchestrator mode')
+    fireEvent.click(toggle)
+    fireEvent.click(screen.getByText('research', { selector: '.seg button' }))
+    const box = screen.getByLabelText('Message')
+    box.focus()
+    fireEvent.input(box, { target: { value: 'research embedding models' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    await waitFor(() => {
+      expect(store.selectedId.value).not.toBeNull()
+    })
+    await screen.findByText('Needs your OK', {}, { timeout: 3000 })
+    expect(screen.getByLabelText<HTMLInputElement>('Orchestrator mode').checked).toBe(true)
+    expect(
+      screen.getByText('research', { selector: '.seg button' }).getAttribute('aria-checked'),
+    ).toBe('true')
+    expect(screen.getByLabelText('Message')).toBe(box)
+  })
+
   it('the Needs you view lists waiting chats', async () => {
     draw()
     fireEvent.click(await screen.findByText('Fix the flaky retry test', { selector: '.row-title' }))

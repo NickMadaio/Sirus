@@ -107,6 +107,15 @@ describe('TurnBlock', () => {
     expect(screen.queryByText('Working')).toBeNull()
   })
 
+  it('says Thinking only before anything has arrived, then Working once a plan starts', () => {
+    const onAnswer = vi.fn()
+    const { rerender } = render(h(TurnBlock, { view: view(2), onAnswer }))
+    expect(screen.getByText('Thinking')).toBeTruthy()
+    rerender(h(TurnBlock, { view: view(3), onAnswer }))
+    expect(screen.queryByText('Thinking')).toBeNull()
+    expect(screen.getByText('Working')).toBeTruthy()
+  })
+
   it('shows Working while running, and the pending ask instead once there is one', () => {
     const onAnswer = vi.fn()
     const { rerender } = render(h(TurnBlock, { view: view(8), onAnswer }))
@@ -119,6 +128,25 @@ describe('TurnBlock', () => {
       kind: 'approval',
       decision: 'deny_all',
     })
+  })
+
+  it('draws the streaming draft with a caret instead of Thinking, then the final answer', () => {
+    const start = [
+      { type: 'turn.started', mode: 'chat', model: MODEL, text: 'q' },
+      { type: 'turn.state', state: 'working' },
+      { type: 'answer.delta', text: 'Hello', reset: true },
+      { type: 'answer.delta', text: ' there' },
+    ] as const
+    const draftView = replayTurn(stamp('t', start))
+    if (draftView === null) throw new Error('no view')
+    const onAnswer = vi.fn()
+    const { container, rerender } = render(h(TurnBlock, { view: draftView, onAnswer }))
+    expect(screen.getByText('Hello there')).toBeTruthy()
+    expect(container.querySelector('.answer-streaming')).not.toBeNull()
+    expect(screen.queryByText('Thinking')).toBeNull()
+    expect(screen.queryByText('Working')).toBeNull()
+    rerender(h(TurnBlock, { view: view(), onAnswer }))
+    expect(container.querySelector('.answer-streaming')).toBeNull()
   })
 
   it('does not link file sources or unsafe URLs', () => {
@@ -155,7 +183,8 @@ describe('TurnBlock', () => {
     ])
     render(h(TurnBlock, { view: replayTurn(events) ?? view(), onAnswer: vi.fn() }))
     expect(document.querySelectorAll('a.source')).toHaveLength(0)
-    expect(screen.getByRole('alert').textContent).toBe('Boom')
+    expect(screen.getByRole('alert').querySelector('.error-message')?.textContent).toBe('Boom')
+    expect(screen.getByText(/Start a new chat/)).toBeTruthy()
     expect(screen.getByText('src/a.ts#L1')).toBeTruthy()
   })
 })

@@ -1,5 +1,12 @@
 import type { TurnEventPayload } from '@sirus/contracts'
-import { callId, modelRef, type AskReply, type Script, type ScriptContext } from './script-kit.js'
+import {
+  callId,
+  modelRef,
+  streamAnswer,
+  type AskReply,
+  type Script,
+  type ScriptContext,
+} from './script-kit.js'
 
 const STEPS = [
   { id: 's1', title: 'Search the web for strong sources' },
@@ -206,6 +213,18 @@ async function* save(ctx: ScriptContext): AsyncGenerator<TurnEventPayload> {
   yield { type: 'step.finished', stepId: 's4', status: 'done' }
 }
 
+const RESEARCH_SUMMARY = [
+  '## Short answer',
+  '',
+  'For a laptop-class setup, **small multilingual encoders** give the best accuracy per megabyte [1][2]. A mid-size model adds about 3 points of retrieval accuracy at roughly four times the memory [1].',
+  '',
+  '- Use a 300M-parameter encoder for notes and short documents.',
+  '- Move to a larger model only when recall on long documents matters [3].',
+  '- Keep the index and the model on the same disk for faster cold starts.',
+  '',
+  'The `sources.json` file lists every page that was read.',
+].join('\n')
+
 export const researchScript: Script = async function* (ctx) {
   yield {
     type: 'turn.started',
@@ -231,20 +250,11 @@ export const researchScript: Script = async function* (ctx) {
   yield { type: 'progress.note', text: 'Writing the summary', stepId: 's5' }
   await ctx.pause(600)
   yield { type: 'step.finished', stepId: 's5', status: 'done' }
+  yield* streamAnswer(ctx, RESEARCH_SUMMARY)
   yield {
     type: 'final',
     result: {
-      summary: [
-        '## Short answer',
-        '',
-        'For a laptop-class setup, **small multilingual encoders** give the best accuracy per megabyte [1][2]. A mid-size model adds about 3 points of retrieval accuracy at roughly four times the memory [1].',
-        '',
-        '- Use a 300M-parameter encoder for notes and short documents.',
-        '- Move to a larger model only when recall on long documents matters [3].',
-        '- Keep the index and the model on the same disk for faster cold starts.',
-        '',
-        'The `sources.json` file lists every page that was read.',
-      ].join('\n'),
+      summary: RESEARCH_SUMMARY,
       artifactIds: ['art_1'],
       sources: [
         {

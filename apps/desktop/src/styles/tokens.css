@@ -33,11 +33,49 @@
   --font-display: ui-rounded, 'SF Pro Rounded', -apple-system, system-ui, sans-serif;
   --font-serif: ui-serif, 'New York', 'Iowan Old Style', Georgia, serif;
 
+  /* Type scale (ORION: meta 10, small 12, body 13, prose 14, title 15). */
+  --fs-meta: 10px;
+  --fs-small: 12px;
+  --fs-body: 13px;
+  --fs-prose: 14px;
+  --fs-title: 15px;
+
+  /* Spacing rhythm (ORION: 4 / 8 / 14 / 22 / 34 / 56); only the steps in use. */
+  --sp-s: 8px;
+  --sp-m: 14px;
+
+  /* Corner radii. */
+  --r-xs: 6px;
+  --r-s: 8px;
+  --r-m: 10px;
+  --r-l: 12px;
+  --r-approval: 14px;
+  --r-xl: 16px;
   --r-card: 20px;
   --r-palette: 26px;
-  --r-approval: 14px;
+  --r-pill: 999px;
 
+  /* Glass: white veils for fills and hairlines, ink plates for panels. */
+  --w03: rgba(255, 255, 255, 0.03);
+  --w04: rgba(255, 255, 255, 0.04);
+  --w05: rgba(255, 255, 255, 0.05);
+  --w06: rgba(255, 255, 255, 0.06);
+  --w08: rgba(255, 255, 255, 0.08);
+  --w12: rgba(255, 255, 255, 0.12);
+  --w20: rgba(255, 255, 255, 0.2);
+  --plate: rgba(4, 6, 11, 0.62);
+  --plate-strong: rgba(4, 6, 11, 0.84);
+  --plate-solid: rgba(4, 6, 11, 0.94);
+  --blur-glass: blur(24px) saturate(1.4);
+  --shadow-float: 0 24px 60px rgba(0, 0, 0, 0.45);
+
+  /* Motion: things settle, they do not bounce. 120-220 ms for UI, longer only for the hero. */
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
   --t-fast: 150ms;
-  --t-med: 220ms;
+  --t-med: 200ms;
+  --t-exit: 140ms;
+  --t-slow: 320ms;
+  --t-hero: 480ms;
+  --rise-y: 6px;
 }

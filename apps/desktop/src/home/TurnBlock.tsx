@@ -4,8 +4,11 @@ import { formatDuration, formatTokens } from '../state/selectors.js'
 import { isRunning, type TurnView } from '../state/turn-view.js'
 import { Markdown } from '../ui/MarkdownView.js'
 import { safeHref } from '../ui/markdown-parse.js'
+import { ErrorNote } from '../ui/ErrorNote.js'
+import { Thinking } from '../ui/Thinking.js'
 import { PlanStrip } from './PlanStrip.js'
 import { Timeline } from './Timeline.js'
+import { isStreaming } from '../ui/streaming.js'
 
 function host(location: string): string {
   try {
@@ -70,6 +73,11 @@ function Footer({ view }: { readonly view: TurnView }) {
   )
 }
 
+/** Before the first plan, tool, note or answer has arrived. */
+function nothingYet(view: TurnView): boolean {
+  return view.timeline.length === 0 && view.plan === null && view.answer === null
+}
+
 interface Props {
   readonly view: TurnView
   readonly onAnswer: (turnId: string, body: AnswerBody) => void
@@ -91,15 +99,20 @@ export function TurnBlock({ view, onAnswer }: Props) {
           }}
         />
       )}
-      {running && (
-        <p class="working" role="status">
-          <span class="shimmer">Working</span>
-        </p>
+      {running && !isStreaming(view) && (
+        <Thinking label={nothingYet(view) ? 'Thinking' : 'Working'} />
       )}
       {view.error !== null && (
-        <p class="error-note" role="alert">
-          {view.error.message}
-        </p>
+        <ErrorNote
+          message={view.error.message}
+          code={view.error.code}
+          recoverable={view.error.recoverable}
+        />
+      )}
+      {isStreaming(view) && (
+        <div class="answer answer-streaming" aria-busy="true">
+          <Markdown source={view.draft} />
+        </div>
       )}
       {view.answer !== null && (
         <div class={`answer answer-${view.ending ?? 'answered'}`}>
