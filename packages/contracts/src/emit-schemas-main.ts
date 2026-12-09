@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { writeJsonSchemas } from './json-schema.js'
+import { writeJsonSchemas } from './write-schemas.js'
 
 const outDir = fileURLToPath(new URL('../schema/', import.meta.url))
 

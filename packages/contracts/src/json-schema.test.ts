@@ -3,13 +3,8 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import {
-  CONTRACT_NAMES,
-  buildJsonSchemas,
-  schemaFileName,
-  serializeSchema,
-  writeJsonSchemas,
-} from './json-schema.js'
+import { CONTRACT_NAMES, buildJsonSchemas, schemaFileName, serializeSchema } from './json-schema.js'
+import { writeJsonSchemas } from './write-schemas.js'
 
 const committedDir = new URL('../schema/', import.meta.url)
 

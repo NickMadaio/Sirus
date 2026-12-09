@@ -266,7 +266,6 @@ export {
   buildJsonSchemas,
   schemaFileName,
   serializeSchema,
-  writeJsonSchemas,
   type ContractName,
   type JsonSchema,
 } from './json-schema.js'

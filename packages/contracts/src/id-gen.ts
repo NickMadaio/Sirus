@@ -1,12 +1,10 @@
-import { randomUUID } from 'node:crypto'
-
 /** A source of ids such as `turn_…` or `call_…`. Inject one so tests are deterministic. */
 export interface IdGen {
   next(prefix: string): string
 }
 
 export const randomIdGen: IdGen = {
-  next: (prefix) => `${prefix}_${randomUUID().replaceAll('-', '')}`,
+  next: (prefix) => `${prefix}_${globalThis.crypto.randomUUID().replaceAll('-', '')}`,
 }
 
 /** A test id generator: `turn_1`, `turn_2`, `call_1`, ... counted per prefix. */
