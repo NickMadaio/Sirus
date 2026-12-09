@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "const": true
+        },
+        "content": {
+          "type": "string"
+        },
+        "untrusted": {
+          "type": "boolean"
+        },
+        "data": {}
+      },
+      "required": [
+        "ok",
+        "content",
+        "untrusted"
+      ],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "const": false
+        },
+        "content": {
+          "type": "string"
+        },
+        "untrusted": {
+          "type": "boolean"
+        },
+        "data": {},
+        "error": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "enum": [
+                "provider_unreachable",
+                "model_not_found",
+                "memory_insufficient",
+                "timeout",
+                "cancelled",
+                "invalid_tool_call",
+                "tool_failed",
+                "step_cap",
+                "loop_detected",
+                "context_overflow",
+                "policy_denied",
+                "validation",
+                "unsupported",
+                "internal"
+              ]
+            },
+            "message": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "code",
+            "message"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "ok",
+        "content",
+        "untrusted",
+        "error"
+      ],
+      "additionalProperties": false
+    }
+  ]
+}

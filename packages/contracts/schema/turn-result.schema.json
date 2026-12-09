@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "summary": {
+      "type": "string"
+    },
+    "artifactIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^\\S+$"
+      }
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "n": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "location": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "web",
+              "file",
+              "tool"
+            ]
+          },
+          "callId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^\\S+$"
+          }
+        },
+        "required": [
+          "n",
+          "title",
+          "location",
+          "kind"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "assumptions": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "couldNotDo": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "ending": {
+      "type": "string",
+      "enum": [
+        "answered",
+        "step_cap",
+        "loop_detected",
+        "denied",
+        "failed",
+        "cancelled"
+      ]
+    }
+  },
+  "required": [
+    "summary",
+    "artifactIds",
+    "sources",
+    "assumptions",
+    "couldNotDo",
+    "ending"
+  ],
+  "additionalProperties": false
+}

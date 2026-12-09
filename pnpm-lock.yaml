@@ -228,6 +228,42 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
 
+  packages/loop:
+    dependencies:
+      '@sirus/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
+  packages/models:
+    dependencies:
+      '@sirus/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
+  packages/provider:
+    dependencies:
+      '@sirus/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
+  packages/trace:
+    dependencies:
+      '@sirus/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
 packages:
 
   '@babel/helper-string-parser@7.29.17':

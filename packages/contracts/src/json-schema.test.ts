@@ -1,9 +1,10 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
+  CONTRACT_NAMES,
   buildJsonSchemas,
   schemaFileName,
   serializeSchema,
@@ -15,8 +16,30 @@ const committedDir = new URL('../schema/', import.meta.url)
 describe('buildJsonSchemas', () => {
   const schemas = buildJsonSchemas()
 
-  it('emits one schema per contract', () => {
-    expect(Object.keys(schemas)).toEqual(['TurnEvent', 'TurnState'])
+  it('emits one schema per boundary contract, in name order', () => {
+    expect(Object.keys(schemas)).toEqual([
+      'Answer',
+      'ApprovalRequest',
+      'ApprovalVerdict',
+      'ChatMessage',
+      'LoadedModel',
+      'ModelDetails',
+      'ModelInfo',
+      'ModelProfile',
+      'Question',
+      'SirusErrorData',
+      'TaskRecord',
+      'ToolCall',
+      'ToolResult',
+      'ToolSpec',
+      'TraceRecord',
+      'TurnCommand',
+      'TurnEvent',
+      'TurnInput',
+      'TurnResult',
+      'TurnState',
+    ])
+    expect(CONTRACT_NAMES).toEqual(Object.keys(schemas))
   })
 
   it('describes TurnState as a string enum', () => {
@@ -34,12 +57,33 @@ describe('buildJsonSchemas', () => {
     })
   })
 
-  it('describes TurnEvent as a closed object with required fields', () => {
-    expect(schemas.TurnEvent).toMatchObject({
-      type: 'object',
-      additionalProperties: false,
-      required: ['turnId', 'seq', 'ts', 'type'],
-    })
+  it('describes TurnEvent as one closed object per event type', () => {
+    const variants = schemas.TurnEvent.oneOf as readonly Record<string, unknown>[]
+    expect(variants.length).toBeGreaterThanOrEqual(18)
+    for (const variant of variants) {
+      expect(variant).toMatchObject({
+        type: 'object',
+        additionalProperties: false,
+        required: expect.arrayContaining(['turnId', 'seq', 'ts', 'type']) as unknown,
+      })
+    }
+  })
+
+  it('describes ModelProfile with every probe test required', () => {
+    const tests = (schemas.ModelProfile.properties as Record<string, Record<string, unknown>>).tests
+    expect(tests?.required).toEqual([
+      'T0',
+      'T1',
+      'T2',
+      'T3',
+      'T4',
+      'T5',
+      'T6',
+      'T7',
+      'T8',
+      'T9',
+      'T10',
+    ])
   })
 
   it('declares the JSON Schema draft', () => {
@@ -65,6 +109,7 @@ describe('schemaFileName', () => {
   it('kebab-cases the contract name', () => {
     expect(schemaFileName('TurnEvent')).toBe('turn-event.schema.json')
     expect(schemaFileName('TurnState')).toBe('turn-state.schema.json')
+    expect(schemaFileName('SirusErrorData')).toBe('sirus-error-data.schema.json')
   })
 })
 
@@ -79,7 +124,8 @@ describe('writeJsonSchemas', () => {
   it('writes one file per schema and returns their names', async () => {
     dir = await mkdtemp(join(tmpdir(), 'sirus-schema-'))
     const written = await writeJsonSchemas(dir)
-    expect(written).toEqual(['turn-event.schema.json', 'turn-state.schema.json'])
+    expect(written).toEqual(CONTRACT_NAMES.map(schemaFileName))
+    expect(written).toContain('model-profile.schema.json')
     const text = await readFile(join(dir, 'turn-state.schema.json'), 'utf8')
     expect(JSON.parse(text)).toEqual(buildJsonSchemas().TurnState)
   })
@@ -90,6 +136,11 @@ describe('writeJsonSchemas', () => {
 })
 
 describe('committed schema files', () => {
+  it('are exactly the generated set, with no stale files', () => {
+    const committed = readdirSync(committedDir).filter((name) => name.endsWith('.schema.json'))
+    expect(committed.sort()).toEqual(CONTRACT_NAMES.map(schemaFileName).sort())
+  })
+
   it('match what the Zod contracts generate (run `pnpm --filter @sirus/contracts emit-schemas`)', () => {
     for (const [name, schema] of Object.entries(buildJsonSchemas())) {
       const file = new URL(schemaFileName(name), committedDir)

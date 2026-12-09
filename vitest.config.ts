@@ -1,6 +1,9 @@
 import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
+  // Workspace packages export a `source` condition pointing at src/, so tests
+  // run against the TypeScript sources without building dependencies first.
+  resolve: { conditions: ['source'] },
   test: {
     include: ['packages/*/src/**/*.test.ts', 'apps/*/src/**/*.test.ts'],
     environment: 'node',

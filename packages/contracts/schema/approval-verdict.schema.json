@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "requestId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^\\S+$"
+    },
+    "decision": {
+      "type": "string",
+      "enum": [
+        "approve_all",
+        "deny_all",
+        "partial"
+      ]
+    },
+    "itemVerdicts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^\\S+$"
+          },
+          "approved": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "itemId",
+          "approved"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "scope": {
+      "type": "string",
+      "enum": [
+        "once",
+        "chat",
+        "always"
+      ]
+    },
+    "note": {
+      "type": "string"
+    },
+    "source": {
+      "type": "string",
+      "const": "user"
+    }
+  },
+  "required": [
+    "requestId",
+    "decision",
+    "itemVerdicts",
+    "source"
+  ],
+  "additionalProperties": false
+}
