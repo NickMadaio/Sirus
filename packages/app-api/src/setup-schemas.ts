@@ -120,12 +120,18 @@ export const BrainInfoSchema = z.object({
   id: z.string().min(1),
   mode: z.enum(['created', 'adopted']),
   readOnly: z.boolean(),
+  /** What to call it: "<Creator>'s brain" for a marked brain, else the folder's name. */
+  name: z.string().min(1).optional(),
 })
 export type BrainInfo = z.infer<typeof BrainInfoSchema>
 
 export const BrainCandidateSchema = z.object({
   path: z.string().min(1),
-  id: z.string().min(1),
+  /** A marked brain has an id; an unmarked vault has none until the user adopts it. */
+  id: z.string().min(1).optional(),
+  /** `brain` has a marker and is used as it is; `vault` is a notes folder SIRUS would adopt. */
+  kind: z.enum(['brain', 'vault']),
+  name: z.string().min(1),
   noteCount: z.number().int().nonnegative(),
   lastModifiedMs: z.number().nonnegative(),
 })

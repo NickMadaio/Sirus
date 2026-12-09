@@ -20,6 +20,7 @@ import {
   type BrainSetupResult,
   type FindBrainResult,
 } from '@sirus/memory'
+import { brainDisplayName, toCandidates } from './brain-candidates.js'
 import type { SetupDeps } from './types.js'
 
 const SYNC_MARKERS: readonly (readonly [RegExp, string])[] = [
@@ -57,6 +58,7 @@ function infoOf(handle: BrainHandle): BrainInfo {
     id: handle.marker.id,
     mode: handle.marker.mode,
     readOnly: handle.readOnly,
+    name: brainDisplayName(handle.marker.createdBy, handle.root),
   }
 }
 
@@ -77,12 +79,7 @@ function toFind(result: FindBrainResult): Omit<SetupBrainFind, 'defaultPath' | '
       return {
         status: 'choose',
         reason: result.reason,
-        candidates: result.candidates.map((candidate) => ({
-          path: candidate.root,
-          id: candidate.marker.id,
-          noteCount: candidate.noteCount,
-          lastModifiedMs: candidate.lastModifiedMs,
-        })),
+        candidates: toCandidates(result.candidates, result.vaults),
       }
     case 'unavailable':
       return {
