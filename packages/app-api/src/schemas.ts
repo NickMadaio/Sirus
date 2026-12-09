@@ -76,6 +76,10 @@ export const ProjectSummarySchema = z.object({
   sessionCount: Count,
   /** How many of its chats are waiting on the user. */
   needsYou: Count,
+  /** The absolute folder SIRUS works in for this project's chats. */
+  folder: z.string().min(1),
+  /** `general` is the one always-there project for broad requests; the rest are `folder`. */
+  kind: z.enum(['general', 'folder']),
 })
 export type ProjectSummary = z.infer<typeof ProjectSummarySchema>
 
@@ -144,6 +148,26 @@ export const CreateSessionBodySchema = z.object({
 })
 export type CreateSessionBody = z.infer<typeof CreateSessionBodySchema>
 
+/** Make a new folder (`create`) or adopt an existing one (`select`). */
+export const CreateProjectBodySchema = z.discriminatedUnion('mode', [
+  z.object({
+    mode: z.literal('create'),
+    name: z.string().min(1).max(200),
+    /** Where to make it; default is the SIRUS folder in the user's home. */
+    parent: z.string().min(1).max(4096).optional(),
+  }),
+  z.object({
+    mode: z.literal('select'),
+    folder: z.string().min(1).max(4096),
+    /** Defaults to the folder's own name. */
+    name: z.string().min(1).max(200).optional(),
+  }),
+])
+export type CreateProjectBody = z.infer<typeof CreateProjectBodySchema>
+
+export const RenameProjectBodySchema = z.object({ name: z.string().min(1).max(200) })
+export type RenameProjectBody = z.infer<typeof RenameProjectBodySchema>
+
 export const PatchSessionBodySchema = z.object({
   title: z.string().optional(),
   projectId: Id.optional(),
@@ -200,3 +224,11 @@ export type SessionUpdate = SessionSummary
 /** `event: session-removed` data: the chat was deleted. */
 export const SessionRemovedSchema = z.object({ sessionId: Id })
 export type SessionRemoved = z.infer<typeof SessionRemovedSchema>
+
+/** `event: project-changed` data: a project was made or renamed (here or in another window). */
+export const ProjectChangedSchema = ProjectSummarySchema
+export type ProjectChanged = ProjectSummary
+
+/** `event: project-removed` data: the project was removed; its chats moved to General. */
+export const ProjectRemovedSchema = z.object({ projectId: Id })
+export type ProjectRemoved = z.infer<typeof ProjectRemovedSchema>

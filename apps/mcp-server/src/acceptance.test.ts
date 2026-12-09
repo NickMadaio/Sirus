@@ -200,6 +200,11 @@ describe('acceptance 3: the window into SIRUS', () => {
 
     const projects = await connection.listProjects()
     expect(projects.map((project) => project.id)).toContain('Work')
+    expect(projects.find((project) => project.id === 'general')).toMatchObject({
+      name: 'General',
+      kind: 'general',
+      folder: expect.any(String) as unknown,
+    })
     const sessions = await connection.listSessions('Work')
     expect(sessions.map((session) => session.id)).toEqual([done.sessionId])
 

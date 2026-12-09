@@ -31,6 +31,15 @@ export const SirusCoreConfigSchema = z.strictObject({
   workspaceRoots: z
     .array(z.string().min(1).refine(isAbsolute, { error: 'must be an absolute path' }))
     .min(1),
+  /**
+   * Where chats with no project work. Default `<home>/SIRUS/General`; the command line sets it to
+   * the folder it was started in.
+   */
+  generalFolder: z
+    .string()
+    .min(1)
+    .refine(isAbsolute, { error: 'must be an absolute path' })
+    .optional(),
   /** A SearXNG to use. When absent, localhost:8888 and :8080 are tried. */
   searxngUrl: z.url({ protocol: /^https?$/ }).optional(),
   /** Allow the keyless `ddgs` fallback (needs `uv`). */

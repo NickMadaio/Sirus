@@ -10,6 +10,7 @@ import {
   type TurnState,
 } from '@sirus/contracts'
 import { SkillSchema, type ConcreteSkill } from './config.js'
+import type { ProjectWithCount } from './project-store.js'
 import type { SessionRecord } from './session-store.js'
 
 /** What a surface says when it starts a turn. */
@@ -73,6 +74,8 @@ export type CoreEvent =
   | { readonly type: 'turn'; readonly sessionId: string; readonly event: TurnEvent }
   | { readonly type: 'session'; readonly session: SessionSummary }
   | { readonly type: 'session.removed'; readonly sessionId: string }
+  | { readonly type: 'project'; readonly project: ProjectWithCount }
+  | { readonly type: 'project.removed'; readonly projectId: string }
 
 export interface Health {
   readonly ok: boolean

@@ -2,8 +2,10 @@ import type { z } from 'zod'
 import { ErrorBodySchema } from './schemas.js'
 import type {
   AnswerBody,
+  CreateProjectBody,
   CreateSessionBody,
   PatchSessionBody,
+  ProjectSummary,
   SessionSummary,
   Settings,
   StartTurnBody,
@@ -44,6 +46,10 @@ export interface AppClientOptions {
 export interface StreamHandlers {
   readonly onStatus?: (status: StreamStatus) => void
   readonly onSessionRemoved?: (sessionId: string) => void
+  /** A project was made or renamed (here or in another window). */
+  readonly onProjectChanged?: (project: ProjectSummary) => void
+  /** A project was removed; its chats moved to General. */
+  readonly onProjectRemoved?: (projectId: string) => void
 }
 
 type Out<Name extends RouteName> = z.output<(typeof ROUTES)[Name]['response']>
@@ -80,6 +86,10 @@ export interface AppClient {
   models(): Promise<Out<'models'>>
   unloadModel(model: string): Promise<Out<'unloadModel'>>
   projects(): Promise<Out<'projects'>>
+  createProject(body: CreateProjectBody): Promise<ProjectSummary>
+  renameProject(id: string, name: string): Promise<ProjectSummary>
+  /** Forget a project (its chats move to General; its folder is untouched). */
+  removeProject(id: string): Promise<void>
   sessions(project?: string): Promise<Out<'sessions'>>
   createSession(body?: CreateSessionBody): Promise<SessionSummary>
   session(id: string): Promise<Out<'session'>>
@@ -181,6 +191,11 @@ export function createAppClient(options: AppClientOptions): AppClient {
     models: () => call('models'),
     unloadModel: (model) => call('unloadModel', { body: { model } }),
     projects: () => call('projects'),
+    createProject: (body) => call('createProject', { body }),
+    renameProject: (id, name) => call('renameProject', { params: { id }, body: { name } }),
+    removeProject: async (id) => {
+      await call('removeProject', { params: { id } })
+    },
     sessions: (project) => call('sessions', { query: { project } }),
     createSession: (body = {}) => call('createSession', { body }),
     session: (id) => call('session', { params: { id } }),
@@ -231,6 +246,8 @@ export function createAppClient(options: AppClientOptions): AppClient {
         onSession,
         onStatus: handlers.onStatus,
         onSessionRemoved: handlers.onSessionRemoved,
+        onProjectChanged: handlers.onProjectChanged,
+        onProjectRemoved: handlers.onProjectRemoved,
       }),
   }
 }

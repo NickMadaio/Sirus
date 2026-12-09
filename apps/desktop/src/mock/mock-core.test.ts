@@ -12,7 +12,7 @@ const flush = async (times = 40): Promise<void> => {
 describe('seed', () => {
   it('starts with projects, models, settings and finished sessions', async () => {
     const core = createMockCore({ speed: Infinity })
-    expect((await core.projects()).map((p) => p.name)).toEqual(['Inbox', 'Research', 'Code'])
+    expect((await core.projects()).map((p) => p.name)).toEqual(['General', 'Research', 'Code'])
     expect((await core.models()).length).toBeGreaterThan(1)
     expect((await core.settings()).shortcut).toBe('Control+Option+Space')
     expect((await core.health()).ok).toBe(true)
@@ -27,6 +27,57 @@ describe('seed', () => {
     expect(events.length).toBeGreaterThan(20)
     for (const event of events) expect(TurnEventSchema.safeParse(event).success).toBe(true)
     expect(events.at(-1)?.type).toBe('turn.state')
+  })
+})
+
+describe('projects', () => {
+  it('seeds a General and two folder projects with folders and kinds', async () => {
+    const core = createMockCore({ speed: Infinity })
+    const projects = await core.projects()
+    expect(projects.map((p) => [p.id, p.kind])).toEqual([
+      ['general', 'general'],
+      ['p_research', 'folder'],
+      ['p_code', 'folder'],
+    ])
+    expect(projects.every((p) => p.folder.startsWith('/'))).toBe(true)
+    expect(projects.find((p) => p.id === 'p_code')?.sessionCount).toBe(1)
+  })
+
+  it('creates a folder, adopts one, renames, removes and tells the stream', async () => {
+    const core = createMockCore({ speed: Infinity })
+    const changed: string[] = []
+    const removed: string[] = []
+    core.stream(vi.fn(), vi.fn(), {
+      onProjectChanged: (p) => changed.push(p.name),
+      onProjectRemoved: (id) => removed.push(id),
+    })
+    const made = await core.createProject({ mode: 'create', name: ' Site ' })
+    expect(made).toMatchObject({ name: 'Site', kind: 'folder', folder: '/Users/demo/SIRUS/Site' })
+    const picked = await core.createProject({ mode: 'select', folder: '/Users/demo/Work/repo' })
+    expect(picked.name).toBe('repo')
+    await core.renameProject(made.id, 'Website')
+    const chat = await core.createSession({ projectId: made.id })
+    await core.removeProject(made.id)
+    expect((await core.projects()).map((p) => p.id)).not.toContain(made.id)
+    expect((await core.session(chat.id)).session.projectId).toBe('general')
+    expect(changed).toEqual(['Site', 'repo', 'Website'])
+    expect(removed).toEqual([made.id])
+  })
+
+  it('refuses bad names, the same folder twice, General changes and unknown ids', async () => {
+    const core = createMockCore({ speed: Infinity })
+    await expect(core.createProject({ mode: 'create', name: 'a/b' })).rejects.toMatchObject({
+      status: 422,
+    })
+    await expect(core.createProject({ mode: 'select', folder: 'rel' })).rejects.toMatchObject({
+      status: 422,
+    })
+    await expect(
+      core.createProject({ mode: 'select', folder: '/Users/demo/Projects/code' }),
+    ).rejects.toMatchObject({ status: 422 })
+    await expect(core.removeProject('general')).rejects.toMatchObject({ status: 422 })
+    await expect(core.renameProject('general', 'x')).rejects.toMatchObject({ status: 422 })
+    await expect(core.removeProject('nope')).rejects.toMatchObject({ status: 404 })
   })
 })
 

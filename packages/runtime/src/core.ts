@@ -7,6 +7,12 @@ import { assemble, type Assembly, type SirusCoreDeps } from './assemble.js'
 import { SirusCoreConfigSchema, type SirusCoreConfig, type SirusCoreConfigInput } from './config.js'
 import { summarizeModels, type ModelsReport } from './models-summary.js'
 import { createPendingAsks } from './pending-asks.js'
+import { createCoreProjects, listProjectsWithCounts, requireProject } from './core-projects.js'
+import {
+  createProjectStore,
+  type CreateProjectInput,
+  type ProjectWithCount,
+} from './project-store.js'
 import { trackOwnership } from './owned-provider.js'
 import { createRosterCache, forgetMissing } from './roster-cache.js'
 import { createRouting } from './routing.js'
@@ -42,12 +48,28 @@ export interface SirusCoreSessions {
    * Refused (a `validation` error marked as a conflict) while a turn is running or waiting.
    */
   delete(id: string): Promise<void>
-  listProjects(): ReturnType<SessionStore['listProjects']>
+  listProjects(): Promise<readonly ProjectWithCount[]>
+}
+
+/** Projects: a folder each, with SIRUS's chats working inside it. */
+export interface SirusCoreProjects {
+  /** General first, then the rest; each with its folder and how many chats it holds. */
+  list(): Promise<readonly ProjectWithCount[]>
+  /** Make a folder (`mode: 'create'`) or adopt an existing one (`mode: 'select'`). */
+  create(input: CreateProjectInput): Promise<ProjectWithCount>
+  /** Change the name only. */
+  rename(id: string, name: string): Promise<ProjectWithCount>
+  /**
+   * Forget a project; its chats move to General and its folder on disk is never touched. General
+   * cannot be removed; refused (a conflict) while a chat in the project has a turn running.
+   */
+  remove(id: string): Promise<void>
 }
 
 /** The one API the CLI and the HTTP server share. */
 export interface SirusCore {
   readonly sessions: SirusCoreSessions
+  readonly projects: SirusCoreProjects
   /** Start a turn. Fails with `validation` if the session already has one running. */
   startTurn(sessionId: string, options: StartTurnOptions): Promise<StartedTurn>
   /**
@@ -107,6 +129,17 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
     clock: assembly.clock,
     idGen: assembly.idGen,
   })
+  const projectStore = createProjectStore({
+    file: assembly.dirs.projects,
+    generalFolder: config.generalFolder,
+    env: {
+      home: assembly.platform.env.HOME ?? assembly.platform.os.homeDir,
+      dataDir: config.dataDir,
+      platform: assembly.platform.os.platform,
+    },
+    clock: assembly.clock,
+    idGen: assembly.idGen,
+  })
   const active = createActiveTurns()
   const pending = createPendingAsks()
   let claimed: ReadonlySet<string> = new Set()
@@ -152,6 +185,7 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
     config,
     deps,
     store,
+    projects: projectStore,
     active,
     pending,
     routing,
@@ -163,13 +197,28 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
     emitSession,
   }
 
+  const projects = createCoreProjects({
+    store,
+    projects: projectStore,
+    active,
+    emit,
+    emitSession,
+  })
+  const listedProject = async (projectId: string | undefined): Promise<void> => {
+    if (projectId !== undefined) await requireProject(store, projectStore, projectId)
+  }
   return {
+    projects,
     sessions: {
-      create: async (options) => summaryOf((await store.create(options)).id),
+      create: async (options) => {
+        await listedProject(options?.projectId)
+        return summaryOf((await store.create(options)).id)
+      },
       list: async (projectId) =>
         Promise.all((await store.list(projectId)).map((record) => summaryOf(record.id))),
       get: async (id) => ({ session: await summaryOf(id), events: (await store.get(id)).events }),
       update: async (id, patch) => {
+        await listedProject(patch.projectId)
         await store.update(id, patch)
         return summaryOf(id)
       },
@@ -186,7 +235,7 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
         }
         emit({ type: 'session.removed', sessionId: id })
       },
-      listProjects: () => store.listProjects(),
+      listProjects: () => listProjectsWithCounts(store, projectStore),
     },
     async startTurn(sessionId, rawOptions) {
       if (claimed.has(sessionId) || active.bySession(sessionId) !== undefined) {

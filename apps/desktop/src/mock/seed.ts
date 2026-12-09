@@ -1,11 +1,15 @@
 import type { ModelSummary, ProjectSummary, Settings } from '@sirus/app-api'
 
-export const INBOX_ID = 'p_inbox'
+export const GENERAL_ID = 'general'
 
-export const SEED_PROJECTS: readonly ProjectSummary[] = [
-  { id: INBOX_ID, name: 'Inbox', sessionCount: 0, needsYou: 0 },
-  { id: 'p_research', name: 'Research', sessionCount: 0, needsYou: 0 },
-  { id: 'p_code', name: 'Code', sessionCount: 0, needsYou: 0 },
+/** A project before its chat counts are worked out. */
+export type MockProjectRow = Pick<ProjectSummary, 'id' | 'name' | 'folder' | 'kind'>
+
+/** A fake General plus two folder projects, under a made-up home. */
+export const SEED_PROJECT_ROWS: readonly MockProjectRow[] = [
+  { id: GENERAL_ID, name: 'General', folder: '/Users/demo/SIRUS/General', kind: 'general' },
+  { id: 'p_research', name: 'Research', folder: '/Users/demo/SIRUS/Research', kind: 'folder' },
+  { id: 'p_code', name: 'Code', folder: '/Users/demo/Projects/code', kind: 'folder' },
 ]
 
 const GIB = 1024 ** 3

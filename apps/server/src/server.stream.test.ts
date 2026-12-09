@@ -36,6 +36,27 @@ describe('GET /api/stream', () => {
     await until(() => t.core.subscriberCount() === 0)
   })
 
+  it('tells every stream when a project is made, renamed and removed', async () => {
+    const changed: string[] = []
+    const removed: string[] = []
+    const close = t.client.stream(
+      () => undefined,
+      () => undefined,
+      {
+        onProjectChanged: (project) => changed.push(`${project.name}:${project.kind}`),
+        onProjectRemoved: (id) => removed.push(id),
+      },
+    )
+    await until(() => t.core.subscriberCount() === 1)
+    const made = await t.client.createProject({ mode: 'create', name: 'Site' })
+    await t.client.renameProject(made.id, 'Website')
+    await t.client.removeProject(made.id)
+    await until(() => changed.length === 2 && removed.length === 1)
+    expect(changed).toEqual(['Site:folder', 'Website:folder'])
+    expect(removed).toEqual([made.id])
+    close()
+  })
+
   it('tells every stream when a session is removed', async () => {
     const removed: string[] = []
     const close = t.client.stream(

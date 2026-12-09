@@ -1,9 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeEventSource, session, startedEvent } from './fixtures.js'
+import type { ProjectSummary } from './schemas.js'
 import { openStream, type StreamStatus } from './stream.js'
 
 function open(
-  extra: { onStatus?: (s: StreamStatus) => void; onSessionRemoved?: (id: string) => void } = {},
+  extra: {
+    onStatus?: (s: StreamStatus) => void
+    onSessionRemoved?: (id: string) => void
+    onProjectChanged?: (project: ProjectSummary) => void
+    onProjectRemoved?: (id: string) => void
+  } = {},
 ) {
   const onEvent = vi.fn()
   const onSession = vi.fn()
@@ -48,6 +54,29 @@ describe('openStream', () => {
     source?.emit('session-removed', '{bad')
     expect(onSessionRemoved).toHaveBeenCalledTimes(1)
     expect(onSessionRemoved).toHaveBeenCalledWith('s1')
+  })
+
+  it('delivers validated project-changed and project-removed frames, and skips bad ones', () => {
+    const onProjectChanged = vi.fn()
+    const onProjectRemoved = vi.fn()
+    open({ onProjectChanged, onProjectRemoved })
+    const source = FakeEventSource.instances[0]
+    const project = {
+      id: 'p',
+      name: 'P',
+      sessionCount: 1,
+      needsYou: 0,
+      folder: '/h/P',
+      kind: 'folder',
+    }
+    source?.emit('project-changed', JSON.stringify(project))
+    source?.emit('project-changed', JSON.stringify({ id: 'p' }))
+    source?.emit('project-removed', JSON.stringify({ projectId: 'p' }))
+    source?.emit('project-removed', '{bad')
+    expect(onProjectChanged).toHaveBeenCalledTimes(1)
+    expect(onProjectChanged).toHaveBeenCalledWith(project)
+    expect(onProjectRemoved).toHaveBeenCalledWith('p')
+    expect(onProjectRemoved).toHaveBeenCalledTimes(1)
   })
 
   it('skips malformed and invalid frames', () => {

@@ -54,7 +54,7 @@ describe('startServer', () => {
     const health = await client.health()
     expect(health).toMatchObject({ ok: false, version: '9.9.9', runtime: { reachable: false } })
     const session = await client.createSession({ title: 'Real' })
-    expect(session).toMatchObject({ title: 'Real', projectId: 'Inbox', state: 'idle' })
+    expect(session).toMatchObject({ title: 'Real', projectId: 'general', state: 'idle' })
   })
 
   it('makes ~/SIRUS Workspace under the injected home, not inside the data folder', async () => {

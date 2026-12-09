@@ -36,7 +36,7 @@ describe('helpers', () => {
 
   it('derives live project counts', () => {
     const rows = deriveProjects(
-      [{ id: 'p', name: 'P', sessionCount: 0, needsYou: 0 }],
+      [{ id: 'p', name: 'P', sessionCount: 0, needsYou: 0, folder: '/demo/p', kind: 'folder' }],
       [s('a', 'p', 'waiting_approval'), s('b', 'p', 'done'), s('c', 'q', 'idle')],
     )
     expect(rows[0]).toMatchObject({ sessionCount: 2, needsYou: 1 })

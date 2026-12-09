@@ -21,7 +21,9 @@ function registerProjects(server: McpServer, core: SirusCore): void {
   server.registerTool(
     'sirus_list_projects',
     {
-      description: "List SIRUS's projects with how many sessions each holds.",
+      description:
+        "List SIRUS's projects: each has an id, a name, the folder SIRUS works in for it, a kind " +
+        "('general' for broad requests, 'folder' for a project folder) and how many sessions it holds.",
       inputSchema: z.strictObject({}),
     },
     async () => {

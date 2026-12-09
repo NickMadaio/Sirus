@@ -39,6 +39,9 @@ export function createCoreSwitch(initial: SirusCore): CoreSwitch {
     get sessions() {
       return current.sessions
     },
+    get projects() {
+      return current.projects
+    },
     async startTurn(sessionId, options) {
       if (changing) {
         throw conflict('Settings are being saved. Try again in a moment.')

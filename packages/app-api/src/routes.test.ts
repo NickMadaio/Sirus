@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { ROUTES, buildPath } from './routes.js'
 import {
   AnswerBodySchema,
+  CreateProjectBodySchema,
   DEFAULT_SHORTCUT,
+  RenameProjectBodySchema,
   SettingsSchema,
   StartTurnBodySchema,
 } from './schemas.js'
@@ -25,12 +27,28 @@ describe('ROUTES', () => {
     expect(new Set(table).size).toBe(table.length)
     expect(table).toContain('POST /api/turns/:turnId/answer')
     expect(table).toContain('DELETE /api/sessions/:id')
-    expect(table).toHaveLength(33)
+    expect(table).toContain('POST /api/projects')
+    expect(table).toContain('PATCH /api/projects/:id')
+    expect(table).toContain('DELETE /api/projects/:id')
+    expect(table).toHaveLength(36)
   })
 
   it('carries body schemas only where the doc has bodies', () => {
     expect(ROUTES.startTurn.body).toBe(StartTurnBodySchema)
     expect('body' in ROUTES.health).toBe(false)
+  })
+})
+
+describe('project bodies', () => {
+  it('accepts create and select, and rejects a mix or a missing part', () => {
+    const parse = (body: unknown) => CreateProjectBodySchema.safeParse(body).success
+    expect(parse({ mode: 'create', name: 'Site' })).toBe(true)
+    expect(parse({ mode: 'create', name: 'Site', parent: '/h/Work' })).toBe(true)
+    expect(parse({ mode: 'select', folder: '/h/repo', name: 'Repo' })).toBe(true)
+    expect(parse({ mode: 'select', name: 'Repo' })).toBe(false)
+    expect(parse({ mode: 'create', folder: '/h/repo' })).toBe(false)
+    expect(parse({ mode: 'other', name: 'x' })).toBe(false)
+    expect(RenameProjectBodySchema.safeParse({ name: '' }).success).toBe(false)
   })
 })
 

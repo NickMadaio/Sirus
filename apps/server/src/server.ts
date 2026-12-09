@@ -1,11 +1,11 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { STREAM_PATH } from '@sirus/app-api'
-import type { SirusCore } from '@sirus/runtime'
+import type { ProjectWithCount, SirusCore } from '@sirus/runtime'
 import type { SetupService } from '@sirus/setup'
 import type { BrainService } from './brain-service.js'
 import { HttpError, toHttpError } from './errors.js'
-import { toApiSession } from './mappers.js'
+import { toApiProject, toApiSession } from './mappers.js'
 import { createHandlers, type Handler } from './handlers.js'
 import { parseJson, readBody, requireJsonBody, sendError, sendJson } from './http.js'
 import { compileRoutes, resolveRoute, type RouteMatch } from './router.js'
@@ -59,6 +59,19 @@ interface Context {
 
 const noLogger: Logger = { error: () => undefined }
 
+/** Tell a stream about a project change, with how many of its chats wait on the user. */
+async function announceProject(
+  core: SirusCore,
+  project: ProjectWithCount,
+  connection: SseConnection,
+): Promise<void> {
+  try {
+    connection.project(toApiProject(project, await core.sessions.list(project.id)))
+  } catch {
+    // A failed lookup skips this frame; the app reads the list again on its next change.
+  }
+}
+
 export function createAppServer(options: AppServerOptions): AppServer {
   const token = options.token ?? generateToken()
   const logger = options.logger ?? noLogger
@@ -96,6 +109,10 @@ export function createAppServer(options: AppServerOptions): AppServer {
         connection.turn({ sessionId: event.sessionId, event: event.event })
       } else if (event.type === 'session.removed') {
         connection.sessionRemoved(event.sessionId)
+      } else if (event.type === 'project') {
+        void announceProject(options.core, event.project, connection)
+      } else if (event.type === 'project.removed') {
+        connection.projectRemoved(event.projectId)
       } else {
         connection.session(toApiSession(event.session))
       }

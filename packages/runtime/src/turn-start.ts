@@ -19,12 +19,14 @@ import {
 import { layoutHistory } from '@sirus/loop'
 import type { ActiveTurns } from './active-turns.js'
 import { buildAttempt, type AttemptSpec } from './attempt.js'
-import type { Assembly, SirusCoreDeps } from './assemble.js'
+import type { Assembly, ScopedTools, SirusCoreDeps } from './assemble.js'
 import type { ConcreteSkill, SirusCoreConfig } from './config.js'
 import { createDelegation } from './delegation.js'
 import { createEventFeed } from './feed.js'
 import { escalationOffer, selectTarget, type ColdOffer, type SelectInput } from './orchestration.js'
 import type { PendingAsks } from './pending-asks.js'
+import { scopeFor, type TurnScope } from './project-scope.js'
+import type { ProjectStore } from './project-store.js'
 import { announcingAsk } from './announcing-ask.js'
 import { SAVED_CHARS_PER_TOKEN, SAVED_HISTORY_SHARE, historyBudgetChars } from './history.js'
 import { pumpTurn } from './pump.js'
@@ -51,6 +53,7 @@ export interface StartContext {
   readonly config: SirusCoreConfig
   readonly deps: SirusCoreDeps
   readonly store: SessionStore
+  readonly projects: ProjectStore
   readonly active: ActiveTurns
   readonly pending: PendingAsks
   readonly routing: Routing
@@ -83,6 +86,22 @@ function systemPrompt(ctx: StartContext, skill: Parameters<typeof promptForSkill
   const prompt = promptForSkill(skill)
   if (!on) return prompt
   return prompt === undefined ? ORCHESTRATOR_PROMPT : `${prompt}\n${ORCHESTRATOR_PROMPT}`
+}
+
+/** The tools a turn's skill picks from: the shared kit, with the coding tools made for its folder. */
+const kitOf = (assembly: Assembly, scoped: ScopedTools): Assembly['kit'] => ({
+  ...assembly.kit,
+  coding: scoped.coding,
+})
+
+/** The folder a session's project gives its turns, made on first use. */
+async function turnScope(ctx: StartContext, projectId: string): Promise<TurnScope> {
+  const project = await ctx.projects.ensure(projectId)
+  return scopeFor({
+    project,
+    generalFolder: await ctx.projects.generalFolder(),
+    workspaceRoots: ctx.config.workspaceRoots,
+  })
 }
 
 /** The attempt a yes would run: a failure to set it up means the turn carries on as it was. */
@@ -136,7 +155,7 @@ function setupAttempts(
     )
   }
   const base: readonly ToolDefinition[] =
-    ctx.deps.tools ?? toolsForSkill(spec.skill, assembly.kit, computerTools).list()
+    ctx.deps.tools ?? toolsForSkill(spec.skill, kitOf(assembly, spec.scoped), computerTools).list()
   const delegate =
     orchestrator && ctx.deps.tools === undefined
       ? [
@@ -146,6 +165,7 @@ function setupAttempts(
             targetInput: select.targetInput,
             view: select.routed.view,
             roles: ctx.routing.roles,
+            scoped: spec.scoped,
             parent: { turnId: spec.turnId, cwd: spec.cwd, text: spec.text },
             parentTarget: () => current,
           }),
@@ -205,6 +225,7 @@ async function choose(
   options: ParsedOptions,
   signal: AbortSignal,
   orchestrator: boolean,
+  cwd: string,
 ): Promise<Chosen> {
   const { assembly, config } = ctx
   const targetInput: TargetInput = {
@@ -226,7 +247,7 @@ async function choose(
     ctx.routing.decide({
       text: options.text,
       attachments: options.attachments,
-      cwd: config.workspaceRoots[0] ?? '/',
+      cwd,
       skill: options.skill,
       orchestrator,
       signal,
@@ -343,10 +364,16 @@ function launch(ctx: StartContext, job: Launch) {
 /** The text of what a turn pins in the window: the skill's prompt and the tools' schemas. */
 function pinnedText(
   ctx: StartContext,
-  spec: { readonly skill: ConcreteSkill; readonly systemPrompt: string | undefined },
+  spec: {
+    readonly skill: ConcreteSkill
+    readonly systemPrompt: string | undefined
+    readonly scoped: ScopedTools
+  },
   computerTools: readonly ToolDefinition[] | undefined,
 ): string {
-  const tools = ctx.deps.tools ?? toolsForSkill(spec.skill, ctx.assembly.kit, computerTools).list()
+  const tools =
+    ctx.deps.tools ??
+    toolsForSkill(spec.skill, kitOf(ctx.assembly, spec.scoped), computerTools).list()
   return `${spec.systemPrompt ?? ''}\n${JSON.stringify(tools.map((tool) => tool.spec))}`
 }
 
@@ -389,14 +416,16 @@ async function prepare(
   extra: { readonly ask: Ask | undefined; readonly signal: AbortSignal },
 ) {
   const orchestrator = options.orchestrator === true
-  const chosen = await choose(ctx, options, extra.signal, orchestrator)
+  const scope = await turnScope(ctx, session.projectId)
+  const chosen = await choose(ctx, options, extra.signal, orchestrator, scope.cwd)
   if (extra.signal.aborted) throw new SirusError('cancelled', 'Cancelled')
   const { skill } = chosen.routed.decision
   const spec = {
     assembly: ctx.assembly,
     turnId,
     projectId: session.projectId,
-    cwd: ctx.config.workspaceRoots[0] ?? '/',
+    cwd: scope.cwd,
+    scoped: ctx.assembly.scoped(scope),
     history: session.history,
     text: options.text,
     skill,

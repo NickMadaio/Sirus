@@ -61,6 +61,7 @@ describe('the assembled policy', () => {
       '/d/server.json',
       '/d/settings.json',
       '/d/sessions',
+      '/d/projects.json',
       '/d/checkpoints',
       '/d/trash',
       '/d/mcp-tasks',

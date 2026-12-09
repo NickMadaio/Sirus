@@ -1,5 +1,18 @@
 // The composition root: one `createSirusCore(config)` that the CLI and the HTTP server both use.
-export { createSirusCore, type SirusCore, type SirusCoreSessions } from './core.js'
+export {
+  createSirusCore,
+  type SirusCore,
+  type SirusCoreProjects,
+  type SirusCoreSessions,
+} from './core.js'
+export {
+  CreateProjectInputSchema,
+  GENERAL_PROJECT,
+  ProjectRecordSchema,
+  type CreateProjectInput,
+  type ProjectRecord,
+  type ProjectWithCount,
+} from './project-store.js'
 export {
   RUNTIME_KINDS,
   SKILLS,

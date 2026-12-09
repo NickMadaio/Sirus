@@ -9,7 +9,9 @@ import { Sidebar } from './Sidebar.js'
 afterEach(cleanup)
 
 const NOW = Date.parse('2026-12-09T12:00:00.000Z')
-const projects: ProjectSummary[] = [{ id: 'p1', name: 'One', sessionCount: 2, needsYou: 0 }]
+const projects: ProjectSummary[] = [
+  { id: 'p1', name: 'One', sessionCount: 2, needsYou: 0, folder: '/demo/p1', kind: 'folder' },
+]
 const make = (id: string, state: SessionSummary['state'] = 'done'): SessionSummary => ({
   id,
   title: `Chat ${id}`,
