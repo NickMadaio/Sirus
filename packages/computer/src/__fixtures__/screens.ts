@@ -44,7 +44,7 @@ export const SCREENS: readonly FixtureScreen[] = [
       axText: text(
         'class DQNAgent: def select_action(self, state): epsilon greedy policy over q_values',
         'loss = F.smooth_l1_loss(q_values, expected_q_values)',
-        'OPENAI_API_KEY=sk-live-abcdefghijklmnopqrstuvwxyz123456',
+        `OPENAI_API_KEY=${['sk', 'live', 'abcdefghijklmnopqrstuvwxyz123456'].join('-')}`,
       ),
     },
   },

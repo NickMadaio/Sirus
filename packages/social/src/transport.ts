@@ -8,8 +8,7 @@ import {
 import type { FetchFn, SocialClock, SourceId, WebHit, WebSearchFn } from './types.js'
 
 /** Honest and non-personal: names the product and nothing about the user. */
-export const USER_AGENT =
-  'SIRUS/0.1 (local assistant; read-only social search)'
+export const USER_AGENT = 'SIRUS/0.1 (local assistant; read-only social search)'
 const REQUEST_TIMEOUT_MS = 10_000
 const MAX_BODY_BYTES = 2_000_000
 const MAX_REDIRECTS = 3
