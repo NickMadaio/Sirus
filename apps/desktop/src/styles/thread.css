@@ -394,7 +394,7 @@
   animation: pulse 1.4s ease-in-out infinite;
 }
 .progress-failed {
-  color: var(--red);
+  color: var(--text-soft);
 }
 .progress-failed .progress-dot {
   background: var(--red);
