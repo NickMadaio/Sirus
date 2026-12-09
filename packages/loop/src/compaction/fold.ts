@@ -1,0 +1,43 @@
+import type { ChatMessage } from '@sirus/contracts'
+import { layoutHistory, type Group } from './layout.js'
+
+export interface FoldPlan {
+  /** The first message, kept as it is. Absent when it was already trimmed away. */
+  readonly head: ChatMessage | undefined
+  /** What gets summarized, oldest first: any earlier breadcrumb is part of it. */
+  readonly middle: readonly ChatMessage[]
+  /** The last `keepTurns` turns, kept word for word. */
+  readonly keep: readonly ChatMessage[]
+  readonly from: number
+  readonly to: number
+}
+
+/**
+ * Decide what to summarize. The first message and the last `keepTurns` turns stay; everything
+ * between (and any earlier breadcrumb) is the middle. Groups are whole turns, so a tool call is
+ * never separated from its result. `undefined` when no whole turn is left to fold.
+ */
+export function planFold(
+  history: readonly ChatMessage[],
+  lastTurn: number,
+  keepTurns: number,
+): FoldPlan | undefined {
+  const groups = layoutHistory(history, lastTurn)
+  const turns = groups.flatMap((group) => (group.kind === 'turn' ? [group] : []))
+  const kept: ReadonlySet<Group> = new Set(turns.slice(-Math.max(1, keepTurns)))
+  const first = groups[0]
+  const anchor = first?.kind === 'turn' && !kept.has(first) ? first : undefined
+  const folded = groups.filter((group) => group !== anchor && !kept.has(group))
+  const foldedTurns = folded.flatMap((group) => (group.kind === 'turn' ? [group] : []))
+  const lastFolded = foldedTurns[foldedTurns.length - 1]
+  if (lastFolded === undefined) return undefined
+  const crumbs = folded.flatMap((group) => (group.kind === 'breadcrumb' ? [group.crumb] : []))
+  const start = anchor?.number ?? crumbs[0]?.from ?? foldedTurns[0]?.number ?? lastFolded.number
+  return {
+    head: anchor?.messages[0],
+    middle: [...(anchor?.messages.slice(1) ?? []), ...folded.flatMap((group) => group.messages)],
+    keep: turns.filter((turn) => kept.has(turn)).flatMap((turn) => turn.messages),
+    from: start,
+    to: Math.max(lastFolded.number, ...crumbs.map((crumb) => crumb.to)),
+  }
+}

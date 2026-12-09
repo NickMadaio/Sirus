@@ -12,3 +12,4 @@ export { labelFor, noteForTool, progressNote, summarizeContent } from './notes.j
 export { DEFAULT_TOOL_TIMEOUT_MS, runTool } from './run-tool.js'
 export { actionSchema, strategyFor } from './modes/index.js'
 export type { CallModeStrategy, ModelReply, ParsedReply, RequestState } from './modes/index.js'
+export * from './compaction/index.js'
