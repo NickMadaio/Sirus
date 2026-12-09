@@ -53,3 +53,10 @@ export {
 export { createDefaultProfile, type DefaultProfileInputs } from './default-profile.js'
 export { exchangeMessages, historyBudgetChars, trimHistory } from './history.js'
 export { formatBytes } from './format-bytes.js'
+export {
+  DEFAULT_OLLAMA_URL,
+  normalizeOllamaHost,
+  ollamaUrlFromEnv,
+  resolveSirusHome,
+  type PathEnv,
+} from './env-defaults.js'

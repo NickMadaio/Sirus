@@ -1,0 +1,24 @@
+{
+  "name": "@sirus/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The SIRUS core as a local HTTP + SSE server for the desktop app (127.0.0.1 only, token auth).",
+  "bin": {
+    "sirus-server": "./dist/bin.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/bin.js"
+  },
+  "dependencies": {
+    "@sirus/app-api": "workspace:*",
+    "@sirus/contracts": "workspace:*",
+    "@sirus/runtime": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}

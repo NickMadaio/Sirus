@@ -1,0 +1,137 @@
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { parseArgs } from './args.js'
+import {
+  assertValidSettings,
+  defaultSettings,
+  defaultWorkspace,
+  toCoreConfig,
+} from './settings-config.js'
+import { createFileSettingsStore } from './settings-store.js'
+import { DEFAULT_SETTINGS } from './testing/harness.js'
+
+let dir: string
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'sirus-settings-'))
+})
+afterEach(async () => {
+  await rm(dir, { recursive: true, force: true })
+})
+
+describe('file settings store', () => {
+  it('falls back to defaults for a missing or broken file', async () => {
+    const path = join(dir, 's.json')
+    const store = createFileSettingsStore({ path, defaults: DEFAULT_SETTINGS })
+    expect(await store.load()).toEqual(DEFAULT_SETTINGS)
+    await writeFile(path, '{not json')
+    expect(await store.load()).toEqual(DEFAULT_SETTINGS)
+    await writeFile(path, '{"orchestrator":"yes"}')
+    expect(await store.load()).toEqual(DEFAULT_SETTINGS)
+  })
+
+  it('validates before writing and tells the owner after', async () => {
+    const path = join(dir, 'nested', 's.json')
+    const onSaved = vi.fn()
+    const store = createFileSettingsStore({
+      path,
+      defaults: DEFAULT_SETTINGS,
+      validate: (settings) => {
+        if (settings.orchestrator) throw new Error('no')
+      },
+      onSaved,
+    })
+    await expect(store.save({ ...DEFAULT_SETTINGS, orchestrator: true })).rejects.toThrow('no')
+    await expect(readFile(path, 'utf8')).rejects.toThrow()
+    expect(onSaved).not.toHaveBeenCalled()
+    const saved = await store.save({ ...DEFAULT_SETTINGS, shortcut: 'Control+K' })
+    expect(onSaved).toHaveBeenCalledWith(saved)
+    expect((await store.load()).shortcut).toBe('Control+K')
+  })
+})
+
+describe('settings to core config', () => {
+  it('defaults from OLLAMA_HOST and SIRUS_SEARXNG_URL', () => {
+    expect(defaultSettings({ OLLAMA_HOST: 'box' }).runtime.baseUrl).toBe('http://box:11434')
+    expect(defaultSettings({ SIRUS_SEARXNG_URL: 'http://s:1' }).search.searxngUrl).toBe(
+      'http://s:1',
+    )
+    expect(defaultSettings({}).search).toEqual({ ddgs: true })
+  })
+
+  it('builds config with keys from the environment, never the settings', () => {
+    const config = toCoreConfig(
+      {
+        ...DEFAULT_SETTINGS,
+        defaultModel: 'm',
+        search: { searxngUrl: 'http://s:1', ddgs: false },
+        workspaceRoots: ['/w', ''],
+      },
+      '/data',
+      { SIRUS_BRAVE_API_KEY: 'b', SIRUS_TAVILY_API_KEY: 't', SIRUS_OPENAI_API_KEY: 'k' },
+    )
+    expect(config).toEqual({
+      runtime: { kind: 'ollama', baseUrl: 'http://127.0.0.1:11434', apiKey: 'k' },
+      dataDir: '/data',
+      workspaceRoots: ['/w'],
+      searxngUrl: 'http://s:1',
+      ddgs: false,
+      search: { braveApiKey: 'b', tavilyApiKey: 't' },
+      defaultModel: 'm',
+    })
+  })
+
+  it('uses a workspace inside the data folder when none is set, and rejects bad values', () => {
+    expect(toCoreConfig(DEFAULT_SETTINGS, '/data', {}).workspaceRoots).toEqual([
+      defaultWorkspace('/data'),
+    ])
+    expect(() => {
+      assertValidSettings(DEFAULT_SETTINGS, '/data', {})
+    }).not.toThrow()
+    expect(() => {
+      assertValidSettings({ ...DEFAULT_SETTINGS, workspaceRoots: ['relative'] }, '/data', {})
+    }).toThrow()
+    expect(() => {
+      assertValidSettings(
+        { ...DEFAULT_SETTINGS, runtime: { kind: 'ollama', baseUrl: 'nope' } },
+        '/data',
+        {},
+      )
+    }).toThrow()
+  })
+})
+
+describe('parseArgs', () => {
+  it('reads the flags and SIRUS_PORT', () => {
+    expect(
+      parseArgs(
+        [
+          '--port',
+          '8123',
+          '--data-dir',
+          '/d',
+          '--dev-origin',
+          'http://localhost:5173/x',
+          '--dev-origin',
+          'http://127.0.0.1:5173',
+        ],
+        {},
+      ),
+    ).toEqual({
+      port: 8123,
+      dataDir: '/d',
+      devOrigins: ['http://localhost:5173', 'http://127.0.0.1:5173'],
+    })
+    expect(parseArgs([], { SIRUS_PORT: '9001' }).port).toBe(9001)
+    expect(parseArgs(['--port', '1'], { SIRUS_PORT: '9001' }).port).toBe(1)
+    expect(parseArgs([], {})).toEqual({ port: undefined, dataDir: undefined, devOrigins: [] })
+  })
+
+  it('rejects unknown flags, missing values and bad ports', () => {
+    expect(() => parseArgs(['--nope', '1'], {})).toThrow('Unknown option')
+    expect(() => parseArgs(['--port'], {})).toThrow('needs a value')
+    expect(() => parseArgs(['--port', 'x'], {})).toThrow()
+    expect(() => parseArgs(['--dev-origin', 'not a url'], {})).toThrow()
+  })
+})
