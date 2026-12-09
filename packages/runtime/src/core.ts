@@ -8,6 +8,7 @@ import { SirusCoreConfigSchema, type SirusCoreConfig, type SirusCoreConfigInput 
 import { summarizeModels, type ModelsReport } from './models-summary.js'
 import { createPendingAsks } from './pending-asks.js'
 import { trackOwnership } from './owned-provider.js'
+import { createRosterCache } from './roster-cache.js'
 import { createRouting } from './routing.js'
 import { createSessionNotes } from './session-memory.js'
 import { createSessionStore, type SessionPatch, type SessionStore } from './session-store.js'
@@ -115,8 +116,10 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
     const running = turn === undefined ? undefined : { state: turn.state, turnId: turn.turnId }
     return toSummary(await store.read(id), running)
   }
+  const roster = createRosterCache(assembly.provider, () => assembly.clock.now())
   const routing = createRouting({
     provider: assembly.provider,
+    roster,
     profiles: assembly.profiles,
     clock: assembly.clock,
     keepAliveSeconds: config.keepAliveSeconds,
@@ -136,6 +139,7 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
   const stopWatching = watchOwnership(assembly, ownership)
   const startContext: StartContext = {
     assembly,
+    roster,
     config,
     deps,
     store,

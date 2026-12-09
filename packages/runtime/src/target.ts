@@ -9,6 +9,7 @@ import {
 import { keepAliveFor, type Ownership, type ProfileStore } from '@sirus/models'
 import { createDefaultProfile } from './default-profile.js'
 import { checkLoadSafety, type LoadRefusalReason } from './load-guard.js'
+import type { RosterCache } from './roster-cache.js'
 
 /** A load the guard refused. `overridable` means `allowColdLoad` would have let it through. */
 export class LoadRefusedError extends SirusError {
@@ -37,7 +38,15 @@ export interface TargetInput {
   readonly numCtx: number | undefined
   /** Which loaded models SIRUS itself loaded. Told about every look and every cold load. */
   readonly ownership?: Ownership
+  /** What is installed, kept for a short while; without it the runtime is asked every turn. */
+  readonly roster?: RosterCache
 }
+
+const installed = (input: TargetInput): Promise<readonly ModelInfo[]> =>
+  input.roster === undefined ? input.provider.listModels() : input.roster.list()
+
+const detailsOf = (input: TargetInput, name: string) =>
+  input.roster === undefined ? input.provider.showModel(name) : input.roster.show(name)
 
 /** Everything decided before a turn starts: which model, how much context, what to tell the user. */
 export interface TurnTarget {
@@ -74,7 +83,7 @@ async function firstChatModel(
   loaded: readonly LoadedModel[],
 ): Promise<string | undefined> {
   for (const model of loaded) {
-    const details = await input.provider.showModel(model.name).catch(() => undefined)
+    const details = await detailsOf(input, model.name).catch(() => undefined)
     if (details?.capabilities.embedding !== true) return model.name
   }
   return undefined
@@ -99,8 +108,7 @@ async function profileFor(
     model: info.name,
   })
   if (stored !== undefined) return { profile: stored, measured: true }
-  const thinkingCapable = await provider
-    .showModel(info.name)
+  const thinkingCapable = await detailsOf(input, info.name)
     .then((details) => details.capabilities.thinking)
     .catch(() => false)
   const profile = createDefaultProfile({
@@ -128,11 +136,14 @@ export async function planTarget(
   roster: readonly ModelInfo[],
   loaded: readonly LoadedModel[],
 ): Promise<TargetPlan> {
-  const info = roster.find((model) => model.name === name)
+  const known = roster.find((model) => model.name === name)
+  // A model pulled in the last moments is not in a kept list: look again before saying it is missing.
+  const looked = known === undefined ? await input.roster?.refresh() : undefined
+  const info = known ?? looked?.find((model) => model.name === name)
   if (info === undefined) {
     throw new SirusError(
       'model_not_found',
-      `Model "${name}" is not installed.${describeInstalled(roster)}`,
+      `Model "${name}" is not installed.${describeInstalled(looked ?? roster)}`,
     )
   }
   const hit = loaded.find((model) => model.name === info.name)
@@ -147,7 +158,7 @@ export async function planTarget(
  */
 export async function resolveTarget(input: TargetInput): Promise<TurnTarget> {
   const { provider } = input
-  const [roster, residentAll] = await Promise.all([provider.listModels(), provider.loadedModels()])
+  const [roster, residentAll] = await Promise.all([installed(input), provider.loadedModels()])
   const loaded = provider.kind === 'ollama' ? residentAll : []
   const name = await chooseName(input, residentAll)
   const { info, hit, profile, measured, numCtx } = await planTarget(input, name, roster, loaded)

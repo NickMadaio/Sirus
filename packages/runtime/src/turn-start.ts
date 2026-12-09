@@ -28,6 +28,7 @@ import type { PendingAsks } from './pending-asks.js'
 import { announcingAsk } from './announcing-ask.js'
 import { SAVED_CHARS_PER_TOKEN, SAVED_HISTORY_SHARE, historyBudgetChars } from './history.js'
 import { pumpTurn } from './pump.js'
+import type { RosterCache } from './roster-cache.js'
 import type { Routed, Routing } from './routing.js'
 import type { SessionNotes } from './session-memory.js'
 import { createSessionLookupTool } from './session-lookup-tool.js'
@@ -53,6 +54,8 @@ export interface StartContext {
   readonly active: ActiveTurns
   readonly pending: PendingAsks
   readonly routing: Routing
+  /** What is installed, kept briefly, so the first word does not wait on the runtime's list. */
+  readonly roster: RosterCache
   /** Which loaded models SIRUS itself loaded. */
   readonly ownership: Ownership
   /** The brain's session notes, when there is a brain. */
@@ -204,14 +207,6 @@ async function choose(
   orchestrator: boolean,
 ): Promise<Chosen> {
   const { assembly, config } = ctx
-  const routed = await ctx.routing.decide({
-    text: options.text,
-    attachments: options.attachments,
-    cwd: config.workspaceRoots[0] ?? '/',
-    skill: options.skill,
-    orchestrator,
-    signal,
-  })
   const targetInput: TargetInput = {
     provider: assembly.provider,
     profiles: assembly.profiles,
@@ -223,8 +218,25 @@ async function choose(
     model: options.model,
     numCtx: options.numCtx,
     ownership: ctx.ownership,
+    roster: ctx.roster,
   }
-  const base = await resolveTarget(targetInput)
+  // The router's look at the models and the model the turn would use do not depend on each other,
+  // so they run side by side; both finish before either's failure is reported.
+  const [decided, resolved] = await Promise.allSettled([
+    ctx.routing.decide({
+      text: options.text,
+      attachments: options.attachments,
+      cwd: config.workspaceRoots[0] ?? '/',
+      skill: options.skill,
+      orchestrator,
+      signal,
+    }),
+    resolveTarget(targetInput),
+  ])
+  if (decided.status === 'rejected') throw decided.reason
+  if (resolved.status === 'rejected') throw resolved.reason
+  const routed = decided.value
+  const base = resolved.value
   const select: SelectInput = {
     assembly,
     routing: ctx.routing,
