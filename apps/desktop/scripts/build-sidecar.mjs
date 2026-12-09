@@ -1,5 +1,5 @@
 // Builds the SIRUS core server as a Node single executable application (SEA) and writes it to
-// src-tauri/binaries/sirus-server-<target-triple>, where Tauri's `bundle.externalBin` expects it.
+// "src-tauri/binaries/SIRUS Core-<target-triple>", where Tauri's `bundle.externalBin` expects it.
 //
 //   pnpm -F @sirus/desktop build:sidecar
 //
@@ -24,6 +24,9 @@ const entry = join(root, 'apps', 'server', 'src', 'bin.ts')
 const workDir = join(root, 'apps', 'desktop', 'node_modules', '.cache', 'sidecar')
 const binDir = join(root, 'apps', 'desktop', 'src-tauri', 'binaries')
 const seaCache = join(root, 'apps', 'desktop', '.cache', 'sea-node')
+// The name Activity Monitor shows. Must match `externalBin` in src-tauri/tauri.bundle.conf.json
+// and `SIDECAR` in src-tauri/src/core_sidecar.rs. ("SIRUS Helper" is the computer-use helper.)
+const SIDECAR_NAME = 'SIRUS Core'
 const SEA_FUSE = 'NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2'
 
 // Tauri names sidecars by Rust target triple. Derived from Node, so no Rust is needed here.
@@ -129,7 +132,10 @@ async function main() {
   mkdirSync(workDir, { recursive: true })
   mkdirSync(binDir, { recursive: true })
   const script = join(workDir, 'server.cjs')
-  const output = join(binDir, `sirus-server-${triple}${process.platform === 'win32' ? '.exe' : ''}`)
+  const output = join(
+    binDir,
+    `${SIDECAR_NAME}-${triple}${process.platform === 'win32' ? '.exe' : ''}`,
+  )
   await bundle(script)
   makeSea(node, script, output)
   resign(output)

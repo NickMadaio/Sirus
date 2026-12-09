@@ -13,7 +13,7 @@ describe('moduleDirOf', () => {
   it('is the folder of the executable inside a single executable app', () => {
     const dir = moduleDirOf('file:///anything/else.js', {
       sea: true,
-      execPath: '/Apps/SIRUS.app/Contents/MacOS/sirus-server',
+      execPath: '/Apps/SIRUS.app/Contents/MacOS/SIRUS Core',
     })
     expect(dir).toBe('/Apps/SIRUS.app/Contents/MacOS')
   })

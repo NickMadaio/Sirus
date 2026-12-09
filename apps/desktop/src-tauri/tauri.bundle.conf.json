@@ -1,5 +1,5 @@
 {
   "bundle": {
-    "externalBin": ["binaries/sirus-server"]
+    "externalBin": ["binaries/SIRUS Core"]
   }
 }

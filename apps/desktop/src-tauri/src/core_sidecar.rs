@@ -64,6 +64,10 @@ impl CoreState {
     }
 }
 
+/// The bundled core's file name, which is also what Activity Monitor shows. It must match
+/// `externalBin` in `tauri.bundle.conf.json`. ("SIRUS Helper" is the computer-use helper.)
+const SIDECAR: &str = "SIRUS Core";
+
 /// How to start the core.
 #[derive(Debug, PartialEq)]
 enum Launch {
@@ -124,7 +128,7 @@ fn spawn_command(app: &AppHandle) -> Result<tauri_plugin_shell::process::Command
         }
         // Packaged: a Node SEA binary declared in `bundle.externalBin` (see the README).
         Launch::Sidecar => shell
-            .sidecar("sirus-server")
+            .sidecar(SIDECAR)
             .map(|c| c.args(server_args()))
             .map_err(|e| format!("no core server found: {e}")),
     }

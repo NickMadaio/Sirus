@@ -28,10 +28,10 @@ an in-memory mock core; add `?mock=1` to force it.
   (`src/bridge/tauri.ts`). The server is stopped on quit.
   - Development: `node apps/server/dist/bin.js`, or set `SIRUS_SERVER_ENTRY` to
     another entry (and `SIRUS_NODE` to a Node binary).
-  - Packaged: a release build runs the bundled `sirus-server` (a Node single
+  - Packaged: a release build runs the bundled `SIRUS Core` (a Node single
     executable, so no repo and no system Node). `pnpm app:build` first runs
     `pnpm -F @sirus/desktop build:sidecar` (esbuild bundle, then `node --build-sea`, then an
-    ad hoc `codesign` on macOS) into `src-tauri/binaries/sirus-server-<target-triple>`
+    ad hoc `codesign` on macOS) into `src-tauri/binaries/SIRUS Core-<target-triple>`
     (git-ignored), then builds the app with `src-tauri/tauri.bundle.conf.json`, which adds
     `bundle.externalBin`. That config is separate so `cargo test` and `pnpm app:dev` need no
     sidecar. The Node that becomes the executable must be an official build (nodejs.org or
