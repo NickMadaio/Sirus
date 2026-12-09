@@ -1,7 +1,8 @@
 import { realpathSync } from 'node:fs'
 import { lookup as dnsLookup } from 'node:dns/promises'
 import { totalmem } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import {
   SirusError,
   randomIdGen,
@@ -52,6 +53,8 @@ import {
   type UrlProvenance,
 } from './url-provenance.js'
 import { createGetTimeTool } from './chat-tools.js'
+import { computerAvailability } from './computer-availability.js'
+import { createComputerKit, type ComputerKitOptions } from './computer-kit.js'
 import type { SirusCoreConfig } from './config.js'
 import type { ToolKit } from './skills.js'
 
@@ -77,6 +80,8 @@ export interface SirusCoreDeps {
   readonly webClock?: WebClock
   /** Offer exactly these tools in every turn, whatever the skill (demos and tests). */
   readonly tools?: readonly ToolDefinition[]
+  /** Replace how the computer helper is started and found (tests). Nothing real runs otherwise. */
+  readonly computerHelper?: Pick<ComputerKitOptions, 'connect' | 'exists' | 'sleep'>
 }
 
 export interface DataDirs {
@@ -187,6 +192,9 @@ const PROTECTED_DATA_ENTRIES = [
   'checkpoints',
   'trash',
   'mcp-tasks',
+  // The app grants and the helper: a model that could edit these could grant itself any app.
+  'computer-grants.json',
+  'helpers',
 ] as const
 
 /**
@@ -263,6 +271,15 @@ export function assemble(config: SirusCoreConfig, deps: SirusCoreDeps = {}): Ass
       x: { enabled: config.social?.x === true },
     }),
   )
+  const computer = createComputerKit({
+    availability: computerAvailability(config.computer?.enabled === true, platform.os.platform),
+    dataDir: config.dataDir,
+    helperPath: config.computer?.helperPath,
+    env: platform.env,
+    moduleDir: dirname(fileURLToPath(import.meta.url)),
+    clock,
+    ...deps.computerHelper,
+  })
   return {
     clock,
     idGen: deps.idGen ?? randomIdGen,
@@ -276,6 +293,7 @@ export function assemble(config: SirusCoreConfig, deps: SirusCoreDeps = {}): Ass
       getTime: createGetTimeTool(clock),
       coding,
       web: observeSearchResults([...createWebTools({ search, reader }), social], provenance),
+      computer,
     },
     reader,
     provenance,

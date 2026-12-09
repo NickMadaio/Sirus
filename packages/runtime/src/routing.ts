@@ -31,6 +31,8 @@ export interface RoutingDeps {
   readonly roles: RoleAssignments | undefined
   /** The user's changes to the policy table (settings data). */
   readonly policy: unknown
+  /** Whether the computer skill can run. When it cannot, nothing is routed to it on its own. */
+  readonly computerAvailable?: boolean
 }
 
 export interface DecideInput {
@@ -118,9 +120,16 @@ function loadPolicy(raw: unknown): { table: PolicyTable; warning: string | undef
   }
 }
 
+/** The table without the rules that send requests to the computer skill. */
+export function withoutComputerRules(table: PolicyTable): PolicyTable {
+  return { ...table, rules: table.rules.filter((rule) => rule.skill !== 'computer') }
+}
+
 /** The router's view of this machine: its policy, its models, and the routing decision. */
 export function createRouting(deps: RoutingDeps): Routing {
-  const { table, warning } = loadPolicy(deps.policy)
+  const loaded = loadPolicy(deps.policy)
+  const { warning } = loaded
+  const table = deps.computerAvailable === false ? withoutComputerRules(loaded.table) : loaded.table
   const isChat = chatFilter(deps.provider)
   async function view(signal?: AbortSignal): Promise<ModelView> {
     const { provider } = deps
@@ -154,7 +163,11 @@ export function createRouting(deps: RoutingDeps): Routing {
     if (!input.orchestrator) return { decision: await route({ features, table }), view: undefined }
     const models = await view(input.signal).catch(() => undefined)
     const router = models === undefined ? undefined : routerModelFrom(models, deps)
-    const decision = await route({ features, table, router, signal: input.signal })
+    const asked = await route({ features, table, router, signal: input.signal })
+    // A router model may name the computer skill although it cannot run: use the table instead.
+    const strayed =
+      asked.skill === 'computer' && explicit === undefined && deps.computerAvailable === false
+    const decision = strayed ? await route({ features, table }) : asked
     return { decision, view: models }
   }
   return { table, roles: deps.roles, warning, view, decide }

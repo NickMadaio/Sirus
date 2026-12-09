@@ -46,7 +46,7 @@ export interface RouterModel {
 
 const SYSTEM_PROMPT = [
   'You route one user request. Answer with JSON only.',
-  'skill: chat (conversation, no tools), code (files, code, shell, git), research (look things up on the web).',
+  'skill: chat (conversation, no tools), code (files, code, shell, git), research (look things up on the web), computer (use apps on this Mac: open, click, type, read the screen).',
   'role: small (short or simple), standard (analysis, writing), large (hard, long, many steps), coder (code), vision (images).',
   'confidence: 0 to 1, how sure you are.',
 ].join('\n')

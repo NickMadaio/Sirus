@@ -1,9 +1,11 @@
 import {
+  toIsoTimestamp,
   toSirusError,
   type ChatMessage,
   type TurnDeps,
   type TurnEvent,
   type RunTurn,
+  type TurnEventPayload,
   type TurnInput,
   type TurnResult,
 } from '@sirus/contracts'
@@ -13,6 +15,7 @@ import type { ConcreteSkill } from './config.js'
 import type { EventFeed } from './feed.js'
 import { exchangeMessages, historyBudgetChars, trimHistory } from './history.js'
 import type { SessionStore } from './session-store.js'
+import type { SideChannel } from './side-channel.js'
 
 const DEFAULT_TITLE = 'New chat'
 const TITLE_CHARS = 60
@@ -35,6 +38,8 @@ export interface PumpJob {
   readonly publish: (event: TurnEvent) => void
   /** Called once the turn is saved, just before the feed ends: the session is free again. */
   readonly release: () => void
+  /** Events from tools that ask the user themselves; they join the turn's stream in order. */
+  readonly side?: SideChannel
 }
 
 /** A research answer lists exactly the pages `read_page` returned. Other skills pass through. */
@@ -73,21 +78,34 @@ async function commit(job: PumpJob, seen: readonly TurnEvent[], result: TurnResu
 /**
  * Drive one turn to its end: stream the loop's events into the feed, the session log, the trace
  * and the subscribers, then save the history for the next turn. Never rejects; it runs whether
- * or not anyone reads the feed.
+ * or not anyone reads the feed. Events of the turn itself are numbered here, so cards a tool
+ * asks for in the middle of a step keep the sequence gapless.
  */
 export async function pumpTurn(job: PumpJob): Promise<TurnResult | undefined> {
   const { assembly, input, deps } = job
   let seen: readonly TurnEvent[] = []
   let result: TurnResult | undefined
   let writes: readonly Promise<void>[] = []
+  let seq = 0
+  const take = (event: TurnEvent): void => {
+    seen = [...seen, event]
+    if (event.type === 'final') result = event.result
+    writes = [...writes, recordEvent(job, event)]
+    job.feed.push(event)
+    job.publish(event)
+  }
+  const mine = (event: TurnEvent): boolean =>
+    event.turnId === input.turnId && event.parentId === undefined
+  job.side?.attach((payload: TurnEventPayload) => {
+    const ts = toIsoTimestamp(assembly.clock.now())
+    take({ ...payload, turnId: input.turnId, seq, ts })
+    seq += 1
+  })
   try {
     for await (const raw of (job.run ?? assembly.runTurn)(input, deps)) {
       const event = withSources(raw, seen, job)
-      seen = [...seen, event]
-      if (event.type === 'final') result = event.result
-      writes = [...writes, recordEvent(job, event)]
-      job.feed.push(event)
-      job.publish(event)
+      take(mine(event) ? { ...event, seq } : event)
+      if (mine(event)) seq += 1
     }
   } catch (error) {
     assembly.trace.write({

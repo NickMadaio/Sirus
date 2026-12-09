@@ -14,7 +14,7 @@ const Count = z.number().int().nonnegative()
 export const SessionStateSchema = z.union([TurnStateSchema, z.literal('idle')])
 export type SessionState = z.infer<typeof SessionStateSchema>
 
-export const SKILLS = ['auto', 'chat', 'research', 'code'] as const
+export const SKILLS = ['auto', 'chat', 'research', 'code', 'computer'] as const
 export const SkillSchema = z.enum(SKILLS)
 export type Skill = z.infer<typeof SkillSchema>
 
@@ -103,6 +103,8 @@ export const SettingsSchema = z.object({
   workspaceRoots: z.array(z.string()),
   /** Search X (Twitter) in social search. Off unless true. */
   socialX: z.boolean().optional(),
+  /** Let SIRUS use apps on this Mac (macOS only; it asks per app). Off unless true. */
+  computerUse: z.boolean().optional(),
   /** Which roster model plays each router role. A role left out is picked automatically. */
   roles: z.partialRecord(ModelRoleSchema, z.string().min(1)).optional(),
   /** The user's changes to the router's policy table. A bad one is ignored with a notice. */

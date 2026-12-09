@@ -67,17 +67,17 @@ function scriptedRouter(): { readonly router: RouterModel; readonly asked: () =>
   return { router: { provider, model: 'small:4b', numCtx: 16_384 }, asked: () => asked }
 }
 
-describe('M7 acceptance 1: 40 labelled requests', () => {
-  it('has 40 labelled requests across all three skills', () => {
-    expect(ROUTING_CASES).toHaveLength(40)
-    for (const skill of ['chat', 'code', 'research'] as const) {
-      expect(ROUTING_CASES.filter((c) => c.skill === skill).length).toBeGreaterThanOrEqual(10)
+describe('M7 acceptance 1: 48 labelled requests', () => {
+  it('has 48 labelled requests across all four skills', () => {
+    expect(ROUTING_CASES).toHaveLength(48)
+    for (const skill of ['chat', 'code', 'research', 'computer'] as const) {
+      expect(ROUTING_CASES.filter((c) => c.skill === skill).length).toBeGreaterThanOrEqual(8)
     }
   })
 
-  it('the policy table alone picks the right skill at least 90% and an acceptable role at least 80%', async () => {
+  it('the policy table alone picks the right skill at least 95% and an acceptable role at least 80%', async () => {
     const result = await score()
-    expect(result.skillRate).toBeGreaterThanOrEqual(0.9)
+    expect(result.skillRate).toBeGreaterThanOrEqual(0.95)
     expect(result.roleRate).toBeGreaterThanOrEqual(0.8)
     expect(result.decisions.every((d) => d.source === 'table')).toBe(true)
   })

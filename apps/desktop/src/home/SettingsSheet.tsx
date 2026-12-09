@@ -162,6 +162,16 @@ export function SettingsSheet({ settings, models, onSave, onClose }: Props) {
               />
               <span>Include X (Twitter) in social search</span>
             </label>
+            <label class="check">
+              <input
+                type="checkbox"
+                checked={draft.computerUse === true}
+                onChange={(e) => {
+                  setDraft({ ...draft, computerUse: e.currentTarget.checked })
+                }}
+              />
+              <span>Let SIRUS use apps on this Mac (asks per app)</span>
+            </label>
             {MODEL_ROLES.map((role) => (
               <Field
                 key={role}

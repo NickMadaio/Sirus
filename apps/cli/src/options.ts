@@ -14,7 +14,7 @@ export const ProbeOptionsSchema = z.object({
 })
 
 export const ChatOptionsSchema = z.object({
-  skill: z.enum(['auto', 'chat', 'code', 'research']).default('auto'),
+  skill: z.enum(['auto', 'chat', 'code', 'research', 'computer']).default('auto'),
   workspace: z.string().min(1).optional(),
   demoTools: z.boolean().default(false),
   model: z.string().min(1).optional(),
@@ -22,6 +22,7 @@ export const ChatOptionsSchema = z.object({
   mode: ModeSchema.optional(),
   yes: z.boolean().default(false),
   orchestrator: z.boolean().default(false),
+  computer: z.boolean().default(false),
 })
 
 export const TraceListOptionsSchema = z.object({

@@ -50,13 +50,25 @@ export const SirusCoreConfigSchema = z.strictObject({
   social: z.strictObject({ x: z.boolean().default(false) }).optional(),
   /** The user's changes to the router's policy table (validated by the router package). */
   routerPolicy: z.unknown().optional(),
+  /** Computer use (macOS only). Off unless the user turns it on; asks per app either way. */
+  computer: z
+    .strictObject({
+      enabled: z.boolean().default(false),
+      /** The native helper's executable. When absent SIRUS looks in the usual places. */
+      helperPath: z
+        .string()
+        .min(1)
+        .refine(isAbsolute, { error: 'must be an absolute path' })
+        .optional(),
+    })
+    .optional(),
 })
 
 export type SirusCoreConfig = z.output<typeof SirusCoreConfigSchema>
 export type SirusCoreConfigInput = z.input<typeof SirusCoreConfigSchema>
 
 /** The skills a turn can run with. `auto` picks one from the message (the router's policy table). */
-export const SKILLS = ['auto', 'chat', 'code', 'research'] as const
+export const SKILLS = ['auto', 'chat', 'code', 'research', 'computer'] as const
 export const SkillSchema = z.enum(SKILLS)
 export type Skill = z.infer<typeof SkillSchema>
 export type ConcreteSkill = Exclude<Skill, 'auto'>

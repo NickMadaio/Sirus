@@ -19,8 +19,9 @@ export interface RoutingCase {
 const CHAT: readonly ModelRole[] = ['small', 'standard']
 const CODE: readonly ModelRole[] = ['coder', 'standard', 'large']
 const RESEARCH: readonly ModelRole[] = ['standard', 'large']
+const COMPUTER: readonly ModelRole[] = ['standard', 'large']
 
-/** 40 requests, labelled by hand. Three of them are ones the keyword table cannot settle. */
+/** 48 requests, labelled by hand. Three of them are ones the keyword table cannot settle. */
 export const ROUTING_CASES: readonly RoutingCase[] = [
   { text: 'hi', skill: 'chat', roles: CHAT },
   { text: 'thanks, that helped a lot', skill: 'chat', roles: CHAT },
@@ -112,6 +113,22 @@ export const ROUTING_CASES: readonly RoutingCase[] = [
     skill: 'research',
     roles: RESEARCH,
     router: { skill: 'research', role: 'standard', confidence: 0.75 },
+  },
+  { text: 'open Safari and go to the weather page', skill: 'computer', roles: COMPUTER },
+  { text: 'open the Notes app and add a reminder to buy milk', skill: 'computer', roles: COMPUTER },
+  { text: 'click on the Save button in this window', skill: 'computer', roles: COMPUTER },
+  { text: 'what is on my screen right now?', skill: 'computer', roles: COMPUTER },
+  { text: 'switch to Slack and read my latest message', skill: 'computer', roles: COMPUTER },
+  {
+    text: 'in the Mail app, find the email from Sam and archive it',
+    skill: 'computer',
+    roles: COMPUTER,
+  },
+  { text: 'turn up the volume in System Settings', skill: 'computer', roles: COMPUTER },
+  {
+    text: 'use my mac to show the Downloads folder in Finder',
+    skill: 'computer',
+    roles: COMPUTER,
   },
   {
     text: 'what is in this picture?',

@@ -9,6 +9,8 @@ export interface CoreChoices {
   readonly allowLoad?: boolean | undefined
   /** Offer only the demo tools, whatever the skill. */
   readonly demoTools?: boolean | undefined
+  /** Let SIRUS use apps on this Mac (`--computer`). */
+  readonly computer?: boolean | undefined
 }
 
 const present = (value: string | undefined): string | undefined =>
@@ -34,6 +36,7 @@ export function createCliCore(ctx: CommandContext, choices: CoreChoices = {}): S
         ...(tavily === undefined ? {} : { tavilyApiKey: tavily }),
       },
       allowColdLoad: choices.allowLoad === true,
+      ...(choices.computer === true ? { computer: { enabled: true } } : {}),
     },
     {
       clock: env.clock,

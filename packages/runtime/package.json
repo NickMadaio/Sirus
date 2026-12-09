@@ -21,6 +21,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@sirus/computer": "workspace:*",
     "@sirus/contracts": "workspace:*",
     "@sirus/loop": "workspace:*",
     "@sirus/models": "workspace:*",

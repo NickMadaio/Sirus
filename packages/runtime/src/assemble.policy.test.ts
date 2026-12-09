@@ -64,6 +64,8 @@ describe('the assembled policy', () => {
       '/d/checkpoints',
       '/d/trash',
       '/d/mcp-tasks',
+      '/d/computer-grants.json',
+      '/d/helpers',
     ])
   })
 

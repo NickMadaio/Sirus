@@ -408,6 +408,9 @@ importers:
 
   packages/runtime:
     dependencies:
+      '@sirus/computer':
+        specifier: workspace:*
+        version: link:../computer
       '@sirus/contracts':
         specifier: workspace:*
         version: link:../contracts

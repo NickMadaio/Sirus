@@ -99,6 +99,7 @@ describe('settings to core config', () => {
       search: { braveApiKey: 'b', tavilyApiKey: 't' },
       defaultModel: 'm',
       social: { x: false },
+      computer: { enabled: false },
     })
   })
 
@@ -119,6 +120,28 @@ describe('settings to core config', () => {
       roles: { coder: 'qwen3-coder', small: 'phi' },
       routerPolicy: { rules: [] },
     })
+  })
+
+  it('computer use is off by default, and the setting turns it on for the core', () => {
+    expect(defaultSettings({}).computerUse).toBeUndefined()
+    const off = toCoreConfig(DEFAULT_SETTINGS, '/data', {}, '/h')
+    expect(off).toMatchObject({ computer: { enabled: false } })
+    const on = toCoreConfig({ ...DEFAULT_SETTINGS, computerUse: true }, '/data', {}, '/h')
+    expect(on).toMatchObject({ computer: { enabled: true } })
+    expect(() => {
+      assertValidSettings({ ...DEFAULT_SETTINGS, computerUse: true }, '/data', {}, '/h')
+    }).not.toThrow()
+  })
+
+  it('saves and loads computerUse, and refuses a value that is not a boolean', async () => {
+    const path = join(dir, 'computer.json')
+    const store = createFileSettingsStore({ path, defaults: DEFAULT_SETTINGS })
+    await store.save({ ...DEFAULT_SETTINGS, computerUse: true })
+    expect((await store.load()).computerUse).toBe(true)
+    expect(SettingsSchema.safeParse({ ...DEFAULT_SETTINGS, computerUse: 'yes' }).success).toBe(
+      false,
+    )
+    expect(SettingsSchema.parse(DEFAULT_SETTINGS).computerUse).toBeUndefined()
   })
 
   it('knows every router role, refuses an unknown one, and survives a bad policy', () => {

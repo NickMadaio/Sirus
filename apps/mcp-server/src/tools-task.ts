@@ -12,7 +12,9 @@ export const RunTaskArgsSchema = z.strictObject({
   skill: z
     .enum(SKILLS)
     .optional()
-    .describe('chat, code, research, or auto (default: SIRUS picks from the prompt).'),
+    .describe(
+      'chat, code, research, computer (use apps on this Mac; only when the owner turned it on), or auto (default: SIRUS picks from the prompt).',
+    ),
   model: z.string().min(1).optional().describe('An installed model name; see sirus_models.'),
   numCtx: z.number().int().min(512).optional().describe('Context size in tokens.'),
   projectId: z.string().min(1).optional().describe('A project id from sirus_list_projects.'),

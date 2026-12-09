@@ -108,6 +108,7 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
     keepAliveSeconds: config.keepAliveSeconds,
     roles: config.roles,
     policy: config.routerPolicy,
+    computerAvailable: assembly.kit.computer.availability.available,
   })
   const emitSession = (id: string): void => {
     void summaryOf(id).then(
@@ -191,6 +192,7 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
     },
     async close() {
       for (const id of claimed) active.bySession(id)?.controller.abort()
+      assembly.kit.computer.close()
       await assembly.trace.close().catch(() => undefined)
     },
   }

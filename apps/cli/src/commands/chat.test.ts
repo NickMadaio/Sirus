@@ -466,3 +466,32 @@ describe('type check helpers', () => {
     expect(provider.id).toBe(narrowed.id)
   })
 })
+
+describe('sirus chat --computer', () => {
+  it('explains that computer use is macOS only elsewhere, and sends no request', async () => {
+    const result = await chat(['--computer', '--skill', 'computer', 'look at my screen'])
+    expect(result.code).not.toBe(0)
+    expect(result.err).toContain('only available on macOS')
+    expect(result.provider.requests()).toHaveLength(0)
+  })
+
+  it('is off on a Mac unless --computer is given', async () => {
+    const result = await chat(['--skill', 'computer', 'look at my screen'], {
+      env: { platform: 'darwin' },
+    })
+    expect(result.code).not.toBe(0)
+    expect(result.err).toContain('--computer')
+    expect(result.provider.requests()).toHaveLength(0)
+  })
+
+  it('offers the computer tools for the session when it is given, without starting a helper', async () => {
+    const result = await chat(['--computer', '--skill', 'computer', '--mode', 'native', 'hi'], {
+      env: { platform: 'darwin' },
+      script: [say('Hello.')],
+    })
+    expect(result.code).toBe(0)
+    const names = (result.provider.requests()[0]?.tools ?? []).map((tool) => tool.name)
+    expect(names).toContain('computer_snapshot')
+    expect(names).toContain('computer_click')
+  })
+})

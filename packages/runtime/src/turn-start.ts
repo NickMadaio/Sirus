@@ -23,9 +23,11 @@ import { createDelegation } from './delegation.js'
 import { createEventFeed } from './feed.js'
 import { escalationOffer, selectTarget, type ColdOffer, type SelectInput } from './orchestration.js'
 import type { PendingAsks } from './pending-asks.js'
+import { announcingAsk } from './announcing-ask.js'
 import { pumpTurn } from './pump.js'
 import type { Routed, Routing } from './routing.js'
 import type { SessionRecord, SessionStore } from './session-store.js'
+import { createSideChannel, type SideChannel } from './side-channel.js'
 import { promptForSkill, toolsForSkill } from './skills.js'
 import { resolveTarget, type TargetInput, type TurnTarget } from './target.js'
 import { StartTurnOptionsSchema, type StartTurnOptions, type StartedTurn } from './turn-types.js'
@@ -90,6 +92,7 @@ interface TurnSetup {
 function setupAttempts(
   ctx: StartContext,
   spec: Omit<AttemptSpec, 'tools'>,
+  computerTools: readonly ToolDefinition[] | undefined,
   select: SelectInput,
   selection: Awaited<ReturnType<typeof selectTarget>>,
   orchestrator: boolean,
@@ -107,7 +110,7 @@ function setupAttempts(
     )
   }
   const base: readonly ToolDefinition[] =
-    ctx.deps.tools ?? toolsForSkill(spec.skill, assembly.kit).list()
+    ctx.deps.tools ?? toolsForSkill(spec.skill, assembly.kit, computerTools).list()
   const delegate =
     orchestrator && ctx.deps.tools === undefined
       ? [
@@ -235,6 +238,7 @@ interface Launch {
   readonly target: TurnTarget
   readonly text: string
   readonly release: () => void
+  readonly side: SideChannel
 }
 
 /** Register the turn as running and pump its events into the session; the turn runs from here. */
@@ -256,6 +260,7 @@ function launch(ctx: StartContext, job: Launch) {
     input: job.first.input,
     deps: job.first.deps,
     ...(plan === undefined ? {} : { run: () => runRouted(plan, assembly.runTurn) }),
+    side: job.side,
     skill: job.skill,
     priorHistory: job.session.history,
     firstTurn: job.session.turnIds.length === 0,
@@ -301,9 +306,22 @@ async function prepare(
     signal: extra.signal,
     drain: { drain: () => ctx.active.drain(turnId) },
   }
-  const setup = setupAttempts(ctx, spec, chosen.select, chosen.selection, orchestrator)
+  // The computer tools ask through this turn's `ask`; the grant file is read before they are used.
+  const side = createSideChannel()
+  const computerTools =
+    skill === 'computer' && ctx.deps.tools === undefined
+      ? await ctx.assembly.kit.computer.prepare(announcingAsk(spec.ask, side))
+      : undefined
+  const setup = setupAttempts(
+    ctx,
+    spec,
+    computerTools,
+    chosen.select,
+    chosen.selection,
+    orchestrator,
+  )
   traceRoute(ctx, turnId, chosen, orchestrator)
-  return { chosen, skill, orchestrator, ...setup }
+  return { chosen, skill, orchestrator, side, ...setup }
 }
 
 /** Start one turn: register it, route it, pick its model, and run it into the session. */
@@ -339,10 +357,10 @@ export async function beginTurn(
     active.remove(turnId)
     throw error
   }
-  const { chosen, skill, orchestrator, plan, first } = prepared
+  const { chosen, skill, orchestrator, plan, first, side } = prepared
   const { target } = chosen.selection
   const { feed, done } = launch(ctx, {
-    sessionId, session, first, plan, controller, skill, target, text: options.text, release,
+    sessionId, session, first, plan, controller, skill, target, text: options.text, release, side,
   }) // prettier-ignore
   ctx.emitSession(sessionId)
   const { decision } = chosen.routed

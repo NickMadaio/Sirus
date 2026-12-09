@@ -26,6 +26,18 @@ const CODE_PATTERNS = [
   String.raw`\brun (?:the|my|this) (?:tests?|script|build|command)\b`,
 ]
 
+const APPS = 'mail|safari|messages|finder|notes|calendar|reminders|slack|chrome|music|photos|zoom'
+
+/** Asks to operate apps or the screen. Only used when the computer skill is available. */
+const COMPUTER_PATTERNS = [
+  String.raw`\b(?:open|launch|quit|switch to) (?:the |my )?(?:${APPS})(?![\w./-])`,
+  String.raw`\b(?:in|using|with|from) (?:the |my )?(?:${APPS}) app\b`,
+  String.raw`\b(?:click|double-click|right-click) (?:on|the)\b`,
+  String.raw`\b(?:on|in|at) my (?:screen|desktop|mac|computer)\b`,
+  String.raw`\b(?:use|control|operate) my (?:mac|computer)\b`,
+  String.raw`\bsystem (?:settings|preferences)\b`,
+]
+
 const DEFAULT_POLICY_DATA = {
   rules: [
     {
@@ -35,6 +47,14 @@ const DEFAULT_POLICY_DATA = {
       role: 'vision',
       reason: 'an image is attached',
       priority: 90,
+    },
+    {
+      id: 'computer-words',
+      when: { patterns: COMPUTER_PATTERNS },
+      skill: 'computer',
+      role: 'standard',
+      reason: 'the request is about using apps on this Mac',
+      priority: 15,
     },
     {
       id: 'code-words',
@@ -96,7 +116,7 @@ const DEFAULT_POLICY_DATA = {
       priority: 1,
     },
   ],
-  skillRoles: { chat: 'small', code: 'coder', research: 'standard' },
+  skillRoles: { chat: 'small', code: 'coder', research: 'standard', computer: 'standard' },
   fallback: { skill: 'chat', role: 'standard', reason: 'no rule matched' },
 } as const
 

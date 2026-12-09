@@ -126,6 +126,31 @@ describe('HomeApp', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  it('turns computer use on and off from the settings sheet, off by default', async () => {
+    const store = draw()
+    await screen.findByText('Compare local embedding models')
+    fireEvent.click(screen.getByLabelText('Settings'))
+    const box = screen.getByLabelText<HTMLInputElement>(
+      'Let SIRUS use apps on this Mac (asks per app)',
+    )
+    expect(box.checked).toBe(false)
+    fireEvent.click(box)
+    fireEvent.click(screen.getByText('Save'))
+    await waitFor(() => {
+      expect(store.settings.value?.computerUse).toBe(true)
+    })
+    fireEvent.click(screen.getByLabelText('Settings'))
+    const again = screen.getByLabelText<HTMLInputElement>(
+      'Let SIRUS use apps on this Mac (asks per app)',
+    )
+    expect(again.checked).toBe(true)
+    fireEvent.click(again)
+    fireEvent.click(screen.getByText('Save'))
+    await waitFor(() => {
+      expect(store.settings.value?.computerUse).toBe(false)
+    })
+  })
+
   it('picks a model per router role, toggles X, and clears a role', async () => {
     const store = draw()
     await screen.findByText('Compare local embedding models')

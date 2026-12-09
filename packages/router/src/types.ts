@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 /** The skills a request can be routed to. They match the runtime's concrete skills. */
-export const ROUTER_SKILLS = ['chat', 'code', 'research'] as const
+export const ROUTER_SKILLS = ['chat', 'code', 'research', 'computer'] as const
 export const RouterSkillSchema = z.enum(ROUTER_SKILLS)
 export type RouterSkill = z.infer<typeof RouterSkillSchema>
 

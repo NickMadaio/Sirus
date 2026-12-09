@@ -201,6 +201,7 @@ export interface FakeEnvOptions {
   readonly fetch?: CliEnv['fetch']
   readonly isTty?: boolean
   readonly createTools?: CliEnv['createTools']
+  readonly platform?: CliEnv['platform']
 }
 
 const GIB = 1024 ** 3
@@ -210,7 +211,7 @@ export function createFakeEnv(options: FakeEnvOptions = {}): CliEnv {
   const provider = options.provider ?? createFakeProvider()
   return {
     vars: { SIRUS_HOME: tempHome(), ...options.vars },
-    platform: 'linux',
+    platform: options.platform ?? 'linux',
     homeDir: '/nowhere',
     cwd: '/work',
     isTty: options.isTty ?? false,

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { RouterSkill } from './types.js'
+import { RouterSkillSchema, type RouterSkill } from './types.js'
 
 export const ATTACHMENT_KINDS = ['image', 'pdf', 'code', 'text', 'other'] as const
 export type AttachmentKind = (typeof ATTACHMENT_KINDS)[number]
@@ -28,7 +28,7 @@ export const RequestFeaturesSchema = z.strictObject({
   attachments: z.array(z.enum(ATTACHMENT_KINDS)),
   gitRepo: z.boolean(),
   /** A skill the user asked for by name; it always wins. */
-  explicitSkill: z.enum(['chat', 'code', 'research']).optional(),
+  explicitSkill: RouterSkillSchema.optional(),
 })
 
 export type RequestFeatures = z.infer<typeof RequestFeaturesSchema>

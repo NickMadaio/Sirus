@@ -54,7 +54,7 @@ export function registerCommands(
     .argument('[prompt]', 'one prompt, then exit; without it, read lines from stdin')
     .option('--model <name>', 'model to use (default: the one model that is loaded)')
     .option('--num-ctx <tokens>', 'context window (default: the loaded one)')
-    .option('--skill <skill>', 'auto (default), chat, code or research')
+    .option('--skill <skill>', 'auto (default), chat, code, research or computer')
     .option('--workspace <dir>', 'the folder SIRUS may change (default: the current folder)')
     .option('--mode <mode>', 'call mode: native, json, text or chat')
     .option('--demo-tools', 'offer only the harmless demo tools (clock, calculator, echo)')
@@ -62,6 +62,7 @@ export function registerCommands(
       '--orchestrator',
       'let the router pick the model per request, and offer the delegate tool',
     )
+    .option('--computer', 'let SIRUS use apps on this Mac for this session (it asks per app)')
     .option('--yes', 'allow a cold load or a context change that reloads the model')
     .action(async (prompt: string | undefined, options: unknown, command: Command) => {
       exit.code = await chatCommand(contextFor(command, io, makeEnv), prompt, options)

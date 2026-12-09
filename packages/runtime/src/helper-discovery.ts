@@ -1,0 +1,41 @@
+import { join } from 'node:path'
+
+/** The helper's executable inside its app bundle, relative to the folder that holds the bundle. */
+export const HELPER_BINARY = join('SIRUS Helper.app', 'Contents', 'MacOS', 'sirus-helper')
+
+export const HELPER_ENV_VAR = 'SIRUS_HELPER_PATH'
+
+export const HELPER_MISSING_MESSAGE =
+  "The SIRUS helper isn't installed, so SIRUS can't use apps yet. Build it with helpers/mac/scripts/bundle.sh."
+
+export interface HelperLookup {
+  /** `computer.helperPath` from the config. */
+  readonly explicit?: string | undefined
+  readonly env: Readonly<Record<string, string | undefined>>
+  readonly dataDir: string
+  /** The folder this module lives in; a checkout is found relative to it. */
+  readonly moduleDir: string
+  readonly exists: (path: string) => boolean
+}
+
+const present = (value: string | undefined): string | undefined =>
+  value === undefined || value === '' ? undefined : value
+
+/**
+ * Where the helper may be, best first: the configured path, `SIRUS_HELPER_PATH`, the data
+ * folder, then a build inside the repository this code runs from. Pure; nothing is touched.
+ */
+export function helperCandidates(lookup: HelperLookup): readonly string[] {
+  const checkout = join(lookup.moduleDir, '..', '..', '..', 'helpers', 'mac', 'build')
+  return [
+    present(lookup.explicit),
+    present(lookup.env[HELPER_ENV_VAR]),
+    join(lookup.dataDir, 'helpers', HELPER_BINARY),
+    join(checkout, HELPER_BINARY),
+  ].filter((path): path is string => path !== undefined)
+}
+
+/** The first candidate that exists, or undefined when the helper is not installed. */
+export function discoverHelper(lookup: HelperLookup): string | undefined {
+  return helperCandidates(lookup).find((path) => lookup.exists(path))
+}
