@@ -58,7 +58,7 @@ async function chat(args: readonly string[], options: Scenario = {}) {
 
 describe('sirus chat with a prompt', () => {
   it('runs one turn with a tool, renders it, and says it used the default profile', async () => {
-    const result = await chat(['--mode', 'native', 'What is 17*23?'], {
+    const result = await chat(['--demo-tools', '--mode', 'native', 'What is 17*23?'], {
       script: [callTool('c1', 'calculate', { expr: '17*23' }), say('17 times 23 is 391.')],
     })
     expect(result.code).toBe(0)
@@ -110,7 +110,7 @@ describe('sirus chat with a prompt', () => {
   })
 
   it('exits non-zero when the turn does not finish', async () => {
-    const result = await chat(['--mode', 'native', 'hi'], {
+    const result = await chat(['--demo-tools', '--mode', 'native', 'hi'], {
       script: [
         callTool('c1', 'calculate', { expr: '1+1' }),
         callTool('c2', 'calculate', { expr: '1+1' }),
@@ -192,7 +192,7 @@ describe('sirus chat load safety', () => {
 
 describe('sirus chat keep_alive', () => {
   it('never shortens a model another app loaded: remaining time plus a margin', async () => {
-    const result = await chat(['--mode', 'native', 'What is 17*23?'], {
+    const result = await chat(['--demo-tools', '--mode', 'native', 'What is 17*23?'], {
       script: [callTool('c1', 'calculate', { expr: '17*23' }), say('391')],
     })
     // The fake model expires two hours after the fake clock: 7200 s + 60 s.
@@ -228,14 +228,16 @@ describe('sirus chat keep_alive', () => {
 })
 
 describe('sirus chat model choice and errors', () => {
-  it('needs --model when nothing or several models are loaded', async () => {
+  it('needs a model when nothing is loaded, and takes the first loaded one otherwise', async () => {
     const none = await chat(['hi'], { loaded: [] })
     expect(none.code).toBe(1)
-    expect(none.err).toContain('--model')
-    const two = await chat(['hi'], {
+    expect(none.err).toContain('No model was chosen')
+    const two = await chat(['--mode', 'chat', 'hi'], {
       loaded: [loadedModel('qwen:4b', 16384), loadedModel('other:1b', 4096)],
+      script: [say('ok')],
     })
-    expect(two.err).toContain('--model')
+    expect(two.code).toBe(0)
+    expect(two.provider.requests()[0]?.model).toBe('qwen:4b')
   })
 
   it('names the installed models when the choice is unknown', async () => {
@@ -276,7 +278,7 @@ describe('sirus chat REPL', () => {
   })
 
   it('keeps the tool calls and results of earlier turns in the history', async () => {
-    const result = await chat(['--mode', 'native'], {
+    const result = await chat(['--demo-tools', '--mode', 'native'], {
       script: [
         callTool('c1', 'calculate', { expr: '17*23' }),
         say('It is 391.'),
@@ -325,7 +327,7 @@ describe('sirus chat REPL', () => {
         return Promise.resolve(toolOk(`wrote ${text}`))
       },
     })
-    const result = await chat(['--mode', 'native'], {
+    const result = await chat(['--demo-tools', '--mode', 'native'], {
       script: [
         callTools([
           { id: 'c1', name: 'write_note', arguments: { text: 'alpha' } },
@@ -357,7 +359,7 @@ describe('sirus chat REPL', () => {
       run: () => Promise.resolve(toolOk('done')),
     })
     const toolCall = callTool('c1', 'danger', {})
-    const unclear = await chat(['--mode', 'native'], {
+    const unclear = await chat(['--demo-tools', '--mode', 'native'], {
       script: [toolCall, say('Could not.')],
       env: {
         lines: scriptedLines(['go', 'hmm', 'dunno', 'maybe later']),
@@ -366,7 +368,7 @@ describe('sirus chat REPL', () => {
     })
     expect(unclear.out).toContain('Nothing approved.')
     expect(unclear.out).toContain('→ denied all')
-    const ended = await chat(['--mode', 'native', 'go'], {
+    const ended = await chat(['--demo-tools', '--mode', 'native', 'go'], {
       script: [toolCall, say('Could not.')],
       env: { createTools: () => createToolRegistry([confirmTool]) },
     })
@@ -441,7 +443,11 @@ describe('sirus chat Ctrl+C', () => {
       env: { interrupts, lines, createTools: () => createToolRegistry([confirmTool]) },
     })
     const cap = captureIo()
-    const finished = run(['--no-color', 'chat', '--mode', 'native'], cap.io, () => env)
+    const finished = run(
+      ['--no-color', 'chat', '--demo-tools', '--mode', 'native'],
+      cap.io,
+      () => env,
+    )
     await until(() => cap.out().includes('Approve?'))
     interrupts.fire()
     await until(() => cap.out().includes('· cancelled'))

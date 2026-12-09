@@ -1,0 +1,93 @@
+import type { LoadedModel, ModelProfile, ModelProvider } from '@sirus/contracts'
+import {
+  discoverModels,
+  isStale,
+  profileKey,
+  type DiscoveredModel,
+  type ProfileStore,
+} from '@sirus/models'
+
+export interface ProfileSummary {
+  readonly callMode: string
+  readonly tier: string
+  readonly toolBudget: number
+  readonly stale: boolean
+}
+
+/** One installed model, with what is loaded and what the probe learned. */
+export interface ModelSummary {
+  readonly name: string
+  readonly sizeBytes: number
+  readonly family: string | null
+  readonly parameterSize: string | null
+  readonly quantization: string | null
+  readonly capabilities: readonly string[]
+  readonly usableForChat: boolean
+  readonly loaded: { readonly contextLength: number } | null
+  readonly profile: ProfileSummary | null
+}
+
+export interface ModelsReport {
+  readonly models: readonly ModelSummary[]
+  /** Models whose details could not be read. They never hide the others. */
+  readonly errors: readonly { readonly name: string; readonly message: string }[]
+}
+
+function summarize(profile: ModelProfile | undefined, digest: string): ProfileSummary | null {
+  if (profile === undefined) return null
+  return {
+    callMode: profile.callMode,
+    tier: profile.tier,
+    toolBudget: profile.toolBudget,
+    stale: isStale(profile, digest),
+  }
+}
+
+function capabilityNames(model: DiscoveredModel): readonly string[] {
+  const caps = model.details.capabilities
+  return (['tools', 'vision', 'thinking', 'embedding'] as const).filter((name) => caps[name])
+}
+
+function toSummary(
+  model: DiscoveredModel,
+  loaded: readonly LoadedModel[],
+  profile: ModelProfile | undefined,
+): ModelSummary {
+  const { info } = model
+  const hit = loaded.find((entry) => entry.name === info.name)
+  return {
+    name: info.name,
+    sizeBytes: info.sizeBytes,
+    family: info.family ?? model.details.families[0] ?? null,
+    parameterSize: info.parameterSize ?? null,
+    quantization: info.quantization ?? null,
+    capabilities: capabilityNames(model),
+    usableForChat: model.usableForChat,
+    loaded: hit === undefined ? null : { contextLength: hit.contextLength },
+    profile: summarize(profile, info.digest),
+  }
+}
+
+/** What is installed, what is loaded (Ollama only), and what each profile says. */
+export async function summarizeModels(
+  provider: ModelProvider,
+  profiles: ProfileStore,
+): Promise<ModelsReport> {
+  const [discovery, loaded] = await Promise.all([discoverModels(provider), provider.loadedModels()])
+  const resident = provider.kind === 'ollama' ? loaded : []
+  const models = await Promise.all(
+    discovery.models.map(async (model) => {
+      const key = profileKey({
+        digest: model.info.digest,
+        runtimeId: provider.id,
+        model: model.info.name,
+      })
+      const profile = await profiles.read(key).catch(() => undefined)
+      return toSummary(model, resident, profile)
+    }),
+  )
+  return {
+    models,
+    errors: discovery.errors.map((error) => ({ name: error.name, message: error.message })),
+  }
+}

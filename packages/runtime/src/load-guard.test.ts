@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { checkLoadSafety, type LoadGuardInput } from './load-guard.js'
-import { loadedModel, modelInfo } from './testing/fakes.js'
+import { loadedModel, modelInfo } from './testing/models.js'
 
 const GIB = 1024 ** 3
 const info = modelInfo('m:4b')
@@ -10,7 +10,7 @@ const base: LoadGuardInput = {
   loaded: [],
   roster: [info],
   totalMemBytes: 64 * GIB,
-  yes: false,
+  allowLoad: false,
 }
 
 describe('checkLoadSafety', () => {
@@ -19,7 +19,7 @@ describe('checkLoadSafety', () => {
     expect(result).toEqual({ proceed: true, notice: undefined })
   })
 
-  it('refuses a cold load without --yes and says what would happen', () => {
+  it('refuses a cold load without allowLoad and says what would happen', () => {
     const result = checkLoadSafety({
       ...base,
       loaded: [loadedModel('big:30b', 8192)],
@@ -31,7 +31,6 @@ describe('checkLoadSafety', () => {
     expect(result.refusal).toContain('m:4b is not loaded')
     expect(result.refusal).toMatch(/about \d+ s/)
     expect(result.refusal).toContain('big:30b')
-    expect(result.refusal).toContain('--yes')
   })
 
   it('says so when nothing else is loaded', () => {
@@ -40,74 +39,74 @@ describe('checkLoadSafety', () => {
     expect(result.refusal).toContain('Nothing else is loaded')
   })
 
-  it('refuses, even with --yes, a load that would need another app model unloaded', () => {
+  it('refuses, even with allowLoad, a load that would need another app model unloaded', () => {
     const result = checkLoadSafety({
       ...base,
       loaded: [loadedModel('big:30b', 8192)],
       totalMemBytes: 12 * GIB,
-      yes: true,
+      allowLoad: true,
     })
     if (result.proceed) throw new Error('expected a refusal')
     expect(result.overridable).toBe(false)
     expect(result.refusal).toContain('big:30b')
   })
 
-  it('allows a cold load with --yes', () => {
-    const result = checkLoadSafety({ ...base, yes: true })
+  it('allows a cold load with allowLoad', () => {
+    const result = checkLoadSafety({ ...base, allowLoad: true })
     expect(result.proceed && result.notice).toContain('Loading m:4b')
   })
 
-  it('refuses a context change that would reload, unless --yes', () => {
+  it('refuses a context change that would reload, unless allowLoad', () => {
     const loaded = [loadedModel('m:4b', 16384)]
     const refused = checkLoadSafety({ ...base, loaded, numCtx: 32768 })
     if (refused.proceed) throw new Error('expected a refusal')
     expect(refused.refusal).toContain('16384')
     expect(refused.refusal).toContain('32768')
     expect(refused.refusal).toContain('reloads')
-    const allowed = checkLoadSafety({ ...base, loaded, numCtx: 32768, yes: true })
+    const allowed = checkLoadSafety({ ...base, loaded, numCtx: 32768, allowLoad: true })
     expect(allowed.proceed && allowed.notice).toContain('Reloading')
   })
 
-  it('never lets --yes override what planLoad refuses', () => {
-    const tooBig = checkLoadSafety({ ...base, totalMemBytes: 2 * GIB, yes: true })
+  it('never lets allowLoad override what planLoad refuses', () => {
+    const tooBig = checkLoadSafety({ ...base, totalMemBytes: 2 * GIB, allowLoad: true })
     if (tooBig.proceed) throw new Error('expected a refusal')
     expect(tooBig.overridable).toBe(false)
-    const missing = checkLoadSafety({ ...base, roster: [], yes: true })
+    const missing = checkLoadSafety({ ...base, roster: [], allowLoad: true })
     if (missing.proceed) throw new Error('expected a refusal')
     expect(missing.refusal).toContain('not installed')
   })
 
-  it('never lets --yes reload a loaded model at a context that would evict another app model', () => {
+  it('never lets allowLoad reload a loaded model at a context that would evict another app model', () => {
     const result = checkLoadSafety({
       ...base,
       numCtx: 131072,
       loaded: [loadedModel('m:4b', 8192), loadedModel('big:30b', 8192)],
       totalMemBytes: 32 * GIB,
-      yes: true,
+      allowLoad: true,
     })
     if (result.proceed) throw new Error('expected a refusal')
     expect(result.overridable).toBe(false)
     expect(result.refusal).toContain('big:30b')
   })
 
-  it('refuses a reload that is too big for the runtime, even with --yes', () => {
+  it('refuses a reload that is too big for the runtime, even with allowLoad', () => {
     const result = checkLoadSafety({
       ...base,
       numCtx: 131072,
       loaded: [loadedModel('m:4b', 8192)],
       totalMemBytes: 4 * GIB,
-      yes: true,
+      allowLoad: true,
     })
     if (result.proceed) throw new Error('expected a refusal')
     expect(result.overridable).toBe(false)
   })
 
-  it('still allows a reload with --yes when the new context fits beside the others', () => {
+  it('still allows a reload with allowLoad when the new context fits beside the others', () => {
     const result = checkLoadSafety({
       ...base,
       numCtx: 32768,
       loaded: [loadedModel('m:4b', 8192)],
-      yes: true,
+      allowLoad: true,
     })
     expect(result.proceed && result.notice).toContain('Reloading')
   })

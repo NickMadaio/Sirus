@@ -1,8 +1,13 @@
 import { TIER_DEFAULTS, type ProbeTestResult } from '@sirus/contracts'
-import { DEFAULT_KEEP_ALIVE_SECONDS, createProfileStore, deriveTier } from '@sirus/models'
+import {
+  DEFAULT_KEEP_ALIVE_SECONDS,
+  createProfileStore,
+  deriveTier,
+  keepAliveFor,
+} from '@sirus/models'
 import { CliFailure, EXIT_REFUSED, parseCliInput } from '../cli-failure.js'
-import { keepAliveForRequest } from '../keep-alive.js'
-import { checkLoadSafety } from '../load-guard.js'
+import { checkLoadSafety } from '@sirus/runtime'
+import { loadRefusalText } from '../load-refusal.js'
 import { ProbeOptionsSchema } from '../options.js'
 import { createStyle } from '../render/style.js'
 import { fetchRuntimeVersion } from '../runtime-version.js'
@@ -44,12 +49,22 @@ export async function probeCommand(
         loaded,
         roster,
         totalMemBytes: ctx.env.totalMemBytes,
-        yes: options.yes,
+        allowLoad: options.yes,
       })
-      if (!safety.proceed) throw new CliFailure(safety.refusal, EXIT_REFUSED)
+      if (!safety.proceed) {
+        throw new CliFailure(loadRefusalText(safety.refusal, safety), EXIT_REFUSED)
+      }
       if (safety.notice !== undefined) io.stdout(`${safety.notice}\n`)
     }
-    const keepAlive = await keepAliveForRequest(ctx, info.name, loaded)
+    const keepAlive =
+      provider.kind === 'ollama'
+        ? keepAliveFor({
+            loaded,
+            model: info.name,
+            now: ctx.env.clock.now(),
+            configuredSeconds: DEFAULT_KEEP_ALIVE_SECONDS,
+          })
+        : undefined
     io.stdout(`Probing ${info.name} at ${String(numCtx)} tokens of context.\n`)
     const runtimeVersion = await fetchRuntimeVersion(ctx.runtime, ctx.env.fetch)
     const profile = await ctx.env.probe({

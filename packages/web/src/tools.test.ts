@@ -148,6 +148,35 @@ describe('page reader politeness', () => {
     expect(allowed.status).toBe(404)
   })
 
+  it('re-checks every redirect hop against the private-host block', async () => {
+    const calls: string[] = []
+    const redirecting = (location: string) => (input: string) => {
+      calls.push(input)
+      if (input.endsWith('/robots.txt')) return Promise.resolve(new Response('', { status: 404 }))
+      if (input === 'https://public.test/start') {
+        return Promise.resolve(new Response('', { status: 302, headers: { location } }))
+      }
+      return Promise.resolve(
+        new Response(ARTICLE_HTML, { headers: { 'content-type': 'text/html' } }),
+      )
+    }
+    const sneaky = createPageReader({
+      fetch: redirecting('http://169.254.169.254/latest/meta-data'),
+      clock: fakeClock(),
+    })
+    const blocked = await sneaky.read('https://public.test/start')
+    expect(blocked.verdict).toBe('blocked')
+    expect(blocked.note).toMatch(/private-network/)
+    expect(calls).not.toContain('http://169.254.169.254/latest/meta-data')
+    const friendly = createPageReader({
+      fetch: redirecting('/docs/caching'),
+      clock: fakeClock(),
+    })
+    const ok = await friendly.read('https://public.test/start')
+    expect(ok.verdict).toBe('ok')
+    expect(ok.finalUrl).toBe('https://public.test/docs/caching')
+  })
+
   it('can skip robots.txt, spaces requests per host and remembers bad pages', async () => {
     const clock = fakeClock()
     const fake = fakeFetch({

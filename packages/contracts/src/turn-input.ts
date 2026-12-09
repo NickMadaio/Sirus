@@ -46,6 +46,8 @@ export const TurnInputSchema = z.strictObject({
   history: z.array(ChatMessageSchema),
   /** The user's new message. */
   text: z.string().min(1),
+  /** Extra instructions for this turn (a skill's guidance), added after the mode's own prompt. */
+  systemPrompt: z.string().min(1).optional(),
   options: TurnOptionsSchema.optional(),
 })
 

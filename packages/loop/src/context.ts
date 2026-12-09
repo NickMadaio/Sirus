@@ -77,7 +77,9 @@ export function createContext(input: TurnInput, deps: TurnDeps): TurnContext {
 }
 
 export function initialState(ctx: TurnContext): LoopState {
-  const system = ctx.strategy.systemPrompt(ctx.specs)
+  const base = ctx.strategy.systemPrompt(ctx.specs)
+  const system =
+    ctx.input.systemPrompt === undefined ? base : `${base}\n\n${ctx.input.systemPrompt}`
   return {
     messages: openingMessages(ctx.input, system),
     callCounts: new Map(),

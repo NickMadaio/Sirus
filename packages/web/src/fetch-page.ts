@@ -1,4 +1,4 @@
-import { SirusError } from '@sirus/contracts'
+import { SirusError, isSirusError } from '@sirus/contracts'
 import type { FetchFn } from './types.js'
 
 export const BROWSER_USER_AGENT =
@@ -21,8 +21,19 @@ export interface FetchResult {
   readonly truncated: boolean
 }
 
+/** Returns why a URL must not be fetched (checked at every redirect hop), or undefined if it may be. */
+export type UrlGuard = (url: string) => string | undefined
+
+export const MAX_REDIRECTS = 5
+
 export interface FetchPageOptions {
   readonly fetch: FetchFn
+  /**
+   * Checked against every redirect target, so a public page cannot bounce the reader onto
+   * localhost or the private network. When set, redirects are followed here, not by `fetch`.
+   * A refused hop throws `policy_denied`.
+   */
+  readonly guard?: UrlGuard
   readonly signal?: AbortSignal
   readonly maxBytes?: number
   readonly timeoutMs?: number
@@ -75,17 +86,10 @@ export async function fetchPage(url: string, options: FetchPageOptions): Promise
   const timeout = AbortSignal.timeout(options.timeoutMs ?? FETCH_TIMEOUT_MS)
   const signal = options.signal === undefined ? timeout : AbortSignal.any([options.signal, timeout])
   try {
-    const response = await options.fetch(url, {
-      redirect: 'follow',
-      signal,
-      headers: {
-        'User-Agent': BROWSER_USER_AGENT,
-        Accept: 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5',
-        'Accept-Language': 'en-US,en;q=0.9',
-      },
-    })
-    return await toResult(url, response, options.maxBytes ?? MAX_BODY_BYTES)
+    const { response, finalUrl } = await requestFollowing(url, options, signal)
+    return await toResult(url, finalUrl, response, options.maxBytes ?? MAX_BODY_BYTES)
   } catch (error) {
+    if (isSirusError(error) && error.code === 'policy_denied') throw error
     if (options.signal?.aborted === true) throw new SirusError('cancelled', 'Page read cancelled.')
     if (timeout.aborted) throw new SirusError('timeout', `${url} did not answer in time.`)
     const detail = error instanceof Error ? error.message : String(error)
@@ -93,20 +97,70 @@ export async function fetchPage(url: string, options: FetchPageOptions): Promise
   }
 }
 
-async function toResult(url: string, response: Response, maxBytes: number): Promise<FetchResult> {
+const REQUEST_HEADERS = {
+  'User-Agent': BROWSER_USER_AGENT,
+  Accept: 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5',
+  'Accept-Language': 'en-US,en;q=0.9',
+}
+
+function refuse(target: string, reason: string): SirusError {
+  return new SirusError('policy_denied', `Redirect to ${target} was not followed: ${reason}`)
+}
+
+/** One GET; with a guard, redirects are followed by hand and every hop is checked first. */
+async function requestFollowing(
+  url: string,
+  options: FetchPageOptions,
+  signal: AbortSignal,
+): Promise<{ readonly response: Response; readonly finalUrl: string }> {
+  const { guard } = options
+  if (guard === undefined) {
+    const response = await options.fetch(url, {
+      redirect: 'follow',
+      signal,
+      headers: REQUEST_HEADERS,
+    })
+    return { response, finalUrl: response.url === '' ? url : response.url }
+  }
+  let current = url
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
+    const response = await options.fetch(current, {
+      redirect: 'manual',
+      signal,
+      headers: REQUEST_HEADERS,
+    })
+    const location = response.headers.get('location')
+    if (response.status < 300 || response.status >= 400 || location === null) {
+      return { response, finalUrl: current }
+    }
+    await response.body?.cancel().catch(() => undefined)
+    const target = new URL(location, current).toString()
+    const reason = guard(target)
+    if (reason !== undefined) throw refuse(target, reason)
+    current = target
+  }
+  throw new SirusError('tool_failed', `${url} redirected too many times.`)
+}
+
+async function toResult(
+  url: string,
+  finalUrl: string,
+  response: Response,
+  maxBytes: number,
+): Promise<FetchResult> {
   const header = response.headers.get('content-type') ?? ''
   const contentType = header.split(';')[0]?.trim().toLowerCase() ?? ''
   const early = sniffKind(contentType, '')
   if (early === 'pdf' || (early === 'other' && contentType !== '')) {
     await response.body?.cancel().catch(() => undefined)
-    return skipped(url, response, contentType, early)
+    return skipped(url, finalUrl, response, contentType, early)
   }
   const { bytes, truncated } = await readCapped(response, maxBytes)
   const head = decode(bytes.subarray(0, 64), header)
   const kind = sniffKind(contentType, head)
   const base = {
     url,
-    finalUrl: response.url === '' ? url : response.url,
+    finalUrl,
     status: response.status,
     contentType,
     kind,
@@ -117,13 +171,14 @@ async function toResult(url: string, response: Response, maxBytes: number): Prom
 
 function skipped(
   url: string,
+  finalUrl: string,
   response: Response,
   contentType: string,
   kind: BodyKind,
 ): FetchResult {
   return {
     url,
-    finalUrl: response.url === '' ? url : response.url,
+    finalUrl,
     status: response.status,
     contentType,
     kind,

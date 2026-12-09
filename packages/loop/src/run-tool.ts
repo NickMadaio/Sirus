@@ -24,6 +24,9 @@ export interface RunToolOptions {
   readonly trace: TraceSink
   readonly signal: AbortSignal
   readonly defaultTimeoutMs?: number
+  /** Passed on as `ctx.policy` and `ctx.approvedItems`. */
+  readonly policy?: ToolContext['policy']
+  readonly approvedItems?: readonly string[]
 }
 
 /** Rejects when `signal` aborts, so a tool that ignores its signal is still cut off. */
@@ -46,6 +49,8 @@ async function guarded(options: RunToolOptions, signal: AbortSignal): Promise<To
     callId: options.callId,
     cwd: options.cwd,
     trace: options.trace,
+    ...(options.policy === undefined ? {} : { policy: options.policy }),
+    ...(options.approvedItems === undefined ? {} : { approvedItems: options.approvedItems }),
   }
   return Promise.race([options.tool.run(options.input, ctx), abortion(signal)])
 }

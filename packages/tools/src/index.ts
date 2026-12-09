@@ -9,7 +9,6 @@ export {
 } from './checkpoints.js'
 export { checkAfterEdit, type CheckOptions, type CheckReport } from './check-after-edit.js'
 export type { CodingToolDeps } from './deps.js'
-export type { CodingToolContext } from './context.js'
 export { applyEdits, type Edit } from './apply-edits.js'
 export { unifiedDiff } from './diff.js'
 export { buildShellEnv } from './run-shell.js'

@@ -10,13 +10,22 @@ export interface LoadGuardInput {
   readonly loaded: readonly LoadedModel[]
   readonly roster: readonly ModelInfo[]
   readonly totalMemBytes: number
-  /** The user passed `--yes`. */
-  readonly yes: boolean
+  /** The caller allows a cold load or a reload (the CLI's `--yes`, a server setting). */
+  readonly allowLoad: boolean
 }
+
+/** Why a load was refused: it needs the caller's say-so, or it can never be allowed. */
+export type LoadRefusalReason = 'cold_load' | 'context_reload' | 'not_allowed'
 
 export type LoadGuardResult =
   | { readonly proceed: true; readonly notice: string | undefined }
-  | { readonly proceed: false; readonly refusal: string; readonly overridable: boolean }
+  | {
+      readonly proceed: false
+      readonly refusal: string
+      /** True when `allowLoad` would have let it through. */
+      readonly overridable: boolean
+      readonly reason: LoadRefusalReason
+    }
 
 function residentText(input: LoadGuardInput): string {
   if (input.loaded.length === 0) return 'Nothing else is loaded.'
@@ -33,7 +42,6 @@ function coldLoadRefusal(input: LoadGuardInput, estimateMs: number | undefined):
       estimateLoadBytes(input.info.sizeBytes, input.numCtx, DEFAULT_KV_BYTES_PER_TOKEN),
     )}.`,
     residentText(input),
-    'Re-run with --yes to allow it.',
   ].join(' ')
 }
 
@@ -42,16 +50,15 @@ function reloadRefusal(input: LoadGuardInput, hit: LoadedModel): string {
     `${input.info.name} is loaded with a context of ${String(hit.contextLength)} tokens,`,
     `and ${String(input.numCtx)} was requested.`,
     'A different context reloads the model, which can interrupt another app using it.',
-    'Re-run with --yes to allow the reload, or leave out --num-ctx to use the loaded context.',
   ].join(' ')
 }
 
 /**
  * The safety check before SIRUS touches a model on a shared runtime. A model
  * that is loaded at the requested context is used as is. A cold load, or a
- * context change that would reload it, needs `--yes`. Anything `planLoad`
+ * context change that would reload it, needs `allowLoad`. Anything `planLoad`
  * refuses (not installed, too big, would need to unload someone else's model)
- * stays refused even with `--yes`.
+ * stays refused even with `allowLoad`.
  */
 export function checkLoadSafety(input: LoadGuardInput): LoadGuardResult {
   const hit = input.loaded.find((model) => model.name === input.info.name)
@@ -74,14 +81,29 @@ export function checkLoadSafety(input: LoadGuardInput): LoadGuardResult {
     ownedBy: new Set(),
   })
   if (plan.action === 'refuse') {
-    return { proceed: false, refusal: `${plan.message}.`, overridable: false }
+    return {
+      proceed: false,
+      refusal: `${plan.message}.`,
+      overridable: false,
+      reason: 'not_allowed',
+    }
   }
   if (hit !== undefined) {
-    return input.yes
+    return input.allowLoad
       ? { proceed: true, notice: `Reloading ${input.info.name} at ${String(input.numCtx)} tokens.` }
-      : { proceed: false, refusal: reloadRefusal(input, hit), overridable: true }
+      : {
+          proceed: false,
+          refusal: reloadRefusal(input, hit),
+          overridable: true,
+          reason: 'context_reload',
+        }
   }
-  return input.yes
+  return input.allowLoad
     ? { proceed: true, notice: `Loading ${input.info.name} at ${String(input.numCtx)} tokens.` }
-    : { proceed: false, refusal: coldLoadRefusal(input, plan.estimateMs), overridable: true }
+    : {
+        proceed: false,
+        refusal: coldLoadRefusal(input, plan.estimateMs),
+        overridable: true,
+        reason: 'cold_load',
+      }
 }

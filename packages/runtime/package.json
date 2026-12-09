@@ -1,0 +1,35 @@
+{
+  "name": "@sirus/runtime",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The composition root: assembles providers, models, tools, policy, web and traces into a ready-to-run SIRUS core.",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@sirus/contracts": "workspace:*",
+    "@sirus/loop": "workspace:*",
+    "@sirus/models": "workspace:*",
+    "@sirus/platform": "workspace:*",
+    "@sirus/policy": "workspace:*",
+    "@sirus/provider": "workspace:*",
+    "@sirus/tools": "workspace:*",
+    "@sirus/trace": "workspace:*",
+    "@sirus/web": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}

@@ -3,6 +3,8 @@ import { chatCommand } from './commands/chat.js'
 import { buildContext, type CommandContext, type GlobalOptions } from './commands/context.js'
 import { modelsCommand } from './commands/models.js'
 import { probeCommand } from './commands/probe.js'
+import { sessionsListCommand, sessionsShowCommand } from './commands/sessions.js'
+import { undoCommand } from './commands/undo.js'
 import { traceListCommand, traceShowCommand } from './commands/trace.js'
 import type { CliEnv } from './env.js'
 import type { CliIo } from './io.js'
@@ -48,14 +50,40 @@ export function registerCommands(
 
   program
     .command('chat')
-    .description('chat with a model; with demo tools only (no side effects)')
+    .description('chat with a model; it can read, edit, run and research when you approve')
     .argument('[prompt]', 'one prompt, then exit; without it, read lines from stdin')
     .option('--model <name>', 'model to use (default: the one model that is loaded)')
     .option('--num-ctx <tokens>', 'context window (default: the loaded one)')
+    .option('--skill <skill>', 'auto (default), chat, code or research')
+    .option('--workspace <dir>', 'the folder SIRUS may change (default: the current folder)')
     .option('--mode <mode>', 'call mode: native, json, text or chat')
+    .option('--demo-tools', 'offer only the harmless demo tools (clock, calculator, echo)')
     .option('--yes', 'allow a cold load or a context change that reloads the model')
     .action(async (prompt: string | undefined, options: unknown, command: Command) => {
       exit.code = await chatCommand(contextFor(command, io, makeEnv), prompt, options)
+    })
+
+  program
+    .command('undo')
+    .description('put back the files a turn changed (default: the last turn that changed any)')
+    .argument('[turnId]', 'turn id, as shown by "sirus trace list"')
+    .action(async (turnId: string | undefined, _options: unknown, command: Command) => {
+      await undoCommand(contextFor(command, io, makeEnv), turnId)
+    })
+
+  const sessions = program.command('sessions').description('look at saved chats')
+  sessions
+    .command('list', { isDefault: true })
+    .description('list saved chats, newest first')
+    .action(async (_options: unknown, command: Command) => {
+      await sessionsListCommand(contextFor(command, io, makeEnv))
+    })
+  sessions
+    .command('show')
+    .description('replay a saved chat')
+    .argument('<id>', 'session id')
+    .action(async (id: string, _options: unknown, command: Command) => {
+      await sessionsShowCommand(contextFor(command, io, makeEnv), id)
     })
 
   const trace = program.command('trace').description('look at saved turns')

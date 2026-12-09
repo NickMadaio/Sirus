@@ -15,6 +15,8 @@ export type SideEffects = z.infer<typeof SideEffectsSchema>
 export const PolicyDecisionSchema = z.strictObject({
   action: z.enum(['run', 'ask', 'block']),
   reason: z.string().min(1),
+  /** Short plain-English lines for the approval card. */
+  lines: z.array(z.string()).optional(),
 })
 
 export type PolicyDecision = Contract<typeof PolicyDecisionSchema>

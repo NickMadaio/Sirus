@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { parseContract } from './parse.js'
-import type { PermissionTier, SideEffects } from './permission.js'
+import type { PermissionTier, PolicyDecision, SideEffects } from './permission.js'
 import type { TraceSink } from './trace.js'
 import type { ToolResult } from './tool-result.js'
 import { ToolSpecSchema, type ToolSpec } from './tool-spec.js'
@@ -14,6 +14,18 @@ export interface ToolContext {
   /** The working folder; relative paths resolve against it. */
   readonly cwd: string
   readonly trace: TraceSink
+  /**
+   * For a call that carried several items on its approval card (for example the paths of
+   * `delete_paths`): the items the user approved, as the strings the tool itself listed in its
+   * `approvalItems`, never the card's item ids. Absent when the call was not split into items,
+   * so a tool that sees it acts on exactly these and nothing else.
+   */
+  readonly approvedItems?: readonly string[]
+  /** What the policy gate (or the tool's own tier) decided for this call, and why. Set by the loop. */
+  readonly policy?: {
+    readonly decision: PolicyDecision['action']
+    readonly reasons: readonly string[]
+  }
 }
 
 /**
@@ -28,6 +40,13 @@ export interface ToolDefinition<Input = unknown, Output = unknown> {
   readonly sideEffects: SideEffects
   /** Per-tool timeout; the loop applies its default when absent. */
   readonly timeoutMs?: number
+  /**
+   * The separate things one call acts on, when each can be approved on its own (for example the
+   * paths of `delete_paths`). With two or more, the approval card lists one item per entry, in
+   * order; the card's item ids are index-based (`<callId>#<index>`) and the tool receives the
+   * approved entries themselves as `ctx.approvedItems`.
+   */
+  approvalItems?(input: Input): readonly string[]
   run(input: Input, ctx: ToolContext): Promise<ToolResult<Output>>
 }
 
@@ -38,6 +57,7 @@ export interface DefineToolOptions<Input, Output> {
   readonly tier: PermissionTier
   readonly sideEffects: SideEffects
   readonly timeoutMs?: number
+  approvalItems?(input: Input): readonly string[]
   run(input: Input, ctx: ToolContext): Promise<ToolResult<Output>>
 }
 

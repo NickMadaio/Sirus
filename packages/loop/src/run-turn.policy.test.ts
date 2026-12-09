@@ -251,3 +251,68 @@ describe('tool failures', () => {
     expect(finalOf(events).ending).toBe('answered')
   })
 })
+
+describe('per-item approval', () => {
+  function removeTool(seen: {
+    items?: readonly string[] | undefined
+    policy?: unknown
+  }): ToolDefinition {
+    return defineTool({
+      name: 'remove_all',
+      description: 'Remove several things.',
+      inputSchema: z.object({ names: z.array(z.string()) }),
+      tier: 'confirm',
+      sideEffects: 'local',
+      approvalItems: (input) => input.names,
+      run: (input, ctx) => {
+        seen.items = ctx.approvedItems
+        seen.policy = ctx.policy
+        return Promise.resolve(
+          toolOk(`removed ${String(ctx.approvedItems?.length ?? input.names.length)}`),
+        )
+      },
+    })
+  }
+
+  it('lists one card item per entry and gives the tool exactly the approved ones', async () => {
+    const seen: { items?: readonly string[] | undefined; policy?: unknown } = {}
+    const harness = createHarness({
+      script: [callNative('r', 'remove_all', { names: ['a.txt', 'b.txt', 'c.txt'] }), say('ok')],
+      ask: approveOnly([0, 2]),
+      deps: {
+        tools: createToolRegistry([removeTool(seen)]),
+        policy: {
+          decide: () =>
+            Promise.resolve({ action: 'ask', reason: 'removes files', lines: ['Deletes 3 files'] }),
+        },
+      },
+    })
+    const events = await harness.run()
+    const card = events.find((event) => event.type === 'approval.request')
+    expect(card).toMatchObject({
+      request: {
+        callId: 'r',
+        items: [
+          { id: 'r#0', label: 'a.txt', detail: 'Deletes 3 files' },
+          { id: 'r#1', label: 'b.txt' },
+          { id: 'r#2', label: 'c.txt' },
+        ],
+      },
+    })
+    expect(seen.items).toEqual(['a.txt', 'c.txt'])
+    expect(seen.policy).toEqual({ decision: 'ask', reasons: ['removes files'] })
+    expect(results(events)[0]?.status).toBe('ok')
+  })
+
+  it('denies the call when no entry is approved', async () => {
+    const seen: { items?: readonly string[] | undefined } = {}
+    const harness = createHarness({
+      script: [callNative('r', 'remove_all', { names: ['a', 'b'] }), say('ok')],
+      ask: denyAll(),
+      deps: { tools: createToolRegistry([removeTool(seen)]) },
+    })
+    const events = await harness.run()
+    expect(results(events)[0]?.status).toBe('denied')
+    expect(seen.items).toBeUndefined()
+  })
+})

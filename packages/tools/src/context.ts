@@ -1,27 +1,15 @@
 import { isAbsolute, relative, resolve } from 'node:path'
 import type { PolicyDecision, ToolContext } from '@sirus/contracts'
 
-/**
- * What the loop may add to the `ToolContext` for the coding tools. The shared contract has no
- * slot for either field yet, so they are read defensively and ignored when absent.
- */
-export interface CodingToolContext extends ToolContext {
-  /**
-   * Paths the user approved when a partial verdict applied to a multi-item card. `delete_paths`
-   * deletes only these. When absent, the loop must filter the call's `paths` itself.
-   */
-  readonly approvedItems?: readonly string[]
-  /** The policy gate's decision for this call; `run_shell` can require it. */
-  readonly policyDecision?: PolicyDecision
-}
-
+/** The items the user approved on this call's card, if the call was split into items. */
 export function approvedItemsOf(ctx: ToolContext): readonly string[] | undefined {
-  const value = (ctx as Partial<CodingToolContext>).approvedItems
-  return Array.isArray(value) ? (value as readonly string[]) : undefined
+  return ctx.approvedItems
 }
 
+/** The gate's decision for this call as a `PolicyDecision`, if a gate was in use. */
 export function policyDecisionOf(ctx: ToolContext): PolicyDecision | undefined {
-  return (ctx as Partial<CodingToolContext>).policyDecision
+  if (ctx.policy === undefined) return undefined
+  return { action: ctx.policy.decision, reason: ctx.policy.reasons.join('; ') || 'policy decision' }
 }
 
 /** Resolve a model-supplied path against the working folder. */

@@ -19,9 +19,8 @@ interface Outcome {
  * Delete by moving to `<appData>/trash/<time>/`, never `rm`. Each deletion is recorded in the
  * checkpoint store, so `undo` brings it back.
  *
- * Per-item approval: when the context carries `approvedItems`, only those paths are deleted and
- * the rest are skipped. When it does not, the loop must already have filtered `paths` down to
- * the approved ones (a partial verdict rewrites the call) before running this tool.
+ * Per-item approval: `approvalItems` lists the paths, so the card shows one item per path. When
+ * the context carries `approvedItems`, only those paths are deleted and the rest are skipped.
  */
 export function createDeletePathsTool(deps: CodingToolDeps) {
   return defineTool({
@@ -30,6 +29,7 @@ export function createDeletePathsTool(deps: CodingToolDeps) {
     inputSchema: DeletePathsInput,
     tier: 'confirm',
     sideEffects: 'local',
+    approvalItems: (input) => input.paths,
     async run(input, ctx) {
       const approved = approvedItemsOf(ctx)
       const approvedSet =

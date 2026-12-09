@@ -7,7 +7,7 @@ import {
   type DiscoveredModel,
   type ProfileKeyInput,
 } from '@sirus/models'
-import { formatBytes } from '../format-bytes.js'
+import { formatBytes } from '@sirus/runtime'
 import { formatTable } from '../table.js'
 import { explainRuntimeError, type CommandContext } from './context.js'
 

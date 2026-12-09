@@ -46,6 +46,7 @@ function deniedReport(call: ResolvedCall, decision: CallDecision, durationMs: nu
 async function runAllowed(
   ctx: TurnContext,
   call: ResolvedCall,
+  decision: CallDecision,
   warn: boolean,
 ): Promise<CallReport> {
   const started = ctx.deps.clock.now()
@@ -57,6 +58,10 @@ async function runAllowed(
     cwd: ctx.input.cwd,
     trace: ctx.deps.trace,
     signal: ctx.deps.signal,
+    ...(decision.policy === undefined
+      ? {}
+      : { policy: { decision: decision.policy.action, reasons: [decision.policy.reason] } }),
+    ...(decision.approvedItems === undefined ? {} : { approvedItems: decision.approvedItems }),
   })
   const { result } = run
   const durationMs = Math.max(0, ctx.deps.clock.now() - started)
@@ -87,7 +92,7 @@ async function reportFor(
 ): Promise<CallReport> {
   if (ctx.deps.signal.aborted) throw new SirusError('cancelled', 'Cancelled')
   if (!decision.allowed) return deniedReport(call, decision, 0)
-  return runAllowed(ctx, call, warn)
+  return runAllowed(ctx, call, decision, warn)
 }
 
 /** A `tool.result` for each announced call that never got one. */

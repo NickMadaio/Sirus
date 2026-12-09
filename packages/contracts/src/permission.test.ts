@@ -35,3 +35,13 @@ describe('PolicyDecisionSchema', () => {
     expect(PolicyDecisionSchema.safeParse({ action: 'run', reason: '' }).success).toBe(false)
   })
 })
+
+describe('PolicyDecisionSchema lines', () => {
+  it('takes optional card lines', () => {
+    const decision = { action: 'ask', reason: 'r', lines: ['Deletes 3 files'] }
+    expect(PolicyDecisionSchema.parse(decision)).toEqual(decision)
+    expect(PolicyDecisionSchema.safeParse({ action: 'ask', reason: 'r', lines: [1] }).success).toBe(
+      false,
+    )
+  })
+})

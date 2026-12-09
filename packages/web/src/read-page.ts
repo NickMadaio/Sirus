@@ -1,6 +1,6 @@
 import { classifyPage, verdictNote, type Verdict } from './classify.js'
 import { extractPage, type Extracted } from './extract.js'
-import { fetchPage, type FetchResult } from './fetch-page.js'
+import { fetchPage, type FetchResult, type UrlGuard } from './fetch-page.js'
 import type { FetchFn } from './types.js'
 
 export const DEFAULT_MAX_PAGE_CHARS = 200_000
@@ -16,6 +16,8 @@ export interface ReadPageOptions {
   /** Cap on the Markdown returned. Default 200,000 characters. */
   readonly maxChars?: number
   readonly escalate?: EscalateFn
+  /** Checked at every redirect hop; see `fetchPage`. */
+  readonly guard?: UrlGuard
   /** How many escalations this URL may still use. Default 2. */
   readonly escalationsLeft?: number
 }
@@ -95,6 +97,7 @@ export async function readPage(url: string, options: ReadPageOptions): Promise<P
   const fetched = await fetchPage(url, {
     fetch: options.fetch,
     ...(options.signal === undefined ? {} : { signal: options.signal }),
+    ...(options.guard === undefined ? {} : { guard: options.guard }),
   })
   const first = analyse(fetched)
   if (first.verdict === 'js_shell' || first.verdict === 'empty') {

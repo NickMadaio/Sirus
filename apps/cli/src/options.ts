@@ -14,6 +14,9 @@ export const ProbeOptionsSchema = z.object({
 })
 
 export const ChatOptionsSchema = z.object({
+  skill: z.enum(['auto', 'chat', 'code', 'research']).default('auto'),
+  workspace: z.string().min(1).optional(),
+  demoTools: z.boolean().default(false),
   model: z.string().min(1).optional(),
   numCtx: NumCtxSchema.optional(),
   mode: ModeSchema.optional(),

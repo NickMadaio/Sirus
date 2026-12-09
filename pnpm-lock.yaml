@@ -227,6 +227,9 @@ importers:
       '@sirus/provider':
         specifier: workspace:*
         version: link:../../packages/provider
+      '@sirus/runtime':
+        specifier: workspace:*
+        version: link:../../packages/runtime
       '@sirus/trace':
         specifier: workspace:*
         version: link:../../packages/trace
@@ -324,6 +327,39 @@ importers:
       '@sirus/contracts':
         specifier: workspace:*
         version: link:../contracts
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
+  packages/runtime:
+    dependencies:
+      '@sirus/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@sirus/loop':
+        specifier: workspace:*
+        version: link:../loop
+      '@sirus/models':
+        specifier: workspace:*
+        version: link:../models
+      '@sirus/platform':
+        specifier: workspace:*
+        version: link:../platform
+      '@sirus/policy':
+        specifier: workspace:*
+        version: link:../policy
+      '@sirus/provider':
+        specifier: workspace:*
+        version: link:../provider
+      '@sirus/tools':
+        specifier: workspace:*
+        version: link:../tools
+      '@sirus/trace':
+        specifier: workspace:*
+        version: link:../trace
+      '@sirus/web':
+        specifier: workspace:*
+        version: link:../web
       zod:
         specifier: ^4.6.7
         version: 4.6.7

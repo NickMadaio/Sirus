@@ -2,9 +2,10 @@ import { createNegativeCache, type NegativeCache } from './negative-cache.js'
 import { createHostLimiter, type HostLimiter } from './host-limiter.js'
 import { createRobotsChecker, type RobotsChecker } from './robots.js'
 import { verdictNote } from './classify.js'
-import { fetchPage } from './fetch-page.js'
+import { fetchPage, type UrlGuard } from './fetch-page.js'
 import { MAX_ESCALATIONS_PER_URL, readPage, type EscalateFn, type PageRead } from './read-page.js'
 import { isHttpUrl, isPrivateHost, normalizeUrl } from './url.js'
+import { isSirusError } from '@sirus/contracts'
 import type { FetchFn, WebClock } from './types.js'
 
 export interface PageReaderOptions {
@@ -64,6 +65,13 @@ export function createPageReader(options: PageReaderOptions): PageReader {
     ...clockOption,
     ...(options.negativeCacheTtlMs === undefined ? {} : { ttlMs: options.negativeCacheTtlMs }),
   })
+  const guard: UrlGuard | undefined =
+    options.allowPrivateHosts === true
+      ? undefined
+      : (target) =>
+          !isHttpUrl(target) || isPrivateHost(new URL(target).hostname)
+            ? 'local and private-network addresses are not read by this tool'
+            : undefined
   const robots: RobotsChecker = createRobotsChecker({
     ...clockOption,
     enabled: options.respectRobots ?? true,
@@ -73,6 +81,7 @@ export function createPageReader(options: PageReaderOptions): PageReader {
         () =>
           fetchPage(url, {
             fetch: options.fetch,
+            ...(guard === undefined ? {} : { guard }),
             ...(signal === undefined ? {} : { signal }),
             maxBytes: 512 * 1024,
           }),
@@ -118,18 +127,24 @@ export function createPageReader(options: PageReaderOptions): PageReader {
       if (refusal !== undefined) return refusal
       const key = normalizeUrl(url) ?? url
       const used = escalations.get(key) ?? 0
-      const result = await limiter.run(
-        new URL(url).host,
-        () =>
-          readPage(url, {
-            fetch: options.fetch,
-            ...(call.signal === undefined ? {} : { signal: call.signal }),
-            ...(call.maxChars === undefined ? {} : { maxChars: call.maxChars }),
-            ...(options.escalate === undefined ? {} : { escalate: options.escalate }),
-            escalationsLeft: MAX_ESCALATIONS_PER_URL - used,
-          }),
-        call.signal,
-      )
+      const result = await limiter
+        .run(
+          new URL(url).host,
+          () =>
+            readPage(url, {
+              fetch: options.fetch,
+              ...(call.signal === undefined ? {} : { signal: call.signal }),
+              ...(call.maxChars === undefined ? {} : { maxChars: call.maxChars }),
+              ...(options.escalate === undefined ? {} : { escalate: options.escalate }),
+              ...(guard === undefined ? {} : { guard }),
+              escalationsLeft: MAX_ESCALATIONS_PER_URL - used,
+            }),
+          call.signal,
+        )
+        .catch((error: unknown) => {
+          if (!isSirusError(error) || error.code !== 'policy_denied') throw error
+          return refused(url, 'blocked', error.message)
+        })
       if (result.escalations > 0) escalations.set(key, used + result.escalations)
       negatives.set(url, result.verdict)
       if (result.verdict === 'ok' && result.title !== undefined) titles.set(key, result.title)

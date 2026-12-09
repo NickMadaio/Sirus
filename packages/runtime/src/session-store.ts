@@ -1,0 +1,222 @@
+import { randomUUID } from 'node:crypto'
+import { appendFile, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { z } from 'zod'
+import {
+  ChatMessageSchema,
+  IdSchema,
+  IsoTimestampSchema,
+  SirusError,
+  TurnEventSchema,
+  parseContract,
+  toIsoTimestamp,
+  type ChatMessage,
+  type Clock,
+  type IdGen,
+  type TurnEvent,
+} from '@sirus/contracts'
+
+export const DEFAULT_PROJECT = 'Inbox'
+
+const SAFE_ID = /^[A-Za-z0-9_.-]+$/
+
+export const SessionRecordSchema = z.strictObject({
+  id: IdSchema.regex(SAFE_ID, 'letters, digits, _ . - only'),
+  title: z.string().min(1).max(200),
+  projectId: IdSchema,
+  createdAt: IsoTimestampSchema,
+  updatedAt: IsoTimestampSchema,
+  /** What the next turn starts from: earlier questions, tool calls and answers, trimmed to fit. */
+  history: z.array(ChatMessageSchema),
+  /** The turns of this session, oldest first. */
+  turnIds: z.array(IdSchema),
+})
+
+export type SessionRecord = z.infer<typeof SessionRecordSchema>
+
+export interface SessionPatch {
+  readonly title?: string
+  readonly projectId?: string
+}
+
+export interface ProjectSummary {
+  readonly id: string
+  readonly name: string
+  readonly sessionCount: number
+}
+
+export interface SessionWithEvents {
+  readonly session: SessionRecord
+  /** Every turn's events, in order. */
+  readonly events: readonly TurnEvent[]
+}
+
+export interface SessionStore {
+  create(input?: { readonly title?: string; readonly projectId?: string }): Promise<SessionRecord>
+  /** Newest first, optionally one project's sessions. */
+  list(projectId?: string): Promise<readonly SessionRecord[]>
+  /** The session without its events; throws `validation` for an unknown id. */
+  read(id: string): Promise<SessionRecord>
+  get(id: string): Promise<SessionWithEvents>
+  update(id: string, patch: SessionPatch): Promise<SessionRecord>
+  listProjects(): Promise<readonly ProjectSummary[]>
+  /** Add events to the session's log (one JSON line each). */
+  appendEvents(id: string, events: readonly TurnEvent[]): Promise<void>
+  /** A turn finished: remember its id and the history the next turn starts from. */
+  commitTurn(id: string, turnId: string, history: readonly ChatMessage[]): Promise<SessionRecord>
+}
+
+export interface SessionStoreOptions {
+  /** `<dataDir>/sessions`. */
+  readonly dir: string
+  readonly clock: Clock
+  readonly idGen: IdGen
+}
+
+const eventsFile = (dir: string, id: string): string => join(dir, `${id}.events.jsonl`)
+const recordFile = (dir: string, id: string): string => join(dir, `${id}.json`)
+
+function checkId(id: string): void {
+  if (!SAFE_ID.test(id) || id.length > 128) {
+    throw new SirusError('validation', `"${id}" is not a session id.`)
+  }
+}
+
+function isMissing(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
+}
+
+/** Write to a temp file in the same folder, then rename over the target. */
+async function writeAtomic(path: string, text: string): Promise<void> {
+  const temp = `${path}.${randomUUID()}.tmp`
+  try {
+    await writeFile(temp, text)
+    await rename(temp, path)
+  } catch (error) {
+    await rm(temp, { force: true })
+    throw error
+  }
+}
+
+async function readEvents(path: string): Promise<readonly TurnEvent[]> {
+  const text = await readFile(path, 'utf8').catch((error: unknown) => {
+    if (isMissing(error)) return ''
+    throw error
+  })
+  return text
+    .split('\n')
+    .filter((line) => line.trim() !== '')
+    .flatMap((line) => {
+      try {
+        const parsed = TurnEventSchema.safeParse(JSON.parse(line))
+        return parsed.success ? [parsed.data] : []
+      } catch {
+        return []
+      }
+    })
+}
+
+/** Sessions on disk: `<id>.json` (atomic writes) and `<id>.events.jsonl` (appended). */
+export function createSessionStore(options: SessionStoreOptions): SessionStore {
+  const { dir, clock, idGen } = options
+  let queue: Promise<unknown> = Promise.resolve()
+  /** Changes to one store run one at a time, so a read-modify-write never loses an update. */
+  const serial = <T>(work: () => Promise<T>): Promise<T> => {
+    const next = queue.then(work, work)
+    queue = next.catch(() => undefined)
+    return next
+  }
+  const now = (): string => toIsoTimestamp(clock.now())
+
+  async function read(id: string): Promise<SessionRecord> {
+    checkId(id)
+    try {
+      const raw: unknown = JSON.parse(await readFile(recordFile(dir, id), 'utf8'))
+      return parseContract(SessionRecordSchema, raw, `session ${id}`)
+    } catch (error) {
+      if (isMissing(error)) throw new SirusError('validation', `No session "${id}".`)
+      throw error
+    }
+  }
+
+  async function save(record: SessionRecord): Promise<SessionRecord> {
+    await mkdir(dir, { recursive: true })
+    await writeAtomic(recordFile(dir, record.id), `${JSON.stringify(record, null, 2)}\n`)
+    return record
+  }
+
+  async function list(projectId?: string): Promise<readonly SessionRecord[]> {
+    const names = await readdir(dir).catch(() => [] as string[])
+    const ids = names.filter((n) => n.endsWith('.json')).map((n) => n.slice(0, -'.json'.length))
+    const records = await Promise.all(ids.map((id) => read(id).catch(() => undefined)))
+    return records
+      .filter((r): r is SessionRecord => r !== undefined)
+      .filter((r) => projectId === undefined || r.projectId === projectId)
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id.localeCompare(a.id))
+  }
+
+  return {
+    read,
+    list,
+    create: (input = {}) =>
+      serial(async () => {
+        const stamp = now()
+        const projectId = input.projectId ?? DEFAULT_PROJECT
+        const record: SessionRecord = {
+          id: idGen.next('sess'),
+          title: input.title ?? 'New chat',
+          projectId,
+          createdAt: stamp,
+          updatedAt: stamp,
+          history: [],
+          turnIds: [],
+        }
+        return save(parseContract(SessionRecordSchema, record, 'new session'))
+      }),
+    async get(id) {
+      const session = await read(id)
+      return { session, events: await readEvents(eventsFile(dir, id)) }
+    },
+    update: (id, patch) =>
+      serial(async () => {
+        const current = await read(id)
+        const next = {
+          ...current,
+          ...(patch.title === undefined ? {} : { title: patch.title }),
+          ...(patch.projectId === undefined ? {} : { projectId: patch.projectId }),
+          updatedAt: now(),
+        }
+        return save(parseContract(SessionRecordSchema, next, 'session update'))
+      }),
+    async listProjects() {
+      const counts = new Map<string, number>([[DEFAULT_PROJECT, 0]])
+      for (const record of await list()) {
+        counts.set(record.projectId, (counts.get(record.projectId) ?? 0) + 1)
+      }
+      return [...counts].map(([id, sessionCount]) => ({ id, name: id, sessionCount }))
+    },
+    appendEvents: (id, events) =>
+      serial(async () => {
+        checkId(id)
+        if (events.length === 0) return
+        await mkdir(dir, { recursive: true })
+        await appendFile(
+          eventsFile(dir, id),
+          `${events.map((event) => JSON.stringify(event)).join('\n')}\n`,
+        )
+      }),
+    commitTurn: (id, turnId, history) =>
+      serial(async () => {
+        const current = await read(id)
+        const next = {
+          ...current,
+          history: [...history],
+          turnIds: current.turnIds.includes(turnId)
+            ? current.turnIds
+            : [...current.turnIds, turnId],
+          updatedAt: now(),
+        }
+        return save(parseContract(SessionRecordSchema, next, 'session commit'))
+      }),
+  }
+}

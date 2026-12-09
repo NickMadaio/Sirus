@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CliFailure, parseCliInput } from './cli-failure.js'
-import { createDefaultProfile } from './default-profile.js'
-import { formatBytes } from './format-bytes.js'
+import { createDefaultProfile, formatBytes } from '@sirus/runtime'
 import { ModeSchema, NumCtxSchema } from './options.js'
 import { compactArgs, formatDuration, indent, plural } from './render/format.js'
 import { fetchRuntimeVersion } from './runtime-version.js'

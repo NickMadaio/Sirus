@@ -107,12 +107,12 @@ describe('run_shell', () => {
     })
     const blocked = await strict.run(
       { command: 'echo no' },
-      ctx({ policyDecision: { action: 'block', reason: 'nope' } }),
+      ctx({ policy: { decision: 'block', reasons: ['nope'] } }),
     )
     expect(blocked).toMatchObject({ ok: false, error: { code: 'policy_denied' } })
     const allowed = await strict.run(
       { command: 'echo yes' },
-      ctx({ policyDecision: { action: 'run', reason: 'ok' } }),
+      ctx({ policy: { decision: 'run', reasons: ['ok'] } }),
     )
     expect(allowed.ok).toBe(true)
   })

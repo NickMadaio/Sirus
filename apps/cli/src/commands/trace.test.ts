@@ -17,7 +17,7 @@ import type { CliEnv } from '../env.js'
 
 async function makeTurn(env: CliEnv, prompt: string): Promise<string> {
   const cap = captureIo()
-  const code = await run(['chat', '--mode', 'native', prompt], cap.io, () => env)
+  const code = await run(['chat', '--demo-tools', '--mode', 'native', prompt], cap.io, () => env)
   expect(code).toBe(0)
   const traces = await listTraces(resolveDataDirs(env).traces)
   const first = traces[0]
@@ -64,7 +64,11 @@ describe('sirus trace', () => {
   it('replays a turn through the same renderer as the live chat', async () => {
     const env = chatEnv()
     const cap = captureIo()
-    await run(['--no-color', 'chat', '--mode', 'native', 'What is 17*23?'], cap.io, () => env)
+    await run(
+      ['--no-color', 'chat', '--demo-tools', '--mode', 'native', 'What is 17*23?'],
+      cap.io,
+      () => env,
+    )
     const turnId = (await listTraces(resolveDataDirs(env).traces))[0]?.turnId ?? ''
     const shown = await trace(env, ['show', turnId])
     expect(shown.code).toBe(0)
