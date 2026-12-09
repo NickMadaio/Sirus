@@ -3,6 +3,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod brain;
+mod claim_parse;
 mod capabilities;
 mod chatbar_frame;
 mod commands;
@@ -13,6 +14,7 @@ mod notify;
 mod panels;
 mod quit;
 mod shortcut;
+mod surface_claim;
 mod tray;
 
 use tauri::{Manager, RunEvent};
@@ -28,9 +30,11 @@ fn main() {
         .manage(core_sidecar::CoreState::new())
         .manage(quit::QuitState::default())
         .manage(shortcut::ShortcutStore::default())
+        .manage(surface_claim::ClaimState::default())
         .invoke_handler(tauri::generate_handler![
             commands::core_info,
             commands::shortcut_error,
+            commands::chatbar_claim,
             commands::toggle_chatbar,
             commands::open_home,
             commands::hide_window,
@@ -51,6 +55,7 @@ fn main() {
             tray::create(&handle)?;
             notify::on_click(&handle);
             core_sidecar::spawn(&handle);
+            surface_claim::start(&handle);
             Ok(())
         })
         .build(tauri::generate_context!())

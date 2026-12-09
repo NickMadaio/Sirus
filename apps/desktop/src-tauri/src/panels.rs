@@ -118,6 +118,9 @@ fn place_for_show(app: &AppHandle) {
 
 /// AppKit calls must run on the main thread; these are safe to call from any thread.
 pub fn toggle_chatbar(app: &AppHandle) {
+    if crate::surface_claim::redirect_to_home(app) {
+        return;
+    }
     run_on_main(app, |app| {
         let visible = app.get_webview_panel(CHATBAR).map(|p| p.is_visible()).unwrap_or(false);
         if visible { hide_chatbar_now(app) } else { show_chatbar_now(app) }
@@ -130,6 +133,9 @@ pub fn chatbar_visible(app: &AppHandle) -> bool {
 }
 
 pub fn show_chatbar(app: &AppHandle) {
+    if crate::surface_claim::redirect_to_home(app) {
+        return;
+    }
     run_on_main(app, show_chatbar_now);
 }
 

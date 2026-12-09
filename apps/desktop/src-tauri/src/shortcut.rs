@@ -16,6 +16,10 @@ pub const ERROR_EVENT: &str = "sirus://shortcut-error";
 pub struct ShortcutStore {
     active: Mutex<Option<Shortcut>>,
     error: Mutex<Option<String>>,
+    /// The accelerator last asked for, so it can come back after a companion releases the bar.
+    wanted: Mutex<Option<String>>,
+    /// True while a companion owns the chat bar: nothing is registered.
+    suspended: Mutex<bool>,
 }
 
 impl ShortcutStore {
@@ -38,6 +42,12 @@ pub fn plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
 /// Register `accelerator`, replacing the previous one. Records and announces a failure.
 pub fn apply(app: &AppHandle, accelerator: &str) -> Result<(), String> {
     let state = app.state::<ShortcutStore>();
+    if let Ok(mut wanted) = state.wanted.lock() {
+        *wanted = Some(accelerator.to_owned());
+    }
+    if state.suspended.lock().map(|s| *s).unwrap_or(false) {
+        return Ok(());
+    }
     let result = register(app, &state, accelerator);
     let message = result.as_ref().err().map(|e| {
         format!("The shortcut {accelerator} could not be registered ({e}). Another app may be using it; pick another in Settings.")
@@ -64,6 +74,30 @@ fn register(app: &AppHandle, state: &ShortcutStore, accelerator: &str) -> Result
         let _ = keys.unregister(previous);
     }
     Ok(())
+}
+
+/// A companion took the chat bar: free the global shortcut until it lets go.
+pub fn suspend(app: &AppHandle) {
+    let state = app.state::<ShortcutStore>();
+    if let Ok(mut suspended) = state.suspended.lock() {
+        *suspended = true;
+    }
+    if let Some(previous) = state.active.lock().ok().and_then(|mut a| a.take()) {
+        let _ = app.global_shortcut().unregister(previous);
+    }
+    if let Ok(mut slot) = state.error.lock() {
+        *slot = None;
+    };
+}
+
+/// The companion let go: register the shortcut again (the last one asked for, else the default).
+pub fn resume(app: &AppHandle) {
+    let state = app.state::<ShortcutStore>();
+    if let Ok(mut suspended) = state.suspended.lock() {
+        *suspended = false;
+    }
+    let wanted = state.wanted.lock().ok().and_then(|w| w.clone());
+    let _ = apply(app, wanted.as_deref().unwrap_or(DEFAULT_SHORTCUT));
 }
 
 /// Once the core is up, use its `shortcut` setting if it differs from the default.

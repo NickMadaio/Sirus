@@ -9,6 +9,7 @@
     "core:event:default",
     "allow-core-info",
     "allow-shortcut-error",
+    "allow-chatbar-claim",
     "allow-toggle-chatbar",
     "allow-open-home",
     "allow-hide-window",

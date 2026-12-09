@@ -3,6 +3,7 @@
 const COMMANDS: &[&str] = &[
     "core_info",
     "shortcut_error",
+    "chatbar_claim",
     "toggle_chatbar",
     "open_home",
     "hide_window",
