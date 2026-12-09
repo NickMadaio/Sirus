@@ -1,0 +1,69 @@
+# ── Private planning and agent notes (never published) ──────────────
+# Planning docs, research, handoffs and interview notes live in Docs/.
+Docs/
+HANDOFF.md
+CLAUDE.md
+AGENTS.md
+NOTES.md
+PLAN.md
+TODO.md
+.claude/
+*.private.md
+# Root-level Markdown is private unless allowlisted below. (Package READMEs and
+# skills/**/SKILL.md stay tracked: they ship with SIRUS.)
+/*.md
+!/README.md
+!/LICENSE.md
+!/CONTRIBUTING.md
+!/CHANGELOG.md
+!/SECURITY.md
+
+# ── Secrets ─────────────────────────────────────────────────────────
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# ── Node / TypeScript ───────────────────────────────────────────────
+node_modules/
+dist/
+build/
+out/
+coverage/
+*.tsbuildinfo
+.pnpm-store/
+npm-debug.log*
+pnpm-debug.log*
+
+# ── Python (placeholder skeleton) ───────────────────────────────────
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# ── Native helpers ──────────────────────────────────────────────────
+helpers/mac/.build/
+helpers/win/target/
+*.xcuserdata/
+
+# ── Tauri / app builds ──────────────────────────────────────────────
+src-tauri/target/
+apps/*/src-tauri/target/
+
+# ── Local runtime data ──────────────────────────────────────────────
+/logs/
+/traces/
+/profiles/
+/checkpoints/
+*.sqlite
+*.sqlite-journal
+*.log
+
+# ── OS / editor ─────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
