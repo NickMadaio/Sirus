@@ -326,10 +326,10 @@
   scrollbar-width: thin;
   scrollbar-color: rgba(235, 240, 255, 0.22) transparent;
   border-radius: var(--r-menu);
-  background: var(--plate);
+  /* Nearly solid: the composer is its own blur layer, so a menu's backdrop blur can't reach the page. */
+  background: rgba(16, 17, 23, 0.97);
   border: 1px solid var(--glass-border);
   box-shadow: var(--shadow-float);
-  backdrop-filter: var(--blur-glass);
   animation: rise var(--t-fast) var(--ease);
 }
 .menu-down {
