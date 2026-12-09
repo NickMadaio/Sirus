@@ -14,6 +14,7 @@ mod notify;
 mod panels;
 mod picker;
 mod quit;
+mod reveal;
 mod shortcut;
 mod surface_claim;
 mod tray;
@@ -42,6 +43,7 @@ fn main() {
             commands::set_chatbar_height,
             brain::open_brain_folder,
             picker::pick_folder,
+            reveal::reveal_folder,
             notify::notify_permission,
             notify::notify_request_permission,
             notify::notify_show,

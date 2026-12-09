@@ -6,7 +6,7 @@ import { ConfirmPopover } from './confirm-popover.js'
 const POPOVER_SIZE = { width: 252, height: 160 }
 const DELETE_FAILED = "Couldn't delete this chat. Try again."
 
-function DotsIcon() {
+export function DotsIcon() {
   return (
     <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor">
       <circle cx="3" cy="8" r="1.3" />

@@ -51,6 +51,12 @@ describe('tauri bridge', () => {
     expect(deps.invoke).toHaveBeenCalledWith('open_brain_folder')
   })
 
+  it('reveals a project folder by passing its path to the shell', async () => {
+    const deps = fakeDeps()
+    await buildBridge(deps, undefined).revealFolder?.('/Users/x/code')
+    expect(deps.invoke).toHaveBeenCalledWith('reveal_folder', { path: '/Users/x/code' })
+  })
+
   it('asks the shell who owns the chat bar, and treats a refusal as nobody', async () => {
     const owned = fakeDeps({ invoke: vi.fn(() => Promise.resolve('Companion')) as never })
     await expect(buildBridge(owned, undefined).chatbarClaim?.()).resolves.toBe('Companion')
