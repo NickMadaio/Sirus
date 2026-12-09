@@ -31,9 +31,10 @@ describe('NeedsView', () => {
   it('lists each waiting chat with project, reason and age, and opens on click', () => {
     const onOpen = vi.fn()
     render(h(NeedsView, { sessions, projects, now: NOW, onOpen }))
-    expect(screen.getByText('Needs your approval')).toBeTruthy()
-    expect(screen.getByText('Has a question for you')).toBeTruthy()
-    expect(screen.getAllByText('One')).toHaveLength(2)
+    expect(screen.getByText('Needs you')).toBeTruthy()
+    expect(screen.getByText('2 chats are waiting.')).toBeTruthy()
+    expect(screen.getByText('Waiting for approval · One')).toBeTruthy()
+    expect(screen.getByText('Has a question · One')).toBeTruthy()
     expect(screen.getByText('1 h')).toBeTruthy()
     fireEvent.click(screen.getByText('Beta'))
     expect(onOpen).toHaveBeenCalledWith('b')
@@ -44,8 +45,13 @@ describe('NeedsView', () => {
     expect(screen.getByText('Nothing is waiting on you.')).toBeTruthy()
   })
 
+  it('uses the singular for one chat', () => {
+    render(h(NeedsView, { sessions: sessions.slice(0, 1), projects, now: NOW, onOpen: vi.fn() }))
+    expect(screen.getByText('1 chat is waiting.')).toBeTruthy()
+  })
+
   it('words the reason by state', () => {
-    expect(waitingFor('waiting_approval')).toBe('Needs your approval')
-    expect(waitingFor('waiting_input')).toBe('Has a question for you')
+    expect(waitingFor('waiting_approval')).toBe('Waiting for approval')
+    expect(waitingFor('waiting_input')).toBe('Has a question')
   })
 })

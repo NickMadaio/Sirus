@@ -244,6 +244,20 @@ describe('HomeApp', () => {
     })
   })
 
+  it('greets by time of day and offers to continue the latest chat', async () => {
+    const store = draw()
+    await screen.findByText('Compare local embedding models')
+    expect(
+      screen.getByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening)\.$/ }),
+    ).toBeTruthy()
+    expect(store.selectedId.value).toBeNull()
+    fireEvent.click(screen.getByText('Continue the conversation'))
+    await waitFor(() => {
+      expect(store.selectedId.value).not.toBeNull()
+    })
+    expect(screen.queryByText('Continue the conversation')).toBeNull()
+  })
+
   it('the Needs you view replaces the main area and leaves when a chat is picked', async () => {
     draw()
     await screen.findByText('Compare local embedding models')

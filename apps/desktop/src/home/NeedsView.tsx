@@ -11,10 +11,15 @@ interface Props {
 
 /** What a waiting session is blocked on, in the user's words. */
 export function waitingFor(state: SessionSummary['state']): string {
-  return state === 'waiting_approval' ? 'Needs your approval' : 'Has a question for you'
+  return state === 'waiting_approval' ? 'Waiting for approval' : 'Has a question'
 }
 
-/** The main-area "Waiting on you" view: one card per session that is blocked on the user. */
+/** "1 chat is waiting." / "3 chats are waiting." */
+export function needsHeadline(count: number): string {
+  return count === 1 ? '1 chat is waiting.' : `${String(count)} chats are waiting.`
+}
+
+/** The main-area "Waiting on you" view: an eyebrow, a count, one row per blocked session. */
 export function NeedsView({ sessions, projects, now, onOpen }: Props) {
   if (sessions.length === 0) {
     return (
@@ -25,8 +30,17 @@ export function NeedsView({ sessions, projects, now, onOpen }: Props) {
     )
   }
   const projectName = (id: string): string => projects.find((p) => p.id === id)?.name ?? ''
+  const meta = (session: SessionSummary): string => {
+    const project = projectName(session.projectId)
+    const reason = waitingFor(session.state)
+    return project === '' ? reason : `${reason} · ${project}`
+  }
   return (
     <div class="needs-view">
+      <div class="needs-head">
+        <p class="eyebrow eyebrow-accent">Needs you</p>
+        <h2 class="needs-headline">{needsHeadline(sessions.length)}</h2>
+      </div>
       <ul class="needs-list" aria-label="Waiting on you">
         {sessions.map((session) => (
           <li key={session.id}>
@@ -37,17 +51,12 @@ export function NeedsView({ sessions, projects, now, onOpen }: Props) {
                 onOpen(session.id)
               }}
             >
-              <span class="needs-card-top">
+              <span class="needs-dot" aria-hidden="true" />
+              <span class="needs-card-body">
                 <span class="needs-card-title">{session.title}</span>
-                <time>{relativeTime(session.updatedAt, now)}</time>
+                <span class="needs-card-meta">{meta(session)}</span>
               </span>
-              <span class="needs-card-meta">
-                <span class="needs-card-project">{projectName(session.projectId)}</span>
-                <span class="needs-card-reason">{waitingFor(session.state)}</span>
-              </span>
-              {session.lastNote !== undefined && session.lastNote !== '' && (
-                <span class="needs-card-note">{session.lastNote}</span>
-              )}
+              <time>{relativeTime(session.updatedAt, now)}</time>
             </button>
           </li>
         ))}
