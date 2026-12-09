@@ -68,11 +68,16 @@ describe.each(['native', 'json', 'text'] as const)('runTurn in %s mode', (mode: 
       'tool.result',
       'step.finished',
       'step.started',
+      ...(mode === 'text' ? [] : ['answer.delta']),
       'step.finished',
       'final',
       'turn.state',
     ])
     expect(harness.fs.files().get('total.txt')).toBe('sum is 24')
+    const deltas = events.filter((event) => event.type === 'answer.delta')
+    expect(deltas.map((event) => event.text).join('')).toBe(
+      mode === 'text' ? '' : 'Saved the total to total.txt.',
+    )
     expect(finalOf(events)).toMatchObject({
       ending: 'answered',
       summary: 'Saved the total to total.txt.',

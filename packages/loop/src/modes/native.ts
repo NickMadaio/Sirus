@@ -15,6 +15,7 @@ const SYSTEM_PROMPT =
  */
 export const nativeMode: CallModeStrategy = {
   mode: 'native',
+  stream: 'plain',
   systemPrompt: () => SYSTEM_PROMPT,
   buildRequest: (state) => ({
     ...baseRequest(state),

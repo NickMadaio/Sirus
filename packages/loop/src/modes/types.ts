@@ -9,6 +9,7 @@ import type {
   ToolSpec,
 } from '@sirus/contracts'
 import type { RawCall } from '../raw-call.js'
+import type { StreamKind } from '../stream-filter.js'
 
 /** One complete model reply, collected from a provider stream. */
 export interface ModelReply {
@@ -42,6 +43,8 @@ export interface RequestState {
 /** One way of getting tool calls out of a model. */
 export interface CallModeStrategy {
   readonly mode: CallMode
+  /** How the reply's text reads while it streams, so only the visible part is shown early. */
+  readonly stream: StreamKind
   /** The system prompt, naming the tools the way this mode needs them named. */
   systemPrompt(tools: readonly ToolSpec[]): string
   buildRequest(state: RequestState): ChatRequest
