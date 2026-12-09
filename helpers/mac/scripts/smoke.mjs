@@ -1,4 +1,4 @@
-// Read-only smoke run of the helper over stdio. Never sends clicks, keys, launches or clipboard writes.
+// Read-only smoke run (never ocr or capture: those can raise a screen-recording prompt) of the helper over stdio. Never sends clicks, keys, launches or clipboard writes.
 // Usage: node scripts/smoke.mjs [path-to-binary]   (set SIRUS_HELPER_NO_DISCLAIM=1 to stay under the parent's grants)
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
@@ -55,7 +55,7 @@ const plan = [
   ['frontmost', {}],
   ['permissions', {}],
   ['window_title', {}],
-  ['snapshot', { maxNodes: 100 }],
+  ['snapshot', { maxNodes: 100, pid: (await call('frontmost')).result.pid }],
   ['clipboard_get', {}],
   ['snapshot', { maxNodes: 0 }],
   ['ping', { x: 1 }],

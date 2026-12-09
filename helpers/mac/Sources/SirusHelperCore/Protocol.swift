@@ -66,6 +66,15 @@ public enum Wire {
         return encode(obj) ?? #"{"id":null,"error":{"code":"encode_failed","message":"unserialisable error"}}"#
     }
 
+    /// Largest reply line allowed, in bytes (matches MAX_HELPER_LINE_BYTES in the client).
+    public static let maxLineBytes = 16 * 1024 * 1024
+
+    /// Replaces an oversized reply with a `too_large` error so the client never sees a line it must reject.
+    public static func limit(_ line: String, id: Int?, maxBytes: Int = maxLineBytes) -> String {
+        guard line.utf8.count > maxBytes else { return line }
+        return encodeError(id: id, HelperError(code: "too_large", message: "The reply would exceed \(maxBytes) bytes"))
+    }
+
     private static func fail(_ id: Int?, _ code: String, _ message: String) -> RequestFailure {
         RequestFailure(id: id, error: HelperError(code: code, message: message))
     }

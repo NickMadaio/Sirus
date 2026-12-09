@@ -66,6 +66,7 @@ public struct AXTreeSource: TreeSource {
     public func info(_ el: AXUIElement) -> NodeInfo {
         NodeInfo(
             role: AX.string(el, kAXRoleAttribute) ?? "?", subrole: AX.string(el, kAXSubroleAttribute),
+            roleDescription: AX.string(el, kAXRoleDescriptionAttribute),
             title: AX.string(el, kAXTitleAttribute), value: AX.string(el, kAXValueAttribute),
             description: AX.string(el, kAXDescriptionAttribute), frame: AX.frame(el))
     }

@@ -20,6 +20,16 @@ Notes on behaviour:
 - `snapshot` returns a pruned accessibility tree (actionable controls plus meaningful text). Actionable
   nodes are numbered `n`; `act` uses those numbers, which are valid until the next snapshot. Values of
   secure text fields are never returned. Chromium and Electron apps are asked to expose their tree.
+- `snapshot` nodes also carry `roleDescription`, `subrole` and (on actionable nodes) `text`, the trimmed
+  text of their direct children. Replies hold at most 5000 nodes or OCR boxes.
+- `ocr` and `capture` require `pid`. Only that app's on-screen windows are captured (a ScreenCaptureKit
+  filter that includes just those windows), `region` is clamped to their union frame, and the reply echoes
+  `pid`. `capture` with `window: true` takes the app's front window only. PNGs are downscaled until the base64
+  fits 12,000,000 characters. A region wholly outside the windows gives no OCR boxes (and a `bad_params`
+  error for `capture`).
+- `act` accepts an optional `pid`; if the frontmost app is a different process the helper answers
+  `app_changed` and does nothing. A number that is not in the latest snapshot gives `stale_node`.
+- A reply line over 16 MiB is replaced by a `too_large` error.
 - `act` clicks with `AXPress`, falling back to a synthetic click at the element's center. `type` tries the
   accessibility value first and falls back to keyboard events. `scroll` uses pixel units; a negative `dy`
   scrolls down.

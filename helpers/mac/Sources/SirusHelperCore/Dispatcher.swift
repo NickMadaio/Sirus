@@ -42,7 +42,7 @@ public enum Dispatcher {
             return Wire.encodeError(id: failure.id, failure.error)
         case .success(let request):
             do {
-                return Wire.encodeResult(id: request.id, try handle(request))
+                return Wire.limit(Wire.encodeResult(id: request.id, try handle(request)), id: request.id)
             } catch let error as HelperError {
                 return Wire.encodeError(id: request.id, error)
             } catch {

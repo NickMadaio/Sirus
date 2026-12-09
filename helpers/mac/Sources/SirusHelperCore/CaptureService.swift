@@ -6,23 +6,51 @@ import UniformTypeIdentifiers
 import Vision
 
 public enum CaptureService {
-    public static func capture(_ params: JSON) throws -> JSON {
-        let reader = try ParamReader(params, allowed: ["window", "region", "marks"])
-        let window = try reader.bool("window") ?? false
-        let region = try reader.frame("region")
-        let marks = try reader.bool("marks") ?? false
-        let target: CGRect? = try region ?? (window ? Frontmost.windowFrame() : nil)
+    struct OcrParams { let pid: Int32; let region: CGRect? }
+    struct CaptureParams { let pid: Int32; let window: Bool; let region: CGRect?; let marks: Bool }
 
-        let grab = try ScreenGrab.grab(region: target)
-        var image = grab.image
-        if marks { image = draw(try markBoxes(grab), on: image) }
-        let png = try encodePNG(image)
-        return ["pngBase64": png.base64EncodedString(), "width": image.width, "height": image.height]
+    static func requirePid(_ reader: ParamReader) throws -> Int32 {
+        guard let pid = try reader.int("pid", min: 1, max: Int(Int32.max)) else {
+            throw HelperError.badParams("'pid' is required")
+        }
+        return Int32(pid)
+    }
+
+    static func parseOcr(_ params: JSON) throws -> OcrParams {
+        let reader = try ParamReader(params, allowed: ["pid", "region"])
+        return OcrParams(pid: try requirePid(reader), region: try reader.frame("region"))
+    }
+
+    static func parseCapture(_ params: JSON) throws -> CaptureParams {
+        let reader = try ParamReader(params, allowed: ["pid", "window", "region", "marks"])
+        return CaptureParams(
+            pid: try requirePid(reader), window: try reader.bool("window") ?? false,
+            region: try reader.frame("region"), marks: try reader.bool("marks") ?? false)
+    }
+
+    public static func capture(_ params: JSON) throws -> JSON {
+        let p = try parseCapture(params)
+        var maxSide: Int? = ScreenGrab.defaultMaxSide
+        while let side = maxSide {
+            guard let grab = try ScreenGrab.grab(pid: p.pid, region: p.region, frontWindowOnly: p.window, maxSide: side) else {
+                throw HelperError.badParams("The region is outside the windows of pid \(p.pid)")
+            }
+            var image = grab.image
+            if p.marks { image = draw(try markBoxes(grab), on: image) }
+            let base64 = try encodePNG(image).base64EncodedString()
+            if base64.utf8.count <= CaptureLimits.maxBase64Chars {
+                return ["pid": Int(p.pid), "pngBase64": base64, "width": image.width, "height": image.height]
+            }
+            maxSide = CaptureLimits.nextMaxSide(side)
+        }
+        throw HelperError(code: "too_large", message: "The capture is too large even after downscaling")
     }
 
     public static func ocr(_ params: JSON) throws -> JSON {
-        let reader = try ParamReader(params, allowed: ["region"])
-        let grab = try ScreenGrab.grab(region: try reader.frame("region"), maxSide: 4096)
+        let p = try parseOcr(params)
+        guard let grab = try ScreenGrab.grab(pid: p.pid, region: p.region, frontWindowOnly: false, maxSide: 4096) else {
+            return ["pid": Int(p.pid), "boxes": [JSON]()]
+        }
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = true
@@ -38,14 +66,13 @@ public enum CaptureService {
                 "confidence": Double(max(0, min(1, best.confidence))),
             ]
         }
-        return ["boxes": boxes]
+        return ["pid": Int(p.pid), "boxes": CaptureLimits.capped(boxes)]
     }
 
-    /// Marks follow the latest snapshot of the frontmost app; one is taken if there is none for it yet.
+    /// Marks follow the latest snapshot of the captured app; one is taken if there is none for it yet.
     private static func markBoxes(_ grab: Grab) throws -> [MarkBox] {
         try AX.requireTrusted()
-        let pid = try Frontmost.app().processIdentifier
-        if ElementRegistry.shared.pid != pid { _ = try Snapshot.take(pid: pid, maxNodes: Snapshot.defaultMaxNodes) }
+        if ElementRegistry.shared.pid != grab.pid { _ = try Snapshot.take(pid: grab.pid, maxNodes: Snapshot.defaultMaxNodes) }
         let nodes = ElementRegistry.shared.entries.map { (n: $0.key, frame: $0.value.frame) }.sorted { $0.n < $1.n }
         let size = CGSize(width: grab.image.width, height: grab.image.height)
         return MarkLayout.boxes(nodes: nodes, region: grab.region, imageSize: size)

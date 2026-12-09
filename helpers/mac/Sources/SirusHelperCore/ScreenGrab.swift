@@ -1,37 +1,58 @@
+import ApplicationServices
 import CoreGraphics
 import Foundation
 import ScreenCaptureKit
 
-/// One captured image and the screen-point region it shows (after clipping to the display).
+/// One captured image and the screen-point region it shows.
 struct Grab {
     let image: CGImage
     let region: CGRect
+    let pid: Int32
 }
 
 enum ScreenGrab {
     static let defaultMaxSide = 1600
 
-    /// Captures `region` (screen points, top-left origin) or the main display. Never prompts for permission.
-    static func grab(region requested: CGRect?, maxSide: Int = defaultMaxSide) throws -> Grab {
+    /// Captures only `pid`'s windows (all of them, or just the front one) inside `region`, clamped to those
+    /// windows. Returns nil when the region lies outside them. Never prompts for permission.
+    static func grab(pid: Int32, region requested: CGRect?, frontWindowOnly: Bool, maxSide: Int = defaultMaxSide) throws -> Grab? {
         guard CGPreflightScreenCaptureAccess() else {
             throw HelperError(
                 code: "screen_recording_denied", message: "Screen Recording permission is not granted to this process")
         }
-        let displays = try shareableDisplays()
-        let display = try pick(displays, for: requested)
-        let region = (requested ?? display.frame).intersection(display.frame)
-        guard !region.isNull, region.width >= 1, region.height >= 1 else {
-            throw HelperError.badParams("The region is outside every display")
+        let content = try shareableContent()
+        let scoped = WindowScope.windows(of: pid, in: content.windows.map(info))
+        guard !scoped.isEmpty else {
+            throw HelperError(code: "no_windows", message: "pid \(pid) has no visible windows to read")
         }
-        let filter = SCContentFilter(display: display, excludingWindows: [])
+        let included = frontWindowOnly ? WindowScope.front(scoped, axFrame: axFrame(pid)).map { [$0] } ?? [] : scoped
+        guard let allowed = WindowScope.union(included),
+            let target = WindowScope.clamp(requested, to: allowed)
+        else { return nil }
+        let display = try pick(content.displays, for: target)
+        guard let region = Optional(target.intersection(display.frame)), !region.isNull, region.width >= 1, region.height >= 1
+        else { return nil }
+        let ids = Set(included.map(\.id))
+        let filter = SCContentFilter(display: display, including: content.windows.filter { ids.contains($0.windowID) })
         let config = SCStreamConfiguration()
         config.sourceRect = region.offsetBy(dx: -display.frame.origin.x, dy: -display.frame.origin.y)
         let size = outputSize(region: region.size, pixelScale: Double(filter.pointPixelScale), maxSide: maxSide)
         config.width = Int(size.width)
         config.height = Int(size.height)
         config.showsCursor = false
-        let image = try capture(filter: filter, config: config)
-        return Grab(image: image, region: region)
+        return Grab(image: try capture(filter: filter, config: config), region: region, pid: pid)
+    }
+
+    private static func info(_ w: SCWindow) -> WindowInfo {
+        WindowInfo(
+            id: w.windowID, pid: w.owningApplication?.processID ?? -1, frame: w.frame, onScreen: w.isOnScreen)
+    }
+
+    private static func axFrame(_ pid: Int32) -> CGRect? {
+        guard AXIsProcessTrusted() else { return nil }
+        let app = AXUIElementCreateApplication(pid)
+        let window = AX.element(app, kAXFocusedWindowAttribute) ?? AX.element(app, kAXMainWindowAttribute)
+        return window.flatMap { AX.frame($0) }
     }
 
     /// Pixel size for a region: native resolution, shrunk so the longest side fits maxSide.
@@ -42,27 +63,23 @@ enum ScreenGrab {
         return CGSize(width: max(1, (w * factor).rounded()), height: max(1, (h * factor).rounded()))
     }
 
-    private static func pick(_ displays: [SCDisplay], for region: CGRect?) throws -> SCDisplay {
+    private static func pick(_ displays: [SCDisplay], for region: CGRect) throws -> SCDisplay {
         guard let first = displays.first else { throw HelperError(code: "no_display", message: "No display found") }
-        guard let region else {
-            return displays.first { $0.displayID == CGMainDisplayID() } ?? first
-        }
         let scored = displays.map { ($0, $0.frame.intersection(region)) }.filter { !$0.1.isNull }
-        let best = scored.max { $0.1.width * $0.1.height < $1.1.width * $1.1.height }
-        return best?.0 ?? first
+        return scored.max { $0.1.width * $0.1.height < $1.1.width * $1.1.height }?.0 ?? first
     }
 
-    private static func shareableDisplays() throws -> [SCDisplay] {
+    private static func shareableContent() throws -> SCShareableContent {
         let done = DispatchSemaphore(value: 0)
-        var found: [SCDisplay] = []
+        var found: SCShareableContent?
         var failure: Error?
         SCShareableContent.getExcludingDesktopWindows(false, onScreenWindowsOnly: true) { content, error in
-            found = content?.displays ?? []
+            found = content
             failure = error
             done.signal()
         }
-        if done.wait(timeout: .now() + 8) == .timedOut { throw HelperError(code: "timeout", message: "Listing displays timed out") }
-        if let failure { throw HelperError(code: "capture_failed", message: failure.localizedDescription) }
+        if done.wait(timeout: .now() + 8) == .timedOut { throw HelperError(code: "timeout", message: "Listing windows timed out") }
+        guard let found else { throw HelperError(code: "capture_failed", message: failure?.localizedDescription ?? "No content") }
         return found
     }
 

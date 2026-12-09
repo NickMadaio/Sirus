@@ -8,6 +8,17 @@ public enum ActRequest: Equatable {
     case key(KeyChord)
     case scroll(n: Int?, dx: Int, dy: Int)
 
+    /// `pid` is an optional guard on any act: the app the model believes it is acting on.
+    public static func parseWithPid(_ params: JSON) throws -> (ActRequest, pid: Int?) {
+        var rest = params
+        var pid: Int?
+        if let raw = rest.removeValue(forKey: "pid") {
+            guard let value = JSONValue.int(raw) else { throw HelperError.badParams("'pid' must be an integer") }
+            pid = value
+        }
+        return (try parse(rest), pid)
+    }
+
     public static func parse(_ params: JSON) throws -> ActRequest {
         guard let kind = params["kind"] as? String else { throw HelperError.badParams("'kind' is required") }
         switch kind {
@@ -38,4 +49,13 @@ public enum ActRequest: Equatable {
     }
 
     static func clampWheel(_ v: Double) -> Int { Int(max(-10_000, min(10_000, v)).rounded()) }
+}
+
+public enum ActGuard {
+    /// Refuses to act when the frontmost app is no longer the one the caller meant.
+    public static func check(expected: Int?, actual: Int32) throws {
+        guard let expected, expected != Int(actual) else { return }
+        throw HelperError(
+            code: "app_changed", message: "The frontmost app is pid \(actual), not pid \(expected); nothing was done")
+    }
 }

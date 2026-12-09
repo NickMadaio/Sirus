@@ -3,8 +3,9 @@ import ApplicationServices
 
 public enum Actions {
     public static func run(_ params: JSON) throws -> JSON {
-        let request = try ActRequest.parse(params)
+        let (request, pid) = try ActRequest.parseWithPid(params)
         try AX.requireTrusted()
+        try ActGuard.check(expected: pid, actual: Frontmost.app().processIdentifier)
         switch request {
         case .click(let n, let at): return try click(n: n, at: at)
         case .focus(let n): return try focus(n)
