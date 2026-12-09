@@ -83,3 +83,7 @@ export {
   type PermissionsLookup,
   type PermissionsReport,
 } from './computer-permissions.js'
+export type { SirusCoreSkills } from './user-skills/core-skills.js'
+export type { SkillListing } from './user-skills/skill-listing.js'
+export { CreateSkillInputSchema, type CreateSkillInput } from './user-skills/skill-create.js'
+export { SkillNameSchema } from './user-skills/skill-format.js'

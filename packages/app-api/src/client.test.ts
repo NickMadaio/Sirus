@@ -227,3 +227,43 @@ describe('deleteSession', () => {
     expect(calls[0]?.url).toBe(`${base.baseUrl}/api/sessions/s%201`)
   })
 })
+
+describe('createAppClient skills', () => {
+  const info = {
+    name: 'weekly-review',
+    description: 'Summarize the week.',
+    source: 'global' as const,
+    folder: '/h/SIRUS/Skills/weekly-review',
+    enabled: true,
+  }
+
+  it('lists skills, with the project filter when given', async () => {
+    const { fetch, calls } = fakeFetch(200, [info, { ...info, name: 'bad', problems: ['no'] }])
+    const client = createAppClient({ ...base, fetch })
+    expect(await client.skills()).toHaveLength(2)
+    await client.skills('proj 1')
+    expect(calls.map((c) => c.url.replace(base.baseUrl, ''))).toEqual([
+      '/api/skills',
+      '/api/skills?projectId=proj+1',
+    ])
+  })
+
+  it('creates a skill and refuses a bad name before sending', async () => {
+    const { fetch, calls } = fakeFetch(200, info)
+    const client = createAppClient({ ...base, fetch })
+    expect(await client.createSkill({ name: 'weekly-review', description: 'd' })).toEqual(info)
+    expect(calls[0]?.init.method).toBe('POST')
+    expect(JSON.parse(calls[0]?.init.body as string)).toEqual({
+      name: 'weekly-review',
+      description: 'd',
+    })
+    await expect(client.createSkill({ name: 'Bad Name', description: 'd' })).rejects.toThrow()
+    expect(calls).toHaveLength(1)
+  })
+
+  it('sends userSkill with a turn', async () => {
+    const { fetch, calls } = fakeFetch(200, { turnId: 't1' })
+    await createAppClient({ ...base, fetch }).startTurn('s', { text: 'hi', userSkill: 'a' })
+    expect(JSON.parse(calls[0]?.init.body as string)).toEqual({ text: 'hi', userSkill: 'a' })
+  })
+})

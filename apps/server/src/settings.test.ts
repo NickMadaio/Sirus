@@ -163,6 +163,7 @@ describe('settings to core config', () => {
       social: { x: false },
       computer: { enabled: false },
       screen: { enabled: false },
+      skills: { disabled: [] },
     })
   })
 
@@ -194,6 +195,19 @@ describe('settings to core config', () => {
     expect(() => {
       assertValidSettings({ ...DEFAULT_SETTINGS, computerUse: true }, '/data', {}, '/h')
     }).not.toThrow()
+  })
+
+  it('passes the names of switched-off skills to the core', () => {
+    expect(toCoreConfig(DEFAULT_SETTINGS, '/data', {}, '/h')).toMatchObject({
+      skills: { disabled: [] },
+    })
+    const off = toCoreConfig(
+      { ...DEFAULT_SETTINGS, skills: { disabled: ['a'] } },
+      '/data',
+      {},
+      '/h',
+    )
+    expect(off).toMatchObject({ skills: { disabled: ['a'] } })
   })
 
   it('screen viewing is off by default, separate from computer use, and the setting reaches the core', async () => {

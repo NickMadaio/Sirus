@@ -86,6 +86,20 @@ export const SirusCoreConfigSchema = z.strictObject({
    * unless the user turns it on. It is separate from `computer`: viewing never needs control.
    */
   screen: z.strictObject({ enabled: z.boolean().default(false) }).optional(),
+  /**
+   * The user's skills (folders with a SKILL.md). `disabled` lists names left out of the prompt and
+   * refused by `use_skill`. `globalDir` replaces `<home>/SIRUS/Skills` (tests).
+   */
+  skills: z
+    .strictObject({
+      disabled: z.array(z.string().min(1)).default([]),
+      globalDir: z
+        .string()
+        .min(1)
+        .refine(isAbsolute, { error: 'must be an absolute path' })
+        .optional(),
+    })
+    .optional(),
 })
 
 export type SirusCoreConfig = z.output<typeof SirusCoreConfigSchema>

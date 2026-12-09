@@ -19,6 +19,7 @@ import { researchScript } from './research-script.js'
 import { GENERAL_ID, SEED_MODELS, SEED_SETTINGS } from './seed.js'
 import { createMockProjects } from './mock-projects.js'
 import { createMockBrain } from './mock-brain.js'
+import { createMockSkills } from './mock-skills.js'
 import { createMockSetup, type MockSetupMode } from './mock-setup.js'
 import type { AskReply, Script } from './script-kit.js'
 
@@ -109,6 +110,7 @@ export function createMockCore(options: MockOptions = {}): AppClient {
   let sessions: ReadonlyMap<string, MockSession> = new Map()
   let turns: ReadonlyMap<string, RunningTurn> = new Map()
   let settings: Settings = SEED_SETTINGS
+  const mockSkills = createMockSkills(() => settings.skills?.disabled ?? [])
   let models: readonly ModelSummary[] = SEED_MODELS
   let counter = 0
   const turnListeners = new Set<(envelope: TurnEnvelope) => void>()
@@ -394,6 +396,8 @@ export function createMockCore(options: MockOptions = {}): AppClient {
       }),
     setup: createMockSetup(options.setup ?? 'done', now),
     brain: createMockBrain(now),
+    skills: (projectId) => run(() => mockSkills.list(projectId)),
+    createSkill: (body) => run(() => mockSkills.create(body)),
     settings: () => run(() => settings),
     putSettings: (next) =>
       run(() => {

@@ -9,6 +9,7 @@ import type {
   ModelsReport,
   SessionSummary,
   SirusCore,
+  SkillListing,
   StartedTurn,
   StartTurnOptions,
 } from '@sirus/runtime'
@@ -16,7 +17,7 @@ import type {
 const NOW = '2026-12-09T10:00:00.000Z'
 
 export interface FakeCall {
-  readonly method: 'startTurn' | 'answer' | 'cancel' | 'steer' | 'unloadModel'
+  readonly method: 'startTurn' | 'answer' | 'cancel' | 'steer' | 'unloadModel' | 'createSkill'
   readonly args: readonly unknown[]
 }
 
@@ -29,6 +30,8 @@ export interface FakeCore extends SirusCore {
   setAnswerResult(result: AnswerResult): void
   setHealth(health: Health): void
   setModels(report: ModelsReport): void
+  /** The skills `core.skills.list` returns. */
+  setSkills(list: readonly SkillListing[]): void
   /** Make the next unloads fail with this (the core refusing); `undefined` lets them through. */
   setUnloadError(error: Error | undefined): void
   subscriberCount(): number
@@ -57,6 +60,7 @@ export function createFakeCore(): FakeCore {
   let turns: ReadonlyMap<string, { sessionId: string; done: () => void }> = new Map()
   let listeners: readonly ((event: CoreEvent) => void)[] = []
   let calls: readonly FakeCall[] = []
+  let skills: readonly SkillListing[] = []
   let counter = 0
   let answerResult: AnswerResult = { accepted: true }
   let health: Health = {
@@ -178,6 +182,28 @@ export function createFakeCore(): FakeCore {
 
   return {
     projects,
+    skills: {
+      list: () => Promise.resolve(skills),
+      create: (input) => {
+        if (skills.some((skill) => skill.name === input.name)) {
+          return Promise.reject(
+            new SirusError('validation', `A skill named "${input.name}" already exists.`, {
+              details: { conflict: true },
+            }),
+          )
+        }
+        const made: SkillListing = {
+          name: input.name,
+          description: input.description,
+          source: 'global',
+          folder: `${FAKE_HOME}/SIRUS/Skills/${input.name}`,
+          enabled: true,
+        }
+        skills = [...skills, made]
+        calls = [...calls, { method: 'createSkill', args: [input] }]
+        return Promise.resolve(made)
+      },
+    },
     sessions: {
       create: (input) => {
         counter += 1
@@ -318,6 +344,9 @@ export function createFakeCore(): FakeCore {
     finish,
     setAnswerResult: (result) => {
       answerResult = result
+    },
+    setSkills: (next) => {
+      skills = next
     },
     setHealth: (next) => {
       health = next

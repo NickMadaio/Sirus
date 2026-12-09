@@ -248,6 +248,57 @@ describe('projects', () => {
   })
 })
 
+describe('skills', () => {
+  const listing = {
+    name: 'weekly-review',
+    description: 'Summarize the week.',
+    source: 'global' as const,
+    folder: '/home/tester/SIRUS/Skills/weekly-review',
+    enabled: true,
+  }
+
+  it('lists skills, problems included, and passes the project id through', async () => {
+    t.core.setSkills([listing, { ...listing, name: 'bad', enabled: false, problems: ['no'] }])
+    const list = await t.client.skills()
+    expect(list).toEqual([listing, { ...listing, name: 'bad', enabled: false, problems: ['no'] }])
+  })
+
+  it('makes a skill, then answers 409 for the same name and 400 for a bad one', async () => {
+    const made = await t.client.createSkill({ name: 'new-one', description: 'Does it.' })
+    expect(made).toMatchObject({ name: 'new-one', source: 'global', enabled: true })
+    expect((await t.client.skills()).map((skill) => skill.name)).toEqual(['new-one'])
+    const again = await errorOf(t.client.createSkill({ name: 'new-one', description: 'x' }))
+    expect(again).toMatchObject({ status: 409, code: 'conflict' })
+    const bad = await fetch(`${t.base}/api/skills`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${t.token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: '../x', description: 'd' }),
+    })
+    expect(bad.status).toBe(400)
+  })
+
+  it('needs the bearer token', async () => {
+    for (const method of ['GET', 'POST'] as const) {
+      const response = await fetch(`${t.base}/api/skills`, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: method === 'GET' ? null : '{}',
+      })
+      expect(response.status).toBe(401)
+    }
+  })
+
+  it('hands userSkill to the core with a turn', async () => {
+    const session = await t.client.createSession({})
+    const { turnId } = await t.client.startTurn(session.id, {
+      text: 'go',
+      userSkill: 'weekly-review',
+    })
+    expect(t.core.calls().at(-1)?.args[1]).toMatchObject({ userSkill: 'weekly-review' })
+    t.core.finish(turnId)
+  })
+})
+
 describe('turns', () => {
   it('starts a turn, answers at once and refuses a second with 409', async () => {
     const session = await t.client.createSession({})

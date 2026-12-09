@@ -361,6 +361,10 @@ export function createScriptedCore(options: ScriptedCoreOptions = {}): ScriptedC
   return {
     sessions,
     projects,
+    skills: {
+      list: () => Promise.resolve([]),
+      create: () => Promise.reject(new SirusError('unsupported', 'Not in this fake core.')),
+    },
     startTurn,
     answer: (turnId, raw) => {
       answers = [...answers, raw]
