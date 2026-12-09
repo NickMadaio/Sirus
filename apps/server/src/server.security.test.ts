@@ -108,6 +108,7 @@ describe('origin and host', () => {
     expect(ok.status).toBe(204)
     expect(ok.headers.get('access-control-allow-headers')).toContain('Authorization')
     expect(ok.headers.get('access-control-allow-methods')).toContain('PATCH')
+    expect(ok.headers.get('access-control-allow-methods')).toContain('DELETE')
     const bad = await bare('/api/sessions', {
       method: 'OPTIONS',
       headers: { Origin: 'http://x.test' },

@@ -132,6 +132,37 @@ describe('read routes', () => {
   })
 })
 
+describe('deleting a session', () => {
+  it('removes an idle session and answers 404 for an unknown one', async () => {
+    const made = await t.client.createSession({})
+    const keep = await t.client.createSession({})
+    await t.client.deleteSession(made.id)
+    expect((await t.client.sessions()).map((s) => s.id)).toEqual([keep.id])
+    const error = await errorOf(t.client.deleteSession(made.id))
+    expect(error.status).toBe(404)
+  })
+
+  it('refuses with 409 while a turn is running', async () => {
+    const session = await t.client.createSession({})
+    await t.client.startTurn(session.id, {
+      text: 'hello',
+      model: 'm',
+      numCtx: 2048,
+      callMode: 'json',
+      skill: 'chat',
+      orchestrator: true,
+    })
+    const error = await errorOf(t.client.deleteSession(session.id))
+    expect(error.status).toBe(409)
+    expect((await t.client.sessions()).map((s) => s.id)).toEqual([session.id])
+  })
+
+  it('needs the bearer token', async () => {
+    const response = await fetch(`${t.base}/api/sessions/s1`, { method: 'DELETE' })
+    expect(response.status).toBe(401)
+  })
+})
+
 describe('turns', () => {
   it('starts a turn, answers at once and refuses a second with 409', async () => {
     const session = await t.client.createSession({})

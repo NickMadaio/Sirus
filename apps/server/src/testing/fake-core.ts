@@ -130,6 +130,21 @@ export function createFakeCore(): FakeCore {
           ? Promise.reject(new SirusError('validation', `No session "${id}".`))
           : Promise.resolve({ session: slot.session, events: slot.events })
       },
+      delete: (id) => {
+        const slot = slots.get(id)
+        if (slot === undefined) {
+          return Promise.reject(new SirusError('validation', `No session "${id}".`))
+        }
+        if (slot.session.state !== 'idle') {
+          return Promise.reject(
+            new SirusError('validation', 'This chat is still running.', {
+              details: { conflict: true },
+            }),
+          )
+        }
+        slots.delete(id)
+        return Promise.resolve()
+      },
       update: (id, patch) => Promise.resolve(setState(id, patch)),
       listProjects: () => {
         const names = new Set([...slots.values()].map((slot) => slot.session.projectId))

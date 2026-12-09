@@ -19,7 +19,7 @@ import {
 import { BRAIN_ROUTES } from './brain-routes.js'
 import { SETUP_ROUTES } from './setup-routes.js'
 
-export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'PUT'
+export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
 
 export interface Route {
   readonly method: HttpMethod
@@ -66,6 +66,8 @@ export const ROUTES = {
     body: PatchSessionBodySchema,
     response: SessionSummarySchema,
   },
+  /** Move a chat to SIRUS's trash folder. 409 while a turn in it is running or waiting. */
+  deleteSession: { method: 'DELETE', path: '/api/sessions/:id', response: AcceptedSchema },
   startTurn: {
     method: 'POST',
     path: '/api/sessions/:id/turns',
