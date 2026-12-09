@@ -11,7 +11,8 @@ import { HeaderChatActions } from './chat-actions-menu.js'
 import { Composer } from './Composer.js'
 import { ContinueCard, mostRecentSession } from './continue-card.js'
 import { NeedsView } from './NeedsView.js'
-import { SettingsSheet } from './SettingsSheet.js'
+import { originOf, type SettingsOrigin } from './settings-motion.js'
+import { SettingsPage } from './settings-page.js'
 import { Sidebar, type SidebarView } from './Sidebar.js'
 import { Thread } from './Thread.js'
 
@@ -32,6 +33,7 @@ export function HomeApp({
 }) {
   const [view, setView] = useState<SidebarView>('projects')
   const [sheet, setSheet] = useState(false)
+  const [settingsOrigin, setSettingsOrigin] = useState<SettingsOrigin | null>(null)
   const [rerunSetup, setRerunSetup] = useState(false)
   const [setupAt, setSetupAt] = useState<SetupStep | undefined>(undefined)
   const [brainOpen, setBrainOpen] = useState(false)
@@ -125,7 +127,8 @@ export function HomeApp({
         }}
         onMove={(id, projectId) => void store.moveSession(id, projectId)}
         onDelete={(id, stop) => store.deleteSession(id, { stop })}
-        onSettings={() => {
+        onSettings={(event) => {
+          setSettingsOrigin(originOf(event.currentTarget))
           setSheet(true)
         }}
       />
@@ -190,8 +193,13 @@ export function HomeApp({
         </div>
       </main>
       {sheet && settings !== null && (
-        <SettingsSheet
+        <SettingsPage
           settings={settings}
+          origin={settingsOrigin}
+          onOpenBrain={() => {
+            setView('projects')
+            setBrainOpen(true)
+          }}
           models={store.models.value}
           onSave={(next) => void store.saveSettings(next)}
           onRunSetup={() => {

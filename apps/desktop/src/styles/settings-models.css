@@ -1,0 +1,214 @@
+/* Settings: the models page and the keyboard card */
+
+/* Status card */
+.s-status {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 18px;
+  border-radius: var(--r-xl);
+  border: 1px solid var(--glass-border);
+  background: var(--glass);
+}
+.s-status-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.s-status-text small {
+  color: var(--text-dim);
+  font-size: var(--fs-small);
+}
+.s-badge {
+  padding: 4px 10px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--glass-border);
+  color: var(--text-soft);
+  font: 500 11px var(--font-sans);
+}
+
+/* Segmented switch and tab bar: a rounded track with a white pill on the chosen one */
+.s-segment,
+.s-tabs {
+  display: flex;
+  gap: 2px;
+  align-self: center;
+  max-width: 100%;
+  padding: 4px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--hairline);
+  background: var(--w04);
+  overflow-x: auto;
+}
+.s-seg,
+.s-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 16px;
+  border-radius: var(--r-pill);
+  color: var(--text-soft);
+  font: 500 12.5px/1 var(--font-sans);
+  white-space: nowrap;
+  transition:
+    background var(--t-fast),
+    color var(--t-fast);
+}
+.s-seg:hover:not(.is-on),
+.s-tab:hover:not(.is-on) {
+  color: var(--text);
+}
+.s-seg.is-on,
+.s-tab.is-on {
+  background: var(--text);
+  color: var(--ink);
+}
+.s-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--green);
+}
+
+/* Hero card: a faint glow in two corners */
+.s-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 32px 28px 26px;
+  border-radius: 20px;
+  border: 1px solid var(--glass-border);
+  background:
+    radial-gradient(320px circle at 0% 0%, rgb(var(--star-rgb) / 0.09), transparent 70%),
+    radial-gradient(320px circle at 100% 100%, rgb(var(--accent-rgb) / 0.08), transparent 70%),
+    var(--glass);
+}
+.s-hero h3 {
+  margin: 0;
+  font: 600 22px var(--font-sans);
+  letter-spacing: -0.01em;
+}
+.s-hero .s-blurb {
+  max-width: 420px;
+}
+.s-state {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  color: var(--text-dim);
+  font-size: var(--fs-small);
+}
+.s-state .s-dot {
+  background: var(--text-dim);
+}
+.s-state.is-in-use {
+  color: var(--green);
+}
+.s-state.is-in-use .s-dot {
+  background: var(--green);
+}
+.s-hero .s-select {
+  max-width: 340px;
+  text-align: center;
+}
+
+/* Collapsible footer line */
+.s-how {
+  align-self: center;
+  max-width: 520px;
+  color: var(--text-dim);
+  font-size: var(--fs-small);
+}
+.s-how summary {
+  cursor: pointer;
+  list-style: none;
+  text-align: center;
+}
+.s-how summary::-webkit-details-marker {
+  display: none;
+}
+.s-how summary::before {
+  content: '\203A';
+  display: inline-block;
+  margin-right: 6px;
+  transition: transform var(--t-fast);
+}
+.s-how[open] summary::before {
+  transform: rotate(90deg);
+}
+.s-how p {
+  margin: 10px 0 0;
+  line-height: 1.55;
+  text-align: center;
+}
+
+/* Keyboard card */
+.s-keys {
+  align-items: center;
+  gap: 18px;
+  padding: 30px 24px 24px;
+  background:
+    radial-gradient(360px circle at 50% 100%, rgb(var(--accent-rgb) / 0.07), transparent 70%),
+    var(--glass);
+}
+.s-keys-head {
+  margin: 0;
+  font: 600 22px var(--font-sans);
+  letter-spacing: -0.01em;
+  text-align: center;
+}
+.s-keys .s-blurb {
+  max-width: 440px;
+}
+.s-keys-edit {
+  width: min(360px, 100%);
+}
+.kboard {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px;
+  border-radius: var(--r-xl);
+  border: 1px solid var(--hairline);
+  background: rgba(0, 0, 0, 0.28);
+}
+.krow {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+}
+.kcap {
+  display: grid;
+  place-items: end start;
+  min-width: 40px;
+  height: 40px;
+  padding: 5px 7px;
+  border-radius: 8px;
+  border: 1px solid var(--hairline);
+  background: var(--w05);
+  color: var(--text-dim);
+  font: 500 10px var(--font-sans);
+  transition:
+    background var(--t-med),
+    color var(--t-med),
+    box-shadow var(--t-med);
+}
+.kcap-mod {
+  min-width: 62px;
+}
+.kcap-shift {
+  min-width: 84px;
+}
+.kcap-space {
+  min-width: 178px;
+}
+.kcap.is-lit {
+  background: rgb(var(--accent-rgb) / 0.2);
+  border-color: rgb(var(--accent-rgb) / 0.65);
+  color: var(--accent);
+  box-shadow: 0 0 16px rgb(var(--accent-rgb) / 0.35);
+}

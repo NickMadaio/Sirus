@@ -1,8 +1,10 @@
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import preact from '@preact/preset-vite'
 import { defineConfig, type Plugin } from 'vite'
 
 const root = fileURLToPath(new URL('.', import.meta.url))
+const pkg = JSON.parse(readFileSync(`${root}package.json`, 'utf8')) as { version: string }
 const coreUrl = process.env.SIRUS_CORE_URL
 const coreToken = process.env.SIRUS_CORE_TOKEN
 
@@ -33,6 +35,7 @@ function devConfig(): Plugin {
 export default defineConfig({
   root,
   base: './',
+  define: { __APP_VERSION__: JSON.stringify(pkg.version) },
   plugins: [preact(), devConfig()],
   resolve: { conditions: ['source'] },
   server: {

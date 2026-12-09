@@ -1,0 +1,361 @@
+/* ── Settings page: a full-window page that grows from the gear button ── */
+.settings-page {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  grid-template-columns: 260px 1fr;
+  background:
+    radial-gradient(640px circle at 70% 0%, rgb(var(--star-rgb) / 0.06), transparent 60%),
+    var(--ink);
+  clip-path: inset(0px 0px 0px 0px round 0px);
+  outline: none;
+  transition: clip-path 260ms cubic-bezier(0.22, 0.8, 0.2, 1);
+  will-change: clip-path;
+}
+.settings-page.is-fade {
+  clip-path: none;
+  opacity: 0;
+  transition: opacity 160ms ease-out;
+}
+.settings-page.is-fade.is-open {
+  opacity: 1;
+}
+
+/* Content fades in after the page has grown, one block after another. */
+.settings-page:not(.is-open) .sp-rise {
+  opacity: 0;
+}
+.settings-page.is-open .sp-rise {
+  animation: sp-rise 280ms var(--ease) both;
+  animation-delay: calc(var(--i, 0) * 45ms + 140ms);
+}
+.settings-page.is-fade.is-open .sp-rise {
+  animation-delay: 0ms;
+}
+@keyframes sp-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+/* Left column */
+.s-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 22px 14px 18px;
+  border-right: 1px solid var(--hairline);
+  overflow-y: auto;
+}
+.s-home {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 14px 7px 11px;
+  border-radius: var(--r-pill);
+  background: var(--text);
+  color: var(--ink);
+  font: 600 12px/1 var(--font-sans);
+  transition: background var(--t-fast);
+}
+.s-home:hover {
+  background: #fff;
+}
+.s-nav-title {
+  margin: 22px 8px 16px;
+  font: 600 28px/1.1 var(--font-sans);
+  letter-spacing: -0.02em;
+}
+.s-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 14px;
+}
+.s-group-label {
+  padding: 0 10px 4px;
+  font: 600 10px var(--font-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+.s-nav-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--r-l);
+  color: var(--text-soft);
+  font-size: var(--fs-body);
+  text-align: left;
+  transition:
+    background var(--t-fast),
+    color var(--t-fast);
+}
+.s-nav-row:hover {
+  background: var(--w05);
+  color: var(--text);
+}
+.s-nav-row.is-on {
+  background: var(--w08);
+  color: var(--text);
+}
+.s-version {
+  margin-top: auto;
+  padding: 0 10px;
+  font: 400 11px var(--font-mono);
+  color: var(--text-dim);
+}
+
+/* Right content */
+.s-main {
+  position: relative;
+  min-width: 0;
+  overflow-y: auto;
+}
+.s-content {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  max-width: 760px;
+  min-height: 100%;
+  margin: 0 auto;
+  padding: 44px 32px 28px;
+}
+.s-head h1 {
+  margin: 0 0 6px;
+  font: 600 30px/1.15 var(--font-sans);
+  letter-spacing: -0.02em;
+}
+.s-head p {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: var(--fs-prose);
+}
+.s-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.s-footer {
+  margin: auto 0 0;
+  padding-top: 18px;
+  text-align: center;
+  color: var(--text-dim);
+  font-size: var(--fs-small);
+}
+
+/* Cards */
+.s-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px 22px;
+  border-radius: var(--r-xl);
+  border: 1px solid var(--glass-border);
+  background: var(--glass);
+}
+.s-card h3 {
+  margin: 0;
+  font: 600 15px var(--font-sans);
+}
+.s-blurb {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: var(--fs-small);
+}
+.s-center {
+  text-align: center;
+}
+.s-dim {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: var(--fs-small);
+}
+.s-privacy {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  color: var(--text-dim);
+  font-size: 11.5px;
+}
+
+/* Pill cards: a choice with an icon, a name, a dim line and a tick */
+.pill-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.pill-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 62px;
+  padding: 12px 16px;
+  border-radius: var(--r-xl);
+  border: 1px solid var(--glass-border);
+  background: var(--w03);
+  cursor: pointer;
+  transition:
+    background var(--t-fast),
+    border-color var(--t-fast);
+}
+.pill-card:hover {
+  border-color: var(--glass-border-hi);
+}
+.pill-card.is-on {
+  background: rgb(var(--accent-rgb) / 0.08);
+  border-color: rgb(var(--accent-rgb) / 0.4);
+}
+.pill-card:focus-within {
+  outline: 2px solid rgb(var(--accent-rgb) / 0.5);
+  outline-offset: 2px;
+}
+.pill-card-input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.pill-card-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r-m);
+  background: var(--w06);
+  color: var(--text-soft);
+}
+.pill-card.is-on .pill-card-icon {
+  color: var(--accent);
+}
+.pill-card-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.pill-card-title {
+  font-size: var(--fs-body);
+  font-weight: 500;
+}
+.pill-card-sub {
+  color: var(--text-dim);
+  font-size: 11.5px;
+}
+.pill-card-mark {
+  flex: none;
+  color: var(--text-dim);
+}
+.pill-card.is-on .pill-card-mark {
+  color: var(--accent);
+}
+
+/* Inputs inside cards */
+.s-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.s-field-label {
+  font: 600 9px var(--font-mono);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+.s-field small {
+  color: var(--text-dim);
+  font-size: 11.5px;
+}
+.s-field input,
+.s-area,
+.s-select {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: var(--r-l);
+  border: 1px solid var(--line);
+  background: var(--w04);
+  outline: none;
+  transition: border-color var(--t-fast);
+}
+.s-area {
+  resize: vertical;
+  font: 400 12.5px/1.6 var(--font-mono);
+}
+.s-field input:focus,
+.s-area:focus,
+.s-select:focus {
+  border-color: rgb(var(--accent-rgb) / 0.55);
+}
+.s-select option {
+  background: #14151b;
+}
+.s-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.s-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-soft);
+  font: 400 12px var(--font-mono);
+}
+.s-tile {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--r-l);
+  background: var(--w06);
+  color: var(--text-soft);
+}
+.s-act {
+  align-self: flex-start;
+}
+.s-link {
+  align-self: center;
+  color: var(--text-dim);
+  font-size: var(--fs-small);
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 3px;
+}
+.s-link:hover {
+  color: var(--text);
+}
+
+/* Unsaved changes bar */
+.s-savebar {
+  position: sticky;
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: fit-content;
+  margin: 0 auto 16px;
+  padding: 8px 8px 8px 18px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--glass-border-hi);
+  background: var(--plate-strong);
+  box-shadow: var(--shadow-float);
+  color: var(--text-soft);
+  font-size: var(--fs-small);
+  animation: rise var(--t-med) var(--ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-page.is-open .sp-rise {
+    animation: none;
+  }
+}

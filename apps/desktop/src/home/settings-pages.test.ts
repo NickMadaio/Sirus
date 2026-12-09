@@ -1,0 +1,16 @@
+import { describe, expect, it } from 'vitest'
+import { pageInfo, visibleGroups } from './settings-pages.js'
+
+describe('settings pages', () => {
+  it('hides pages that need the desktop app in a plain browser', () => {
+    const ids = visibleGroups(false).flatMap((group) => group.pages.map((page) => page.id))
+    expect(ids).not.toContain('quit')
+    expect(ids).toContain('models')
+    const inApp = visibleGroups(true).flatMap((group) => group.pages.map((page) => page.id))
+    expect(inApp).toContain('quit')
+  })
+
+  it('finds a page by id', () => {
+    expect(pageInfo('brain').label).toBe('Brain')
+  })
+})

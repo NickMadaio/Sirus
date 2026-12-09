@@ -1,0 +1,88 @@
+import type { ComponentChildren } from 'preact'
+import { CheckIcon, PlusIcon } from '../ui/icons.js'
+import { LockIcon } from '../ui/icons-settings.js'
+
+interface CardProps {
+  readonly title: string
+  readonly blurb?: string | undefined
+  readonly children: ComponentChildren
+}
+
+/** A rounded card: a heading, one line about it, then its controls. */
+export function SettingsCard({ title, blurb, children }: CardProps) {
+  return (
+    <section class="s-card">
+      <h3>{title}</h3>
+      {blurb !== undefined && <p class="s-blurb">{blurb}</p>}
+      {children}
+    </section>
+  )
+}
+
+interface ChoiceProps {
+  readonly kind: 'checkbox' | 'radio'
+  readonly name?: string
+  readonly checked: boolean
+  readonly onChange: (checked: boolean) => void
+  readonly icon: ComponentChildren
+  readonly title: string
+  readonly sub?: string | undefined
+}
+
+/** A large pill card for a choice: icon, name, a dim line, and a tick when it is on. */
+export function ChoiceCard({ kind, name, checked, onChange, icon, title, sub }: ChoiceProps) {
+  return (
+    <label class={checked ? 'pill-card is-on' : 'pill-card'}>
+      <input
+        class="pill-card-input"
+        type={kind}
+        {...(name === undefined ? {} : { name })}
+        checked={checked}
+        onChange={(event) => {
+          onChange(event.currentTarget.checked)
+        }}
+      />
+      <span class="pill-card-icon">{icon}</span>
+      <span class="pill-card-text">
+        <span class="pill-card-title">{title}</span>
+        {sub !== undefined && <span class="pill-card-sub">{sub}</span>}
+      </span>
+      <span class="pill-card-mark" aria-hidden="true">
+        {checked ? <CheckIcon size={14} /> : <PlusIcon size={14} />}
+      </span>
+    </label>
+  )
+}
+
+export function ChoiceGrid({ children }: { readonly children: ComponentChildren }) {
+  return <div class="pill-grid">{children}</div>
+}
+
+/** A small lock note under a section. */
+export function PrivacyNote({ children }: { readonly children: ComponentChildren }) {
+  return (
+    <p class="s-privacy">
+      <LockIcon size={12} />
+      <span>{children}</span>
+    </p>
+  )
+}
+
+/** A labelled input with a one-line hint underneath. */
+export function Field({
+  label,
+  hint,
+  children,
+}: {
+  readonly label: string
+  readonly hint?: string | undefined
+  readonly children: ComponentChildren
+}) {
+  return (
+    <label class="s-field">
+      <span class="s-field-label">{label}</span>
+      {children}
+      {hint !== undefined && <small>{hint}</small>}
+    </label>
+  )
+}

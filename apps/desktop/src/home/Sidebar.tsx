@@ -22,7 +22,7 @@ interface Props {
   readonly onMove: (sessionId: string, projectId: string) => void
   /** Delete a chat (`stop`: cancel its running turn first). Resolves true once it is gone. */
   readonly onDelete: (sessionId: string, stop: boolean) => Promise<boolean>
-  readonly onSettings: () => void
+  readonly onSettings: (event: { readonly currentTarget: Element }) => void
   /** The Brain view is showing instead of a chat. */
   readonly brainOpen: boolean
   readonly onBrain: () => void
