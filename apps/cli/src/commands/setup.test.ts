@@ -26,6 +26,8 @@ interface Options {
   readonly routes?: Readonly<Record<string, unknown>>
   readonly models?: Parameters<typeof fakeProvider>[0]
   /** Run again over the same settings and folders as an earlier run. */
+  /** Use this as the home folder. */
+  readonly home?: string
   readonly after?: Awaited<ReturnType<typeof runSetup>>
 }
 
@@ -60,7 +62,7 @@ async function runSetup(
     setup: {
       settings,
       fetch: routedFetch(options.routes ?? UP),
-      homeDir: base.homeDir,
+      homeDir: options.home ?? base.homeDir,
       dataDir: base.dataDir,
     },
   }
@@ -70,22 +72,16 @@ async function runSetup(
 }
 
 describe('sirus setup --yes', () => {
-  it('takes every default, creates a brain, and records setup as done', async () => {
+  it('takes every default, creates no brain, and records setup as done', async () => {
     const { code, out, settings, home } = await runSetup(['--yes'])
     expect(code).toBe(0)
     expect(out).toContain('Models:')
     expect(out).toContain('Setup finished')
-    expect(existsSync(join(home, 'Documents', 'Brain'))).toBe(true)
+    expect(existsSync(join(home, 'Documents', 'Brain'))).toBe(false)
+    expect(out).toContain('sirus setup --step brain')
     const record = settings.current().setup
     expect(record?.completedAt).toBeDefined()
-    expect(record?.completedSteps).toEqual([
-      'models',
-      'brain',
-      'search',
-      'accounts',
-      'permissions',
-      'done',
-    ])
+    expect(record?.completedSteps).toEqual(['models', 'search', 'accounts', 'permissions', 'done'])
     expect(out).toContain('sirus chat --skill research')
   })
 
@@ -170,22 +166,31 @@ describe('sirus setup brain step', () => {
     expect(existsSync(target)).toBe(true)
   })
 
-  it('uses the default folder under --yes', async () => {
-    const { out, home } = await runSetup(['--yes', '--step', 'brain'])
-    expect(out).toContain(join(home, 'Documents', 'Brain'))
+  it('creates nothing under --yes, and does not mark the step done', async () => {
+    const { out, home, settings } = await runSetup(['--yes', '--step', 'brain'])
+    expect(existsSync(join(home, 'Documents', 'Brain'))).toBe(false)
+    expect(out).toContain('sirus setup --step brain')
+    expect(settings.current().setup?.completedSteps ?? []).not.toContain('brain')
+  })
+
+  it('keeps the brain it already has under --yes', async () => {
+    const first = await runSetup(['--step', 'brain'], { lines: ['n', '1', ''] })
+    const again = await runSetup(['--yes', '--step', 'brain'], { after: first })
+    expect(again.out).toContain('Brain ready at')
+    expect(again.settings.current().setup?.completedSteps).toContain('brain')
   })
 })
 
 describe('sirus setup brain step, second run', () => {
   it('offers the brain it already uses and keeps it on yes', async () => {
-    const first = await runSetup(['--yes', '--step', 'brain'])
+    const first = await runSetup(['--step', 'brain'], { lines: ['n', '1', ''] })
     const again = await runSetup(['--step', 'brain'], { after: first, lines: ['y'] })
     expect(again.out).toContain('Found a brain at')
     expect(again.out).toContain('Brain ready at')
   })
 
   it('lets the user decline it and skip', async () => {
-    const first = await runSetup(['--yes', '--step', 'brain'])
+    const first = await runSetup(['--step', 'brain'], { lines: ['n', '1', ''] })
     const again = await runSetup(['--step', 'brain'], { after: first, lines: ['n', '4'] })
     expect(again.out).toContain('Skip for now')
     expect(again.code).toBe(0)
@@ -200,10 +205,17 @@ describe('sirus setup brain step, second run', () => {
     expect(out).toContain('full folder path')
   })
 
-  it('refuses under --yes without retrying forever', async () => {
-    const first = await runSetup(['--yes', '--step', 'brain'])
-    const again = await runSetup(['--yes', '--step', 'brain'], { after: first })
-    expect(again.code).toBe(0)
+  it('asks before adopting a folder with no notes', async () => {
+    const base = testDeps()
+    const folder = join(base.homeDir, 'Photos')
+    mkdirSync(folder, { recursive: true })
+    const { out, settings } = await runSetup(['--step', 'brain'], {
+      lines: ['n', '2', folder, 'y'],
+      home: base.homeDir,
+    })
+    expect(out).toContain('no notes')
+    expect(out).toContain('Use this folder anyway?')
+    expect(settings.current().brainPath).toBeDefined()
   })
 })
 

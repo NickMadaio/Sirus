@@ -22,6 +22,39 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
 })
 
+describe('file settings store: one save at a time', () => {
+  it('keeps both changes when a quiet save and a locked read-modify-write overlap', async () => {
+    const path = join(dir, 's.json')
+    const store = createFileSettingsStore({
+      path,
+      defaults: DEFAULT_SETTINGS,
+      affectsCore: () => false,
+    })
+    const change = (patch: Partial<typeof DEFAULT_SETTINGS>, wait: number) =>
+      store.exclusive(async () => {
+        const current = await store.load()
+        await new Promise((resolve) => setTimeout(resolve, wait))
+        await store.save({ ...current, ...patch })
+      })
+    await Promise.all([change({ orchestrator: true }, 30), change({ socialX: true }, 0)])
+    const saved = SettingsSchema.parse(JSON.parse(await readFile(path, 'utf8')))
+    expect(saved).toMatchObject({ orchestrator: true, socialX: true })
+  })
+
+  it('moves a file it cannot read aside, and says so', async () => {
+    const path = join(dir, 's.json')
+    await writeFile(path, '{not json')
+    const warnings: string[] = []
+    const store = createFileSettingsStore({
+      path,
+      defaults: DEFAULT_SETTINGS,
+      onWarning: (text) => warnings.push(text),
+    })
+    await store.save(DEFAULT_SETTINGS)
+    expect(warnings.join(' ')).toContain('settings.corrupt-')
+  })
+})
+
 describe('file settings store', () => {
   it('falls back to defaults for a missing or broken file', async () => {
     const path = join(dir, 's.json')

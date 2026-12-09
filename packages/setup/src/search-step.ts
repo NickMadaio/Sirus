@@ -3,6 +3,9 @@ import { SirusError } from '@sirus/contracts'
 import { SEARXNG_PROBE_URLS, detectSearxng } from '@sirus/web'
 import type { FetchLike } from '@sirus/provider'
 import type { ExecFn } from '@sirus/platform'
+import { lookup as dnsLookup } from 'node:dns/promises'
+import { isIP } from 'node:net'
+import type { LookupAll } from '@sirus/web'
 
 export const KEYS_NOTE =
   'Brave and Tavily keys are coming soon. They will be kept in your computer’s keychain, never in a file. ' +
@@ -23,6 +26,63 @@ export function checkSearchUrl(input: string): string {
   throw new SirusError('validation', 'The SearXNG address must start with http:// or https://.')
 }
 
+const BLOCKED_NAMES = new Set([
+  'metadata',
+  'metadata.google.internal',
+  'metadata.azure.internal',
+  'instance-data',
+  'instance-data.ec2.internal',
+])
+
+const BLOCKED_MESSAGE =
+  'That address is not allowed: it points at a cloud metadata or link-local address, not a SearXNG.'
+
+/** The dotted IPv4 inside an IPv4-mapped IPv6 address (`::ffff:a9fe:a9fe` or `::ffff:1.2.3.4`). */
+function mappedV4(host: string): string | undefined {
+  const dotted = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(host)
+  if (dotted !== null) return dotted[1]
+  const hex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(host)
+  if (hex === null) return undefined
+  const high = parseInt(hex[1] ?? '0', 16)
+  const low = parseInt(hex[2] ?? '0', 16)
+  return `${String(high >> 8)}.${String(high & 255)}.${String(low >> 8)}.${String(low & 255)}`
+}
+
+/** Link-local and cloud-metadata addresses. Loopback and home-network addresses are fine. */
+function isBlockedAddress(raw: string): boolean {
+  const host = raw.replace(/^\[|\]$/g, '').toLowerCase()
+  const v4 = mappedV4(host) ?? (isIP(host) === 4 ? host : undefined)
+  if (v4 !== undefined) {
+    return v4.startsWith('169.254.') || v4 === '100.100.100.200' || v4 === '192.0.0.192'
+  }
+  if (isIP(host) === 6) {
+    return /^fe[89ab]/.test(host) || host === 'fd00:ec2::254'
+  }
+  return BLOCKED_NAMES.has(host)
+}
+
+/**
+ * Refuse an address that would send SIRUS to a cloud metadata service or a link-local address,
+ * by its text or by what its name resolves to. Loopback and LAN addresses stay allowed.
+ */
+export async function assertSearchHostAllowed(
+  input: string,
+  lookup: LookupAll = (host, options) => dnsLookup(host, options),
+): Promise<void> {
+  const { hostname } = new URL(checkSearchUrl(input))
+  if (isBlockedAddress(hostname)) throw new SirusError('validation', BLOCKED_MESSAGE)
+  if (isIP(hostname.replace(/^\[|\]$/g, '')) !== 0) return
+  let addresses: readonly { readonly address: string }[]
+  try {
+    addresses = await lookup(hostname, { all: true })
+  } catch {
+    return
+  }
+  if (addresses.some((entry) => isBlockedAddress(entry.address))) {
+    throw new SirusError('validation', BLOCKED_MESSAGE)
+  }
+}
+
 async function uvReady(exec: ExecFn): Promise<boolean | undefined> {
   try {
     return (await exec('uv', ['--version'], { timeoutMs: 3000 })).code === 0
@@ -34,6 +94,7 @@ async function uvReady(exec: ExecFn): Promise<boolean | undefined> {
 interface SearchDeps {
   readonly fetch: FetchLike
   readonly exec: ExecFn
+  readonly lookup?: LookupAll
 }
 
 /** Look for a SearXNG (a given address, or the usual local ports) and see if the fallback can run. */
@@ -43,6 +104,7 @@ export async function checkSearch(
   url?: string,
 ): Promise<SetupSearch> {
   const wanted = url === undefined || url.trim() === '' ? undefined : checkSearchUrl(url)
+  if (wanted !== undefined) await assertSearchHostAllowed(wanted, deps.lookup)
   const tried = wanted === undefined ? [...SEARXNG_PROBE_URLS] : [wanted]
   const foundUrl = await firstAnswering(deps, tried)
   const found = foundUrl !== undefined
@@ -68,8 +130,10 @@ async function firstAnswering(
   deps: SearchDeps,
   tried: readonly string[],
 ): Promise<string | undefined> {
+  const noRedirect: FetchLike = (target, init) =>
+    deps.fetch(target, { ...init, redirect: 'manual' })
   for (const address of tried) {
-    if ((await detectSearxng({ fetch: deps.fetch, url: address })) !== undefined) return address
+    if ((await detectSearxng({ fetch: noRedirect, url: address })) !== undefined) return address
   }
   return undefined
 }

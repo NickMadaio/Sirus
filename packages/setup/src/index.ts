@@ -4,6 +4,7 @@ export {
   createSettingsFilePort,
   defaultSettings,
   readSettingsFile,
+  withSettingsLock,
   writeSettingsFile,
 } from './settings-file.js'
 export { TRY_IT_QUESTION, statusOf, withSetupFinished, withStepCompleted } from './setup-state.js'

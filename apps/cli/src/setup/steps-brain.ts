@@ -13,7 +13,12 @@ async function apply(ctx: StepContext, body: SetupBrainBody): Promise<boolean> {
     for (const note of done.notes) ctx.say(ctx.style.dim(note))
     return true
   } catch (error) {
-    ctx.say(ctx.style.yellow(toSirusError(error).message))
+    const failure = toSirusError(error)
+    ctx.say(ctx.style.yellow(failure.message))
+    const needsYes = failure.details?.needsConfirm === 'empty-folder'
+    if (needsYes && !ctx.assumeYes && (await ctx.confirm('Use this folder anyway?', false))) {
+      return apply(ctx, { ...body, confirmEmpty: true })
+    }
     return false
   }
 }
@@ -44,7 +49,13 @@ const MODES: readonly { readonly action: SetupBrainBody['action']; readonly labe
   { action: 'create', label: 'Skip for now' },
 ]
 
+const NEEDS_YOU = 'No brain was created. Run "sirus setup --step brain" to choose or create one.'
+
 async function pickAndApply(ctx: StepContext, find: SetupBrainFind): Promise<boolean> {
+  if (ctx.assumeYes) {
+    ctx.say(ctx.style.dim(NEEDS_YOU))
+    return false
+  }
   for (let attempt = 0; attempt < MAX_TRIES; attempt += 1) {
     const index = await ctx.pick(
       'What would you like to do?',
@@ -57,7 +68,6 @@ async function pickAndApply(ctx: StepContext, find: SetupBrainFind): Promise<boo
       ctx.say(ctx.style.dim(find.syncNote))
     const path = await ctx.ask('Folder', find.defaultPath)
     if (await apply(ctx, { action: mode.action, path })) return true
-    if (ctx.assumeYes) return false
   }
   return false
 }

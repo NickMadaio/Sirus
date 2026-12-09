@@ -111,6 +111,20 @@ const DOWN: SetupProbeResult = {
   started: [],
 }
 
+/**
+ * Whether the model is still in memory at the context the plan counted on. The runtime may have
+ * unloaded or reloaded it since we looked, and a probe must never be the thing that loads it.
+ */
+async function stillLoadedAt(ctx: Context, name: string, numCtx: number): Promise<boolean> {
+  if (ctx.provider.kind !== 'ollama') return true
+  try {
+    const now = await ctx.provider.loadedModels()
+    return now.some((model) => model.name === name && model.contextLength === numCtx)
+  } catch {
+    return false
+  }
+}
+
 /** Probe the models that are already loaded and not yet probed. Never loads another model. */
 async function probeLoaded(ctx: Context, jobs: ProbeJobs): Promise<SetupProbeResult> {
   const report = await installedModels(ctx.deps, ctx.settings)
@@ -127,6 +141,7 @@ async function probeLoaded(ctx: Context, jobs: ProbeJobs): Promise<SetupProbeRes
     if (info === undefined) continue
     const plan = await prepare(ctx, info, false)
     if (!plan.proceed) continue
+    if (!(await stillLoadedAt(ctx, info.name, plan.numCtx))) continue
     queueProbe(ctx, jobs, info, plan)
     started.push(info.name)
   }

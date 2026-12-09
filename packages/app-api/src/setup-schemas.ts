@@ -151,6 +151,8 @@ export const BRAIN_ACTIONS = ['create', 'adopt', 'locate'] as const
 export const SetupBrainBodySchema = z.object({
   action: z.enum(BRAIN_ACTIONS),
   path: z.string().min(1).max(4096),
+  /** The user's yes to adopting a folder that has no notes (.md files) in it. */
+  confirmEmpty: z.boolean().optional(),
 })
 export type SetupBrainBody = z.infer<typeof SetupBrainBodySchema>
 

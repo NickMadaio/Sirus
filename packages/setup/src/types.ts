@@ -5,11 +5,17 @@ import type { probeModel } from '@sirus/models'
 import type { ExecFn } from '@sirus/platform'
 import type { FetchLike } from '@sirus/provider'
 import type { PermissionsDeps } from '@sirus/runtime'
+import type { LookupAll } from '@sirus/web'
 
 /** Where setup reads and saves the app settings. The server and the CLI each pass their own. */
 export interface SettingsPort {
   load(): Promise<Settings>
   save(next: Settings): Promise<Settings>
+  /**
+   * Run a read-then-save with no other save in between. Absent means the port cannot promise it
+   * (tests with one caller).
+   */
+  exclusive?<T>(work: () => Promise<T>): Promise<T>
 }
 
 export type Env = Readonly<Record<string, string | undefined>>
@@ -25,6 +31,8 @@ export interface SetupDeps {
   readonly dataDir: string
   readonly totalMemBytes: number
   readonly clock: Clock
+  /** Resolves a host name to its addresses (to refuse SearXNG addresses that lead to metadata). */
+  readonly lookup?: LookupAll
   /** Runs programs without a shell. Used only to look for `uv`. */
   readonly exec: ExecFn
   readonly probe: typeof probeModel

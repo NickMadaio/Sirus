@@ -131,11 +131,12 @@ describe('the path the user types', () => {
     expect(expandHome('/abs/path', '/home/u')).toBe('/abs/path')
   })
 
-  it('refuses relative paths and anything inside the SIRUS data folder', () => {
+  it('refuses relative paths and anything inside the SIRUS data folder', async () => {
     const deps = testDeps()
-    expect(() => checkBrainPath(deps, 'Brain')).toThrow(/full folder path/)
-    expect(() => checkBrainPath(deps, join(deps.dataDir, 'brain'))).toThrow(/data folder/)
-    expect(() => checkBrainPath(deps, deps.dataDir)).toThrow(/data folder/)
-    expect(checkBrainPath(deps, `${deps.dataDir}-other`)).toBe(`${deps.dataDir}-other`)
+    await expect(checkBrainPath(deps, 'Brain')).rejects.toThrow(/full folder path/)
+    await expect(checkBrainPath(deps, join(deps.dataDir, 'brain'))).rejects.toThrow(/data folder/)
+    await expect(checkBrainPath(deps, deps.dataDir)).rejects.toThrow(/data folder/)
+    const other = join(`${deps.dataDir}-other`)
+    expect(await checkBrainPath(deps, other)).toBe(other)
   })
 })

@@ -1,9 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { checkSearch, checkSearchUrl, withSearchChoice } from './search-step.js'
+import {
+  assertSearchHostAllowed,
+  checkSearch,
+  checkSearchUrl,
+  withSearchChoice,
+} from './search-step.js'
 import { baseSettings, routedFetch } from './testing/fakes.js'
 
 const RESULTS = { results: [] }
 const exec = (code: number) => () => Promise.resolve({ code, stdout: '', stderr: '' })
+const noExec = exec(1)
 const url = (base: string) => `${base}/search?format=json&q=test`
 
 describe('checkSearch', () => {
@@ -69,5 +75,57 @@ describe('withSearchChoice', () => {
     expect(() =>
       withSearchChoice(baseSettings, { searxngUrl: 'javascript:1', ddgs: true }),
     ).toThrow()
+  })
+})
+
+describe('search addresses that are never contacted', () => {
+  const blocked = [
+    'http://169.254.169.254/latest',
+    'http://169.254.0.7:8888',
+    'http://[fd00:ec2::254]/',
+    'http://[::ffff:169.254.169.254]/',
+    'http://metadata.google.internal/',
+    'http://[fe80::1]:8080',
+  ]
+
+  it.each(blocked)('refuses %s before any request, in a check and in a save', async (address) => {
+    const fetch = routedFetch({})
+    await expect(checkSearch({ fetch, exec: noExec }, baseSettings, address)).rejects.toThrow(
+      /not allowed/,
+    )
+    await expect(assertSearchHostAllowed(address)).rejects.toThrow(/not allowed/)
+    expect(fetch.calls()).toEqual([])
+  })
+
+  it('refuses a name that resolves to a link-local address', async () => {
+    const lookup = () => Promise.resolve([{ address: '169.254.169.254', family: 4 }])
+    await expect(assertSearchHostAllowed('http://searx.example/', lookup)).rejects.toThrow(
+      /not allowed/,
+    )
+  })
+
+  it('allows loopback and home-network addresses', async () => {
+    const lookup = () => Promise.resolve([{ address: '192.168.1.20', family: 4 }])
+    for (const address of [
+      'http://127.0.0.1:8888',
+      'http://192.168.1.20:8080',
+      'http://nas.local',
+    ]) {
+      await expect(assertSearchHostAllowed(address, lookup)).resolves.toBeUndefined()
+    }
+  })
+
+  it('does not follow a redirect, and counts one as not found', async () => {
+    const seen: (RequestInit | undefined)[] = []
+    const fetch = (_url: string, init?: RequestInit) => {
+      seen.push(init)
+      return Promise.resolve(
+        new Response(null, { status: 302, headers: { location: 'http://169.254.169.254/' } }),
+      )
+    }
+    const result = await checkSearch({ fetch, exec: noExec }, baseSettings, 'http://127.0.0.1:9')
+    expect(result.searxng.found).toBe(false)
+    expect(seen.length).toBeGreaterThan(0)
+    expect(seen.every((init) => init?.redirect === 'manual')).toBe(true)
   })
 })

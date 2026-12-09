@@ -23,7 +23,7 @@ import { checkPermissions, describePermissions } from './permissions-step.js'
 import { startSetupProbes } from './probe-action.js'
 import { createProbeJobs } from './probe-jobs.js'
 import { runtimeAddresses, runtimeSettingsFor } from './runtime-detect.js'
-import { checkSearch, withSearchChoice } from './search-step.js'
+import { assertSearchHostAllowed, checkSearch, withSearchChoice } from './search-step.js'
 import { statusOf, withSetupFinished, withStepCompleted } from './setup-state.js'
 import type { SetupDeps } from './types.js'
 
@@ -57,36 +57,51 @@ export function createSetupService(deps: SetupDeps): SetupService {
   const jobs = createProbeJobs()
   const load = (): Promise<Settings> => deps.settings.load()
   const save = (next: Settings): Promise<Settings> => deps.settings.save(next)
+  /** Read, change and save with no other save in between. */
+  const exclusive = <T>(work: () => Promise<T>): Promise<T> =>
+    deps.settings.exclusive === undefined ? work() : deps.settings.exclusive(work)
   const models = async (): Promise<SetupModels> => buildSetupModels(deps, await load(), jobs)
 
   return {
     status: async () => statusOf(await load()),
-    completeStep: async (step) =>
-      statusOf(await save(withStepCompleted(await load(), parseStep(step)))),
-    finish: async () =>
-      statusOf(await save(withSetupFinished(await load(), toIsoTimestamp(deps.clock.now())))),
+    completeStep: (step) =>
+      exclusive(async () => statusOf(await save(withStepCompleted(await load(), parseStep(step))))),
+    finish: () =>
+      exclusive(async () =>
+        statusOf(await save(withSetupFinished(await load(), toIsoTimestamp(deps.clock.now())))),
+      ),
     models,
     useRuntime: async (choice) => {
-      const settings = await load()
-      const baseUrl = runtimeAddresses(settings)[choice]
-      await save({ ...settings, runtime: runtimeSettingsFor(choice, baseUrl) })
+      await exclusive(async () => {
+        const settings = await load()
+        const baseUrl = runtimeAddresses(settings, deps.env)[choice]
+        await save({ ...settings, runtime: runtimeSettingsFor(choice, baseUrl) })
+      })
       return models()
     },
     probe: async (body) => startSetupProbes(deps, await load(), jobs, body),
     whenProbesDone: () => jobs.whenIdle(),
     brain: async (scan) => findSetupBrain(deps, await load(), scan),
-    applyBrain: async (body) => {
-      const { done, settings } = await applySetupBrain(deps, await load(), body)
-      await save(settings)
-      return done
-    },
+    applyBrain: (body) =>
+      exclusive(async () => {
+        const { done, settings } = await applySetupBrain(deps, await load(), body)
+        await save(settings)
+        return done
+      }),
     search: async (url) => checkSearch(deps, await load(), url),
     applySearch: async (body) => {
-      const saved = await save(withSearchChoice(await load(), body))
+      const saved = await exclusive(async () => {
+        const next = withSearchChoice(await load(), body)
+        if (next.search.searxngUrl !== undefined) {
+          await assertSearchHostAllowed(next.search.searxngUrl, deps.lookup)
+        }
+        return save(next)
+      })
       return checkSearch(deps, saved)
     },
     accounts: async () => accountsFor(await load()),
-    applyAccounts: async (body) => accountsFor(await save(withSocialX(await load(), body.socialX))),
+    applyAccounts: (body) =>
+      exclusive(async () => accountsFor(await save(withSocialX(await load(), body.socialX)))),
     permissions: async () => describePermissions(deps, await load()),
     checkPermissions: async () => checkPermissions(deps, await load()),
   }

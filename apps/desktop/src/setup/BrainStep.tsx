@@ -33,6 +33,7 @@ function Picker({
 }) {
   const [mode, setMode] = useState<Mode>('create')
   const [path, setPath] = useState(find.defaultPath)
+  const [allowEmpty, setAllowEmpty] = useState(false)
   const picker = bridge().pickFolder
   const choose = (next: Mode): void => {
     setMode(next)
@@ -43,7 +44,11 @@ function Picker({
       class="setup-form"
       onSubmit={(event) => {
         event.preventDefault()
-        apply({ action: mode, path })
+        apply({
+          action: mode,
+          path,
+          ...(mode === 'adopt' && allowEmpty ? { confirmEmpty: true } : {}),
+        })
       }}
     >
       <div class="setup-choices" role="radiogroup" aria-label="What to do">
@@ -72,6 +77,18 @@ function Picker({
           spellcheck={false}
         />
       </label>
+      {mode === 'adopt' && (
+        <label class="check">
+          <input
+            type="checkbox"
+            checked={allowEmpty}
+            onChange={(e) => {
+              setAllowEmpty(e.currentTarget.checked)
+            }}
+          />
+          <span>Use it even if it has no notes (.md files) yet</span>
+        </label>
+      )}
       {find.syncNote !== undefined && mode === 'create' && (
         <p class="setup-note">{find.syncNote}</p>
       )}

@@ -52,7 +52,7 @@ export async function buildSetupModels(
   jobs: ProbeJobs,
 ): Promise<SetupModels> {
   const [runtimes, report] = await Promise.all([
-    detectRuntimes(deps.fetch, settings),
+    detectRuntimes(deps.fetch, settings, deps.env),
     installedModels(deps, settings),
   ])
   const anyReachable = runtimes.some((runtime) => runtime.reachable)

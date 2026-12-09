@@ -130,6 +130,28 @@ describe('SetupFlow', () => {
     expect((await client.setup.brain()).brain?.path).toBe('~/Notes/My Brain')
   })
 
+  async function adoptWith(tick: boolean) {
+    const { client } = await draw()
+    const apply = vi.spyOn(client.setup, 'applyBrain')
+    next()
+    await screen.findByRole('heading', { level: 2, name: 'Brain' })
+    fireEvent.click(await screen.findByLabelText(/folder of notes/i))
+    if (tick) fireEvent.click(screen.getByRole('checkbox', { name: /no notes/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Use this folder' }))
+    await waitFor(() => {
+      expect(apply).toHaveBeenCalledTimes(1)
+    })
+    return apply.mock.calls[0]?.[0]
+  }
+
+  it('does not say yes to an empty folder unless the box is ticked', async () => {
+    expect(await adoptWith(false)).not.toHaveProperty('confirmEmpty')
+  })
+
+  it('sends the yes for an empty folder when the box is ticked', async () => {
+    expect(await adoptWith(true)).toMatchObject({ action: 'adopt', confirmEmpty: true })
+  })
+
   it('offers to look in Documents only on request, and explains why first', async () => {
     await draw()
     next()

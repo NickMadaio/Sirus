@@ -1,5 +1,5 @@
 import type { DetectedRuntime, RuntimeChoice, Settings } from '@sirus/app-api'
-import { DEFAULT_OLLAMA_URL } from '@sirus/runtime'
+import { ollamaUrlFromEnv } from '@sirus/runtime'
 import type { FetchLike } from '@sirus/provider'
 import { z } from 'zod'
 import { answers, getJson } from './http-probe.js'
@@ -25,10 +25,13 @@ export function runtimeSettingsFor(choice: RuntimeChoice, baseUrl: string): Sett
 const trimSlash = (url: string): string => url.replace(/\/+$/, '')
 
 /** The address each runtime is looked for at. Ollama honours the saved URL (for `OLLAMA_HOST`). */
-export function runtimeAddresses(settings: Settings): Readonly<Record<RuntimeChoice, string>> {
+export function runtimeAddresses(
+  settings: Settings,
+  env: Readonly<Record<string, string | undefined>> = {},
+): Readonly<Record<RuntimeChoice, string>> {
   const savedOllama = settings.runtime.kind === 'ollama' ? trimSlash(settings.runtime.baseUrl) : ''
   return {
-    ollama: savedOllama === '' ? DEFAULT_OLLAMA_URL : savedOllama,
+    ollama: savedOllama === '' ? trimSlash(ollamaUrlFromEnv(env)) : savedOllama,
     'llama-server': LLAMA_SERVER_URL,
     'lm-studio': LM_STUDIO_URL,
   }
@@ -73,8 +76,9 @@ function isSelected(choice: RuntimeChoice, address: string, settings: Settings):
 export async function detectRuntimes(
   fetch: FetchLike,
   settings: Settings,
+  env: Readonly<Record<string, string | undefined>> = {},
 ): Promise<readonly DetectedRuntime[]> {
-  const addresses = runtimeAddresses(settings)
+  const addresses = runtimeAddresses(settings, env)
   const [ollama, llama, studio] = await Promise.all([
     detectOllama(fetch, addresses.ollama),
     detectOpenAiLike(fetch, addresses['llama-server'], true),

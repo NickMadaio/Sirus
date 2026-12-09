@@ -26,13 +26,19 @@ function buildService(ctx: CommandContext): SetupService {
   const { env } = ctx
   const defaults = defaultSettings(env.vars)
   const base: SetupDeps = {
-    settings: createSettingsFilePort(join(ctx.dirs.home, 'settings.json'), {
-      ...defaults,
-      runtime: {
-        kind: ctx.runtime.kind === 'openai' ? 'openai-compatible' : 'ollama',
-        baseUrl: ctx.runtime.baseUrl,
+    settings: createSettingsFilePort(
+      join(ctx.dirs.home, 'settings.json'),
+      {
+        ...defaults,
+        runtime: {
+          kind: ctx.runtime.kind === 'openai' ? 'openai-compatible' : 'ollama',
+          baseUrl: ctx.runtime.baseUrl,
+        },
       },
-    }),
+      (text) => {
+        ctx.io.stderr(`${text}\n`)
+      },
+    ),
     fetch: env.fetch,
     env: env.vars,
     platform: env.platform,
@@ -51,33 +57,41 @@ function buildService(ctx: CommandContext): SetupService {
   return createSetupService({ ...base, ...env.setup })
 }
 
-/** Run one step and return its exit code; a step that throws is reported, not fatal. */
-async function runStep(step: SetupStep, sc: StepContext): Promise<number> {
+interface StepOutcome {
+  readonly code: number
+  /** False when the step did not do its job (so it is not recorded as done). */
+  readonly completed: boolean
+}
+
+const finished = (code: number): StepOutcome => ({ code, completed: true })
+
+/** Run one step; a step that throws is reported, not fatal. */
+async function runStep(step: SetupStep, sc: StepContext): Promise<StepOutcome> {
   sc.say('')
   sc.say(sc.style.bold(STEP_INTRO[step]))
   try {
     switch (step) {
       case 'models':
         await modelsStep(sc)
-        return 0
+        return finished(0)
       case 'brain':
-        await brainStep(sc)
-        return 0
+        // With --yes nothing is created unasked, so an unset brain stays "not done".
+        return { code: 0, completed: (await brainStep(sc)) || !sc.assumeYes }
       case 'search':
         await searchStep(sc)
-        return 0
+        return finished(0)
       case 'accounts':
         await accountsStep(sc)
-        return 0
+        return finished(0)
       case 'permissions':
         await permissionsStep(sc)
-        return 0
+        return finished(0)
       case 'done':
-        return await doneStep(sc)
+        return finished(await doneStep(sc))
     }
   } catch (error) {
     sc.say(sc.style.red(`This step did not finish: ${toSirusError(error).message}`))
-    return 1
+    return { code: 1, completed: false }
   }
 }
 
@@ -101,9 +115,11 @@ export async function setupCommand(ctx: CommandContext, rawOptions: unknown): Pr
   const steps = options.step === undefined ? ORDER : [options.step]
   let code = 0
   for (const step of steps) {
-    const stepCode = await runStep(step, sc)
-    code = Math.max(code, stepCode)
-    if (step !== 'done' || stepCode === 0) await service.completeStep(step).catch(() => undefined)
+    const outcome = await runStep(step, sc)
+    code = Math.max(code, outcome.code)
+    if (outcome.completed && (step !== 'done' || outcome.code === 0)) {
+      await service.completeStep(step).catch(() => undefined)
+    }
   }
   if (options.step === undefined) {
     try {
