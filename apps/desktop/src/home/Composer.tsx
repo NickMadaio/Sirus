@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { keyIntent } from '../ui/keys.js'
 import { ArrowUpIcon, StopIcon } from '../ui/icons.js'
 import { ModelPicker } from './ModelPicker.js'
+import { SKILL_META, SkillIcon } from './skill-meta.js'
 
 interface Props {
   readonly running: boolean
@@ -58,13 +59,13 @@ export function Composer({
   }
 
   return (
-    <div class="composer-wrap">
-      <div class="composer">
+    <div class="composer-wrap" data-skill={skill}>
+      <div class="composer" data-skill={skill}>
         <textarea
           ref={field}
           rows={1}
           value={text}
-          placeholder="Ask SIRUS to research, build or fix something"
+          placeholder={SKILL_META[skill].placeholder}
           aria-label="Message"
           onInput={(event) => {
             setText(event.currentTarget.value)
@@ -99,7 +100,8 @@ export function Composer({
                 setSkill(name)
               }}
             >
-              {name}
+              <SkillIcon skill={name} />
+              {SKILL_META[name].label}
             </button>
           ))}
         </div>
