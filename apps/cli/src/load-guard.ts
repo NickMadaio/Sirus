@@ -55,9 +55,13 @@ function reloadRefusal(input: LoadGuardInput, hit: LoadedModel): string {
  */
 export function checkLoadSafety(input: LoadGuardInput): LoadGuardResult {
   const hit = input.loaded.find((model) => model.name === input.info.name)
+  const sameContext = hit?.contextLength === input.numCtx
+  if (sameContext) return { proceed: true, notice: undefined }
+  // A model loaded at another context is unloaded and loaded again, so it is
+  // checked like a cold load: its own memory is freed, everyone else's stays.
   const plan = planLoad({
     target: { name: input.info.name, numCtx: input.numCtx },
-    loaded: input.loaded,
+    loaded: input.loaded.filter((model) => model.name !== input.info.name),
     roster: input.roster,
     memoryCheck: {
       budgetBytes: gpuBudgetBytes(input.totalMemBytes),
@@ -69,16 +73,13 @@ export function checkLoadSafety(input: LoadGuardInput): LoadGuardResult {
     },
     ownedBy: new Set(),
   })
-  if (hit?.contextLength === input.numCtx) {
-    return { proceed: true, notice: undefined }
+  if (plan.action === 'refuse') {
+    return { proceed: false, refusal: `${plan.message}.`, overridable: false }
   }
   if (hit !== undefined) {
     return input.yes
       ? { proceed: true, notice: `Reloading ${input.info.name} at ${String(input.numCtx)} tokens.` }
       : { proceed: false, refusal: reloadRefusal(input, hit), overridable: true }
-  }
-  if (plan.action === 'refuse') {
-    return { proceed: false, refusal: `${plan.message}.`, overridable: false }
   }
   return input.yes
     ? { proceed: true, notice: `Loading ${input.info.name} at ${String(input.numCtx)} tokens.` }

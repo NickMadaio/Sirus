@@ -21,6 +21,17 @@ describe('createInterruptGuard', () => {
     expect(guard.interrupt()).toBe('exit')
   })
 
+  it('hints, rather than exits, on the first press at a new prompt after a cancelled turn', () => {
+    const guard = createInterruptGuard()
+    guard.beginTurn()
+    guard.interrupt()
+    guard.endTurn()
+    guard.beginPrompt()
+    expect(guard.interrupt()).toBe('hint')
+    expect(guard.exitRequested).toBe(false)
+    expect(guard.interrupt()).toBe('exit')
+  })
+
   it('only hints at an idle prompt, then exits', () => {
     const guard = createInterruptGuard()
     expect(guard.interrupt()).toBe('hint')

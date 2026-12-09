@@ -22,6 +22,7 @@ export async function requestAttempt(ctx: TurnContext, state: LoopState): Promis
     messages: state.messages,
     tools: ctx.specs,
     numCtx: ctx.options.numCtx,
+    ...(ctx.options.keepAlive === undefined ? {} : { keepAlive: ctx.options.keepAlive }),
     ...(ctx.deps.profile.sampling.temperature === undefined
       ? {}
       : { temperature: ctx.deps.profile.sampling.temperature }),

@@ -26,6 +26,8 @@ export const TurnOptionsSchema = z.strictObject({
   stepCap: z.number().int().positive().optional(),
   askBudget: z.number().int().nonnegative().optional(),
   numCtx: z.number().int().positive().optional(),
+  /** Seconds the runtime keeps the model loaded after each request: -1 forever. Never 0. */
+  keepAlive: z.number().int().positive().or(z.literal(-1)).optional(),
 })
 
 export type TurnOptions = Contract<typeof TurnOptionsSchema>
@@ -54,6 +56,8 @@ export interface ResolvedTurnOptions {
   readonly stepCap: number
   readonly askBudget: number
   readonly numCtx: number
+  /** Left out when the caller did not say, so the runtime default applies. */
+  readonly keepAlive?: number
 }
 
 /** Fill every option: explicit override, else the profile, else the tier default. */
@@ -64,5 +68,6 @@ export function resolveTurnOptions(input: TurnInput, profile: ModelProfile): Res
     stepCap: options.stepCap ?? TIER_DEFAULTS[profile.tier].stepCap,
     askBudget: options.askBudget ?? DEFAULT_ASK_BUDGET,
     numCtx: options.numCtx ?? Math.max(profile.recommendedNumCtx, MIN_AGENT_NUM_CTX),
+    ...(options.keepAlive === undefined ? {} : { keepAlive: options.keepAlive }),
   })
 }

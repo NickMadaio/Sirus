@@ -190,6 +190,43 @@ describe('sirus chat load safety', () => {
   })
 })
 
+describe('sirus chat keep_alive', () => {
+  it('never shortens a model another app loaded: remaining time plus a margin', async () => {
+    const result = await chat(['--mode', 'native', 'What is 17*23?'], {
+      script: [callTool('c1', 'calculate', { expr: '17*23' }), say('391')],
+    })
+    // The fake model expires two hours after the fake clock: 7200 s + 60 s.
+    expect(result.provider.requests().map((r) => r.keepAlive)).toEqual([7260, 7260])
+  })
+
+  it('asks for the 30-minute default for a model SIRUS loads itself', async () => {
+    const result = await chat(['--model', 'qwen:4b', '--yes', '--mode', 'chat', 'hi'], {
+      loaded: [],
+      script: [say('ok')],
+    })
+    expect(result.provider.requests()[0]?.keepAlive).toBe(1800)
+  })
+
+  it('never asks for 0', async () => {
+    const result = await chat(['--mode', 'chat', 'hi'], { script: [say('ok')] })
+    expect(result.provider.requests().every((r) => r.keepAlive !== 0)).toBe(true)
+  })
+
+  it('sends none to an OpenAI-compatible server', async () => {
+    const provider = createFakeProvider({
+      kind: 'openai-compatible',
+      models: [modelInfo('m')],
+      script: [say('ok')],
+    })
+    const cap = captureIo()
+    const args = ['--runtime', 'openai', '--base-url', 'http://127.0.0.1:8080']
+    await run([...args, 'chat', '--model', 'm', '--mode', 'chat', 'hi'], cap.io, () =>
+      createFakeEnv({ provider }),
+    )
+    expect(provider.requests().some((request) => 'keepAlive' in request)).toBe(false)
+  })
+})
+
 describe('sirus chat model choice and errors', () => {
   it('needs --model when nothing or several models are loaded', async () => {
     const none = await chat(['hi'], { loaded: [] })
@@ -236,6 +273,34 @@ describe('sirus chat REPL', () => {
     expect(second).toContain('assistant:Nice to meet you.')
     expect(second.at(-1)).toBe('user:what did I say?')
     expect(result.out.match(/› /g)).toHaveLength(4)
+  })
+
+  it('keeps the tool calls and results of earlier turns in the history', async () => {
+    const result = await chat(['--mode', 'native'], {
+      script: [
+        callTool('c1', 'calculate', { expr: '17*23' }),
+        say('It is 391.'),
+        say('You asked for 17*23.'),
+      ],
+      env: { lines: scriptedLines(['what is 17*23?', 'what did I ask?', '/exit']) },
+    })
+    const third = result.provider.requests()[2]?.messages ?? []
+    const roles = third.map((m) => m.role)
+    expect(roles).toEqual(['system', 'user', 'assistant', 'tool', 'assistant', 'user'])
+    expect(third[2]).toMatchObject({ toolCalls: [{ id: 'c1', name: 'calculate' }] })
+    expect(third[3]).toMatchObject({ toolCallId: 'c1', content: '391' })
+  })
+
+  it('caps the history by a character budget, dropping the oldest exchanges', async () => {
+    const long = 'x'.repeat(900)
+    const result = await chat(['--mode', 'chat', '--num-ctx', '512', '--yes'], {
+      script: [say(long), say(long), say(long), say('ok')],
+      env: { lines: scriptedLines(['one', 'two', 'three', 'four', '/exit']) },
+    })
+    const last = (result.provider.requests()[3]?.messages ?? []).map((m) => m.content)
+    expect(last).not.toContain('one')
+    expect(last).toContain('three')
+    expect(last.at(-1)).toBe('four')
   })
 
   it('ends at the end of input', async () => {
@@ -327,7 +392,7 @@ describe('sirus chat Ctrl+C', () => {
     expect(cap.out()).toContain('· cancelled')
   })
 
-  it('cancels one turn, keeps the chat going, and a second press exits', async () => {
+  it('cancels one turn, keeps the chat going, and exits only after a hint at the new prompt', async () => {
     const interrupts = createManualInterrupts()
     const lines = createLineQueue()
     lines.push('first')
@@ -338,6 +403,9 @@ describe('sirus chat Ctrl+C', () => {
     interrupts.fire()
     await until(() => cap.out().includes('· cancelled'))
     await until(() => cap.out().endsWith('› '))
+    interrupts.fire()
+    expect(cap.err()).toContain('(press Ctrl+C again to exit)')
+    expect(cap.err().match(/press Ctrl\+C again to exit/g)).toHaveLength(2)
     interrupts.fire()
     expect(await finished).toBe(130)
     expect(provider.requests()).toHaveLength(1)
@@ -377,6 +445,8 @@ describe('sirus chat Ctrl+C', () => {
     await until(() => cap.out().includes('Approve?'))
     interrupts.fire()
     await until(() => cap.out().includes('· cancelled'))
+    await until(() => cap.out().endsWith('› '))
+    interrupts.fire()
     interrupts.fire()
     expect(await finished).toBe(130)
     expect(provider.requests()).toHaveLength(1)

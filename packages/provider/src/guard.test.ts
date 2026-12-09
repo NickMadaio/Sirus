@@ -36,6 +36,14 @@ describe('createGuard', () => {
     })
     guard.dispose()
   })
+  it('disarm stops the timer, so a later wait is not timed out', async () => {
+    const guard = createGuard()
+    guard.arm(5, 'the next chunk')
+    guard.disarm()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(guard.signal.aborted).toBe(false)
+    guard.dispose()
+  })
   it('re-arming replaces the earlier timer', async () => {
     const guard = createGuard()
     guard.arm(5, 'a')

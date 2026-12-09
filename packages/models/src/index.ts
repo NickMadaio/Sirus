@@ -19,6 +19,7 @@ export {
   type DiscoveryError,
 } from './discover.js'
 export { FAKE_TOOLS, pickTools } from './fake-tools.js'
+export { DEFAULT_KEEP_ALIVE_SECONDS, keepAliveFor, type KeepAliveInput } from './keep-alive.js'
 export { DEFAULT_LOAD_MS_PER_GB, estimateColdLoadMs } from './load-estimate.js'
 export {
   ASK_BEFORE_COLD_LOAD_MS,

@@ -70,6 +70,18 @@ describe('resolveTurnOptions', () => {
     expect(resolved).toEqual(options)
   })
 
+  it('passes a keepAlive through, and leaves it out otherwise', () => {
+    const withKeep = { ...TurnInputSchema.parse(input), options: { keepAlive: 90 } }
+    expect(resolveTurnOptions(withKeep, sampleProfile()).keepAlive).toBe(90)
+    expect('keepAlive' in resolveTurnOptions(TurnInputSchema.parse(input), sampleProfile())).toBe(
+      false,
+    )
+  })
+
+  it.each([0, -2, 1.5])('rejects a keepAlive of %s', (keepAlive) => {
+    expect(TurnInputSchema.safeParse({ ...input, options: { keepAlive } }).success).toBe(false)
+  })
+
   it('is frozen', () => {
     expect(Object.isFrozen(resolveTurnOptions(TurnInputSchema.parse(input), sampleProfile()))).toBe(
       true,

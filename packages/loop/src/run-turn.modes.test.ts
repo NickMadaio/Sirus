@@ -30,6 +30,20 @@ const scripts: Readonly<Record<'native' | 'json' | 'text', readonly ScriptedRepl
 }
 
 describe.each(['native', 'json', 'text'] as const)('runTurn in %s mode', (mode: CallMode) => {
+  it('sends the turn keepAlive on every request, and none when unset', async () => {
+    const withKeep = createHarness({
+      mode,
+      script: scripts[mode as 'native'],
+      ask: approveAll,
+      options: { keepAlive: 1860 },
+    })
+    await withKeep.run()
+    expect(withKeep.provider.requests().map((r) => r.keepAlive)).toEqual([1860, 1860, 1860, 1860])
+    const without = createHarness({ mode, script: scripts[mode as 'native'], ask: approveAll })
+    await without.run()
+    expect(without.provider.requests().every((r) => !('keepAlive' in r))).toBe(true)
+  })
+
   it('looks up, computes and writes a file over several steps', async () => {
     const harness = createHarness({ mode, script: scripts[mode as 'native'], ask: approveAll })
     const events = await harness.run()

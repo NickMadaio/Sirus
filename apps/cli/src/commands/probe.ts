@@ -1,14 +1,12 @@
 import { TIER_DEFAULTS, type ProbeTestResult } from '@sirus/contracts'
-import { createProfileStore, deriveTier } from '@sirus/models'
+import { DEFAULT_KEEP_ALIVE_SECONDS, createProfileStore, deriveTier } from '@sirus/models'
 import { CliFailure, EXIT_REFUSED, parseCliInput } from '../cli-failure.js'
+import { keepAliveForRequest } from '../keep-alive.js'
 import { checkLoadSafety } from '../load-guard.js'
 import { ProbeOptionsSchema } from '../options.js'
 import { createStyle } from '../render/style.js'
 import { fetchRuntimeVersion } from '../runtime-version.js'
 import { explainRuntimeError, findModel, type CommandContext } from './context.js'
-
-/** Seconds the probe asks the runtime to keep the model: long enough to finish, never forever. */
-export const PROBE_KEEP_ALIVE_SECONDS = 600
 
 function resultLine(result: ProbeTestResult, style: ReturnType<typeof createStyle>): string {
   const verdict =
@@ -51,13 +49,14 @@ export async function probeCommand(
       if (!safety.proceed) throw new CliFailure(safety.refusal, EXIT_REFUSED)
       if (safety.notice !== undefined) io.stdout(`${safety.notice}\n`)
     }
+    const keepAlive = await keepAliveForRequest(ctx, info.name, loaded)
     io.stdout(`Probing ${info.name} at ${String(numCtx)} tokens of context.\n`)
     const runtimeVersion = await fetchRuntimeVersion(ctx.runtime, ctx.env.fetch)
     const profile = await ctx.env.probe({
       provider,
       model: info.name,
       numCtx,
-      keepAlive: PROBE_KEEP_ALIVE_SECONDS,
+      keepAlive: keepAlive ?? DEFAULT_KEEP_ALIVE_SECONDS,
       clock: ctx.env.clock,
       runtimeVersion,
       onProgress: (event) => {

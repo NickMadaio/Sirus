@@ -7,9 +7,12 @@ import type {
   ToolRegistry,
   TraceSink,
   TurnEnding,
+  TurnEvent,
   TurnInput,
 } from '@sirus/contracts'
 import { toSirusError } from '@sirus/contracts'
+import { exchangeMessages, historyBudgetChars, trimHistory } from '../history.js'
+import { keepAliveForRequest } from '../keep-alive.js'
 import type { InterruptGuard } from '../interrupt.js'
 import { initialRenderState, renderEvent } from '../render/index.js'
 import type { CommandContext } from './context.js'
@@ -38,6 +41,7 @@ function inputFor(
   turnId: string,
   history: readonly ChatMessage[],
   text: string,
+  keepAlive: number | undefined,
 ): TurnInput {
   return {
     turnId,
@@ -48,6 +52,7 @@ function inputFor(
     text,
     options: {
       numCtx: session.numCtx,
+      ...(keepAlive === undefined ? {} : { keepAlive }),
       ...(session.callMode === undefined ? {} : { callMode: session.callMode }),
     },
   }
@@ -72,6 +77,7 @@ export async function runChatTurn(
 ): Promise<TurnOutcome> {
   const { ctx, trace } = session
   const turnId = ctx.env.idGen.next('turn')
+  const keepAlive = await keepAliveForRequest(ctx, session.model.name)
   const signal = session.guard.beginTurn()
   const deps = {
     provider: ctx.provider,
@@ -85,9 +91,14 @@ export async function runChatTurn(
   }
   let render = initialRenderState({ color: ctx.color, showPrompt: false })
   let answer = ''
+  let seen: readonly TurnEvent[] = []
   let ending: TurnEnding | undefined
   try {
-    for await (const event of ctx.env.runTurn(inputFor(session, turnId, history, text), deps)) {
+    for await (const event of ctx.env.runTurn(
+      inputFor(session, turnId, history, text, keepAlive),
+      deps,
+    )) {
+      seen = [...seen, event]
       trace.write({ ts: event.ts, turnId, kind: 'event', data: { ...event } })
       const rendered = renderEvent(event, render)
       render = rendered.state
@@ -101,7 +112,6 @@ export async function runChatTurn(
     session.guard.endTurn()
     await flushTrace(session)
   }
-  const reply: readonly ChatMessage[] =
-    answer === '' ? [] : [{ role: 'assistant', content: answer }]
-  return { history: [...history, { role: 'user', content: text }, ...reply], ending }
+  const next = [...history, ...exchangeMessages(text, seen, answer)]
+  return { history: trimHistory(next, historyBudgetChars(session.numCtx)), ending }
 }

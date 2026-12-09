@@ -77,6 +77,68 @@ describe('parseApproval', () => {
   })
 })
 
+describe('parseApproval with negation (3-item card)', () => {
+  const A = ['a']
+  const B = ['b']
+  const C = ['c']
+  it.each<[string, readonly string[] | 'unclear']>([
+    ["don't approve 1", 'unclear'],
+    ['dont approve 1', 'unclear'],
+    ['do not approve 1', 'unclear'],
+    ['reject 2', 'unclear'],
+    ['stop 2', 'unclear'],
+    ['cancel 3', 'unclear'],
+    ['nope 1', 'unclear'],
+    ['never run 2', 'unclear'],
+    ['deny 1 and 3', 'unclear'],
+    ['refuse 2', 'unclear'],
+    ["don't do 3", 'unclear'],
+    ["can't approve 2", 'unclear'],
+    ['nah 2', 'unclear'],
+    ['reject all but 2', 'unclear'],
+    ["don't approve all but 2", 'unclear'],
+    ['maybe 2', 'unclear'],
+    ['2 or 3 I guess', 'unclear'],
+    ['approve 1 never mind', 'unclear'],
+    ['only 1', A],
+    ['just 2', B],
+    ['approve 3', C],
+    ['yes 1', A],
+    ['ok 3', C],
+    ['ok, 1 and 3', ['a', 'c']],
+    ['1 and 3', ['a', 'c']],
+    ['1, 2', ['a', 'b']],
+    ['all but 2', ['a', 'c']],
+    ['everything except 3', ['a', 'b']],
+    ['all except two', ['a', 'c']],
+    ['not 2', ['a', 'c']],
+    ['no 3', ['a', 'b']],
+    ['skip 2', ['a', 'c']],
+    ['without 1', ['b', 'c']],
+    ['exclude 2', ['a', 'c']],
+    ['yes but not 3', ['a', 'b']],
+    ['approve everything but 1', ['b', 'c']],
+    ['no, only 2', B],
+    ['nope, only 3', C],
+    ['only 2, not 3', 'unclear'],
+  ])('reads %j', (text, expected) => {
+    expect(approved(text)).toEqual(expected)
+  })
+
+  it('never approves anything when it is unclear', () => {
+    for (const text of [
+      "don't approve 1",
+      'reject 2',
+      'stop 2',
+      'cancel 3',
+      'nope 1',
+      'never run 2',
+    ]) {
+      expect(parseApproval(request, text).kind).toBe('unclear')
+    }
+  })
+})
+
 describe('denyAll', () => {
   it('approves nothing and carries a note', () => {
     const verdict = denyAll(request)

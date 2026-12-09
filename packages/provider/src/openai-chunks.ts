@@ -6,6 +6,7 @@ import {
   SirusError,
 } from '@sirus/contracts'
 import { parseJsonBody } from './http.js'
+import { sseEvents } from './sse.js'
 import { OpenAIStreamEvent, type OpenAIStreamEventData } from './openai-wire.js'
 import {
   type PartialToolCalls,
@@ -22,12 +23,6 @@ function toDoneReason(reason: string | undefined, sawToolCalls: boolean): DoneRe
 
 function errorMessage(error: NonNullable<OpenAIStreamEventData['error']>): string {
   return typeof error === 'string' ? error : (error.message ?? 'The runtime reported an error')
-}
-
-/** The `data:` payload of one SSE line, or undefined for comments, blanks and other fields. */
-export function sseData(line: string): string | undefined {
-  if (!line.startsWith('data:')) return undefined
-  return line.slice(5).trim()
 }
 
 interface StreamState {
@@ -93,9 +88,9 @@ export async function* openaiChunks(
   const startedAt = performance.now()
   let state = INITIAL
   let finished = false
-  for await (const line of lines) {
-    const data = sseData(line)
-    if (data === undefined || data === '') continue
+  for await (const raw of sseEvents(lines)) {
+    const data = raw.trim()
+    if (data === '') continue
     if (data === '[DONE]') {
       finished = true
       break

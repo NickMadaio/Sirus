@@ -10,6 +10,8 @@ export interface Guard {
   readonly signal: AbortSignal
   /** (Re)start the timer for a phase; it aborts the call when it fires. */
   arm(ms: number, phase: string): void
+  /** Stop the timer without aborting: nothing is being waited on. */
+  disarm(): void
   /** Settle with `promise`, or reject as soon as the call is aborted. */
   race<T>(promise: Promise<T>): Promise<T>
   fail(error: unknown): SirusError
@@ -86,6 +88,7 @@ export function createGuard(external?: AbortSignal): Guard {
         controller.abort()
       }, ms)
     },
+    disarm: clear,
     race: (promise) => Promise.race([promise, aborted]),
     fail(error) {
       if (timedOut !== undefined) {

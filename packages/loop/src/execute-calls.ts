@@ -4,7 +4,7 @@ import {
   type ToolCall,
   type TurnEventPayload,
 } from '@sirus/contracts'
-import { decideCalls, type CallDecision } from './approval-flow.js'
+import { decideCalls, type CallDecision, type DecisionSet } from './approval-flow.js'
 import { withMessages, withStats, type LoopState, type TurnContext } from './context.js'
 import { REPEAT_WARNING } from './guards.js'
 import { labelFor, progressNote, summarizeContent } from './notes.js'
@@ -90,6 +90,27 @@ async function reportFor(
   return runAllowed(ctx, call, warn)
 }
 
+/** A `tool.result` for each announced call that never got one. */
+function* cancelUnanswered(
+  ctx: TurnContext,
+  calls: readonly ResolvedCall[],
+  answered: ReadonlySet<string>,
+): Generator<TurnEventPayload> {
+  for (const call of calls) {
+    if (answered.has(call.id)) continue
+    ctx.trace('tool.result', { callId: call.id, name: call.name, status: 'cancelled', ok: false })
+    yield {
+      type: 'tool.result',
+      callId: call.id,
+      status: 'cancelled',
+      summary: 'Not run: the turn ended first.',
+      untrusted: false,
+      durationMs: 0,
+      error: { code: 'cancelled', message: `${call.name} was not run: the turn ended first` },
+    }
+  }
+}
+
 /**
  * Announce, authorise and run the validated calls of one reply, one after
  * another. Every call gets exactly one `tool.result`, even when it is denied.
@@ -114,16 +135,29 @@ export async function* executeCalls(
       stepId,
     }
   }
-  const { decisions, asksUsed } = yield* decideCalls(ctx, state, calls)
+  const answered = new Set<string>()
+  let decided: DecisionSet
   let messages: readonly ChatMessage[] = []
-  for (const call of calls) {
-    const decision = decisions.get(call.id) ?? { allowed: false, reason: 'No decision was made.' }
-    const report = await reportFor(ctx, call, decision, warned.has(call.id))
-    yield* report.events
-    if (report.cancelled) throw new SirusError('cancelled', 'Cancelled')
-    const message = ctx.strategy.toolMessage(toolCall(call), report.content)
-    messages = [...messages, message]
+  try {
+    decided = yield* decideCalls(ctx, state, calls)
+    for (const call of calls) {
+      const decision = decided.decisions.get(call.id) ?? {
+        allowed: false,
+        reason: 'No decision was made.',
+      }
+      const report = await reportFor(ctx, call, decision, warned.has(call.id))
+      yield* report.events
+      answered.add(call.id)
+      if (report.cancelled) throw new SirusError('cancelled', 'Cancelled')
+      const message = ctx.strategy.toolMessage(toolCall(call), report.content)
+      messages = [...messages, message]
+    }
+  } catch (error) {
+    // Every announced call gets its one result, even when the turn is cut short.
+    yield* cancelUnanswered(ctx, calls, answered)
+    throw error
   }
+  const { decisions, asksUsed } = decided
   const ran = calls.filter((call) => decisions.get(call.id)?.allowed === true).map((c) => c.name)
   const next = withStats(withMessages(state, []), { toolCalls: calls.length })
   return { state: { ...next, asksUsed, ran: [...state.ran, ...ran] }, messages }

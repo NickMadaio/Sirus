@@ -85,6 +85,28 @@ describe('checkTurnStream', () => {
       [started, { type: 'step.finished', stepId: 's9', status: 'done' }, final, done],
       /step s9 finished before it started/,
     ],
+    [
+      'a call that never got a result',
+      [started, call, final, done],
+      /tool.call call_1 has no tool.result/,
+    ],
+    [
+      'a step that never finished',
+      [started, { type: 'step.started', stepId: 's1', title: 'Read' }, final, done],
+      /step s1 started but never finished/,
+    ],
+    [
+      'a step finished twice',
+      [
+        started,
+        { type: 'step.started', stepId: 's1', title: 'Read' },
+        { type: 'step.finished', stepId: 's1', status: 'done' },
+        { type: 'step.finished', stepId: 's1', status: 'failed' },
+        final,
+        done,
+      ],
+      /step s1 finished more than once/,
+    ],
   ])('reports %s', (_label, payloads, problem) => {
     expect(checkTurnStream(stream(...payloads)).join('\n')).toMatch(problem)
   })

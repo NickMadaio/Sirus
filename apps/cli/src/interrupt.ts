@@ -9,6 +9,8 @@ export interface InterruptGuard {
   /** Start a turn: its signal aborts on the first Ctrl+C. Forgets earlier presses. */
   beginTurn(): AbortSignal
   endTurn(): void
+  /** A new prompt is waiting: forget earlier presses, so the first one only hints. */
+  beginPrompt(): void
   /** Aborts when the user asked to exit. */
   readonly exitSignal: AbortSignal
   readonly exitRequested: boolean
@@ -44,6 +46,9 @@ export function createInterruptGuard(): InterruptGuard {
     },
     endTurn() {
       turn = undefined
+    },
+    beginPrompt() {
+      armed = false
     },
     interrupt() {
       if (turn !== undefined && !turn.signal.aborted) {

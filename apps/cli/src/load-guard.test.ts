@@ -76,4 +76,39 @@ describe('checkLoadSafety', () => {
     if (missing.proceed) throw new Error('expected a refusal')
     expect(missing.refusal).toContain('not installed')
   })
+
+  it('never lets --yes reload a loaded model at a context that would evict another app model', () => {
+    const result = checkLoadSafety({
+      ...base,
+      numCtx: 131072,
+      loaded: [loadedModel('m:4b', 8192), loadedModel('big:30b', 8192)],
+      totalMemBytes: 32 * GIB,
+      yes: true,
+    })
+    if (result.proceed) throw new Error('expected a refusal')
+    expect(result.overridable).toBe(false)
+    expect(result.refusal).toContain('big:30b')
+  })
+
+  it('refuses a reload that is too big for the runtime, even with --yes', () => {
+    const result = checkLoadSafety({
+      ...base,
+      numCtx: 131072,
+      loaded: [loadedModel('m:4b', 8192)],
+      totalMemBytes: 4 * GIB,
+      yes: true,
+    })
+    if (result.proceed) throw new Error('expected a refusal')
+    expect(result.overridable).toBe(false)
+  })
+
+  it('still allows a reload with --yes when the new context fits beside the others', () => {
+    const result = checkLoadSafety({
+      ...base,
+      numCtx: 32768,
+      loaded: [loadedModel('m:4b', 8192)],
+      yes: true,
+    })
+    expect(result.proceed && result.notice).toContain('Reloading')
+  })
 })

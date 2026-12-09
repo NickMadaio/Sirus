@@ -34,6 +34,7 @@ describe('cancellation', () => {
       'turn.started',
       'turn.state',
       'step.started',
+      'step.finished',
       'final',
       'turn.state',
     ])
@@ -85,6 +86,71 @@ describe('cancellation', () => {
       status: 'cancelled',
     })
     expect(finalOf(events).ending).toBe('cancelled')
+  })
+
+  it('gives every call of a reply one result when a cancel hits between tools', async () => {
+    const controller = new AbortController()
+    const first = defineTool({
+      name: 'first',
+      description: 'Cancels the turn as it finishes.',
+      inputSchema: z.object({}),
+      tier: 'auto',
+      sideEffects: 'none',
+      run: () => {
+        controller.abort()
+        return Promise.resolve({ ok: true as const, content: 'done', untrusted: false })
+      },
+    })
+    const second = defineTool({
+      name: 'second',
+      description: 'Never reached.',
+      inputSchema: z.object({}),
+      tier: 'auto',
+      sideEffects: 'none',
+      run: () => Promise.resolve({ ok: true as const, content: 'x', untrusted: false }),
+    })
+    const harness = createHarness({
+      script: [
+        [
+          {
+            type: 'toolCalls',
+            calls: [
+              { id: 'c1', name: 'first', arguments: {} },
+              { id: 'c2', name: 'second', arguments: {} },
+              { id: 'c3', name: 'second', arguments: { n: 1 } },
+            ],
+          },
+          {
+            type: 'done',
+            stats: {
+              loadDurationMs: 0,
+              promptTokens: 1,
+              evalTokens: 1,
+              totalDurationMs: 1,
+              doneReason: 'stop',
+            },
+          },
+        ],
+      ],
+      signal: controller.signal,
+      deps: { tools: createToolRegistry([first, second]) },
+    })
+    const events = await harness.run()
+    const results = events.flatMap((e) => (e.type === 'tool.result' ? [e] : []))
+    expect(results.map((r) => [r.callId, r.status])).toEqual([
+      ['c1', 'ok'],
+      ['c2', 'cancelled'],
+      ['c3', 'cancelled'],
+    ])
+    expect(results[1]?.error?.code).toBe('cancelled')
+    expect(finalOf(events).ending).toBe('cancelled')
+  })
+
+  it('closes the step when it throws', async () => {
+    const harness = createHarness({ script: [{ fail: new SirusError('internal', 'boom') }] })
+    const events = await harness.run()
+    expect(typesOf(events).filter((t) => t === 'step.finished')).toHaveLength(1)
+    expect(events.find((e) => e.type === 'step.finished')).toMatchObject({ status: 'failed' })
   })
 
   it('cancels while waiting for the user to answer', async () => {

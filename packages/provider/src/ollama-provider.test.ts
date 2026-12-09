@@ -282,6 +282,27 @@ describe('abort and timeouts', () => {
     expect(error).toMatchObject({ code: 'timeout', details: { phase: 'the next chunk' } })
   })
 
+  it('does not count the time a slow consumer holds a chunk against the idle timeout', async () => {
+    const lines = [
+      '{"message":{"content":"a"},"done":false}\n',
+      '{"message":{"content":"b"},"done":false}\n',
+      '{"done":true}\n',
+    ]
+    const pieces = lines.map((line) => new TextEncoder().encode(line))
+    const fake = fakeFetch((_url, init) => streamResponse(pieces, init?.signal))
+    const provider = createOllamaProvider({
+      baseUrl: BASE,
+      fetch: fake.fetch,
+      timeouts: { firstTokenMs: 30, idleMs: 30 },
+    })
+    const seen: unknown[] = []
+    for await (const chunk of provider.chat(request, never)) {
+      seen.push(chunk)
+      await new Promise((resolve) => setTimeout(resolve, 80))
+    }
+    expect(seen.length).toBeGreaterThanOrEqual(3)
+  })
+
   it('allows a slow first byte when firstTokenMs is generous', async () => {
     const fake = fakeFetch((_url, init) =>
       streamResponse(bytePieces('{"done":true}\n', 100), init?.signal, { delayMs: 40 }),

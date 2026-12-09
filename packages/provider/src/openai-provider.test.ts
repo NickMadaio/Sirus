@@ -102,6 +102,15 @@ describe('openai chat streaming', () => {
     }
   })
 
+  it('joins the data fields of one SSE event with a newline', async () => {
+    const body =
+      'data: {"choices":[{"delta":\ndata: {"content":"hi"}}]}\n\n' +
+      'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n'
+    const { provider } = chatProvider(body, 7)
+    const chunks = await collect(provider.chat(request, never))
+    expect(chunks[0]).toEqual({ type: 'content', delta: 'hi' })
+  })
+
   it('handles fragments without an index and with a missing id, and maps length', async () => {
     const events = [
       {

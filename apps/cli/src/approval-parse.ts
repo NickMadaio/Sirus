@@ -21,6 +21,9 @@ const YES = new Set([
 ])
 const NO = new Set([
   'n',
+  'nah',
+  'never',
+  'dont',
   'no',
   'nope',
   'none',
@@ -58,10 +61,64 @@ const NUMBER_WORDS: Readonly<Record<string, number>> = {
   ten: 10,
   tenth: 10,
 }
-const EXCLUDING = new Set(['except', 'but', 'not', 'without', 'exclude', 'skip', 'deny', 'no'])
+/** With item numbers, these name what to leave out: "all but 2", "not 3". */
+const EXCLUDING = new Set(['except', 'but', 'not', 'without', 'exclude', 'skip', 'no', 'besides'])
+/** Refusals that say nothing about the other items: "reject 2" is not "approve 1 and 3". */
+const REFUSING = new Set([
+  'dont',
+  'wont',
+  'cant',
+  'cannot',
+  'never',
+  'reject',
+  'deny',
+  'cancel',
+  'stop',
+  'nope',
+  'nah',
+  'refuse',
+  'decline',
+])
+/** Verbs that turn a following "not"/"no" into a refusal: "do not approve 1". */
+const APPROVING_VERBS = new Set(['approve', 'allow', 'accept', 'run', 'do', 'go', 'proceed'])
+/** Words that may sit around item numbers without changing the meaning. */
+const NEUTRAL = new Set([
+  'and',
+  'also',
+  'plus',
+  'item',
+  'items',
+  'number',
+  'numbers',
+  'num',
+  'rest',
+  'others',
+  'other',
+  'of',
+  'to',
+  'a',
+  'an',
+  'for',
+  'those',
+])
+const ONLY = new Set(['only', 'just'])
+const SOFT_NO = new Set(['no', 'nope', 'nah'])
 const HINT = 'Answer y, n, or name items, e.g. "only 1 and 3".'
 
-const words = (text: string): readonly string[] => text.toLowerCase().match(/[a-z]+|\d+/g) ?? []
+const words = (text: string): readonly string[] =>
+  text
+    .toLowerCase()
+    .replace(/['\u2019]/g, '')
+    .match(/[a-z]+|\d+/g) ?? []
+
+/** "not approve" / "no run" is a refusal, not an exclusion. */
+function foldRefusals(tokens: readonly string[]): readonly string[] {
+  return tokens.map((token, i) => {
+    const next = tokens[i + 1]
+    const negates = token === 'not' || token === 'no'
+    return negates && next !== undefined && APPROVING_VERBS.has(next) ? 'dont' : token
+  })
+}
 
 function mentionedNumbers(tokens: readonly string[]): readonly number[] {
   return tokens.flatMap((token) => {
@@ -120,9 +177,47 @@ export function parseApproval(request: ApprovalRequest, raw: string): ParsedAppr
     return { kind: 'unclear', hint: `Item numbers run from 1 to ${String(request.items.length)}.` }
   }
   const named = new Set(numbers.flatMap((n) => request.items[n - 1]?.id ?? []))
-  const excluding = !tokens.includes('only') && tokens.some((token) => EXCLUDING.has(token))
-  const approved = excluding ? new Set([...everyId].filter((id) => !named.has(id))) : named
+  const approved = approvedWithNumbers(foldRefusals(tokens), everyId, named)
+  if (approved === undefined) {
+    return { kind: 'unclear', hint: `I can't tell if that approves or refuses items. ${HINT}` }
+  }
   return { kind: 'verdict', verdict: verdictFor(request, approved, raw) }
+}
+
+/**
+ * Which items an answer with item numbers approves, or `undefined` when it is
+ * not clear. Naming items approves them only with a positive cue or a bare
+ * list; a negation turns the named items into exclusions only when that is
+ * the plain reading; a refusal ("reject 2") says nothing about the rest.
+ */
+function approvedWithNumbers(
+  tokens: readonly string[],
+  everyId: ReadonlySet<string>,
+  named: ReadonlySet<string>,
+): ReadonlySet<string> | undefined {
+  const known = (token: string): boolean =>
+    /^\d+$/.test(token) ||
+    token in NUMBER_WORDS ||
+    YES.has(token) ||
+    FILLER.has(token) ||
+    QUANTIFIERS.has(token) ||
+    NEUTRAL.has(token) ||
+    ONLY.has(token) ||
+    EXCLUDING.has(token) ||
+    REFUSING.has(token)
+  if (!tokens.every(known)) return undefined
+  const firstOnly = tokens.findIndex((token) => ONLY.has(token))
+  const negations = tokens.flatMap((token, i) =>
+    EXCLUDING.has(token) || REFUSING.has(token) ? [{ token, i }] : [],
+  )
+  if (negations.length === 0) return named
+  if (firstOnly >= 0) {
+    // "no, only 2": the refusal is of everything else.
+    const leading = negations.every(({ token, i }) => SOFT_NO.has(token) && i < firstOnly)
+    return leading ? named : undefined
+  }
+  if (tokens.some((token) => REFUSING.has(token))) return undefined
+  return new Set([...everyId].filter((id) => !named.has(id)))
 }
 
 export const DENY_ALL_NOTE = 'No usable answer was given, so nothing was approved.'

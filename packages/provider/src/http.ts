@@ -55,6 +55,8 @@ async function* byteChunks(call: HttpCall): AsyncGenerator<Uint8Array> {
       for (let first = true; ; first = false) {
         if (!first) guard.arm(call.timeouts.idleMs, 'the next chunk')
         const next = await guard.race(reader.read())
+        // Only waiting on the runtime counts: the consumer may hold this chunk as long as it likes.
+        guard.disarm()
         if (next.done) return
         yield next.value
       }

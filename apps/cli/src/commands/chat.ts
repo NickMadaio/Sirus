@@ -99,6 +99,7 @@ async function repl(session: ChatSession, banner: string): Promise<void> {
   ctx.io.stdout(`${banner}\n`)
   let history: readonly ChatMessage[] = []
   while (!guard.exitRequested) {
+    guard.beginPrompt()
     ctx.io.stdout(style.bold('› '))
     const line = await readLine(session)
     const text = line?.trim()

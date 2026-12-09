@@ -90,7 +90,7 @@ describe('sirus probe', () => {
     expect(result.seen()).toMatchObject({
       model: 'qwen:4b',
       numCtx: 16384,
-      keepAlive: 600,
+      keepAlive: 7260,
       runtimeVersion: '0.99.1',
     })
     expect(result.out).toContain('  T0 speed pass (2.3 s)')
@@ -107,6 +107,7 @@ describe('sirus probe', () => {
     expect(result.seen()?.numCtx).toBe(32768)
     expect(result.out).toContain('Loading qwen:4b at 32768 tokens.')
     expect(result.seen()?.runtimeVersion).toBe('unknown')
+    expect(result.seen()?.keepAlive).toBe(1800)
   })
 
   it('honours --num-ctx with --yes', async () => {

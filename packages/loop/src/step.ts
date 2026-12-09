@@ -1,6 +1,7 @@
 import {
   LOOP_LIMITS,
   SirusError,
+  toSirusError,
   type ChatMessage,
   type ToolCall,
   type TurnEventPayload,
@@ -167,6 +168,31 @@ function problemNotes(resolutions: readonly CallResolution[]): readonly string[]
 export async function* runStep(ctx: TurnContext, state: LoopState, stepNo: number): StepGen {
   const stepId = ctx.deps.idGen.next('step')
   yield { type: 'step.started', stepId, title: `Step ${String(stepNo)}` }
+  const body = stepBody(ctx, state, stepId)
+  let finished = false
+  try {
+    for (;;) {
+      const next = await body.next()
+      if (next.done === true) return next.value
+      if (next.value.type === 'step.finished') finished = true
+      yield next.value
+    }
+  } catch (error) {
+    // A step that was opened is always closed, even when it throws (cancel, provider failure).
+    if (!finished) {
+      const cancelled = toSirusError(error).code === 'cancelled'
+      yield {
+        type: 'step.finished',
+        stepId,
+        status: 'failed',
+        summary: cancelled ? 'Cancelled' : toSirusError(error).message,
+      }
+    }
+    throw error
+  }
+}
+
+async function* stepBody(ctx: TurnContext, state: LoopState, stepId: string): StepGen {
   let current = withStats(state, { steps: 1 })
   let providerRetried = false
   for (let retries = 0; ; retries += 1) {

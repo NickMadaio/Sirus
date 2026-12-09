@@ -13,6 +13,7 @@ export function baseRequest(state: RequestState): Omit<ChatRequest, 'tools' | 'f
     model: state.model,
     messages: state.messages,
     numCtx: state.numCtx,
+    ...(state.keepAlive === undefined ? {} : { keepAlive: state.keepAlive }),
     ...(state.temperature === undefined ? {} : { temperature: state.temperature }),
     ...(state.think === undefined ? {} : { think: state.think }),
   }

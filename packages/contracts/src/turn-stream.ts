@@ -63,14 +63,32 @@ function pairProblem(event: TurnEvent, before: readonly TurnEvent[]): string | u
 const checkPairs: Check = (events) =>
   events.flatMap((event, index) => pairProblem(event, events.slice(0, index)) ?? [])
 
+const checkCompleteness: Check = (events) => {
+  const count = (type: TurnEvent['type'], id: string): number =>
+    events.filter((event) => event.type === type && pairId(event) === id).length
+  return events.flatMap((event) => {
+    if (event.type === 'tool.call' && count('tool.result', event.callId) === 0) {
+      return [`tool.call ${event.callId} has no tool.result`]
+    }
+    if (event.type !== 'step.started') return []
+    const finished = events.filter(
+      (other) => other.type === 'step.finished' && other.stepId === event.stepId,
+    ).length
+    if (finished === 0) return [`step ${event.stepId} started but never finished`]
+    return finished > 1 ? [`step ${event.stepId} finished more than once`] : []
+  })
+}
+
 /**
  * Check a finished turn's events against the stream rules: starts with
  * `turn.started`, gapless seq from 0, one turnId, time never goes backwards,
  * exactly one `final`, ends with a terminal `turn.state` and nothing after it,
- * every `tool.result` answers one earlier `tool.call`, and steps finish only
- * after they start. Returns the problems found; empty means valid.
+ * every `tool.result` answers one earlier `tool.call` and every `tool.call` gets
+ * one, and steps finish only after they start and every started step finishes. Returns the problems found; empty means valid.
  */
 export function checkTurnStream(events: readonly TurnEvent[]): readonly string[] {
   if (events.length === 0) return ['stream is empty']
-  return [checkEnvelope, checkBoundaries, checkPairs].flatMap((check) => check(events))
+  return [checkEnvelope, checkBoundaries, checkPairs, checkCompleteness].flatMap((check) =>
+    check(events),
+  )
 }

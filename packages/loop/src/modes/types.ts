@@ -34,6 +34,7 @@ export interface RequestState {
   readonly messages: readonly ChatMessage[]
   readonly tools: readonly ToolSpec[]
   readonly numCtx: number
+  readonly keepAlive?: number
   readonly temperature?: number
   readonly think?: Think
 }
