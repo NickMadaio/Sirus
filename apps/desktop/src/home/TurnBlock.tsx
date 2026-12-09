@@ -88,41 +88,48 @@ export function TurnBlock({ view, onAnswer }: Props) {
   const running = isRunning(view) && view.pending === null
   return (
     <section class="turn" aria-label="Turn">
-      <h2 class="prompt">{view.prompt}</h2>
-      <PlanStrip view={view} />
-      <Timeline items={view.timeline} />
-      {view.pending !== null && (
-        <AskCard
-          ask={view.pending}
-          onAnswer={(body) => {
-            onAnswer(view.turnId, body)
-          }}
-        />
-      )}
-      {running && !isStreaming(view) && (
-        <Thinking label={nothingYet(view) ? 'Thinking' : 'Working'} />
-      )}
-      {view.error !== null && (
-        <ErrorNote
-          message={view.error.message}
-          code={view.error.code}
-          recoverable={view.error.recoverable}
-        />
-      )}
-      {isStreaming(view) && (
-        <div class="answer answer-streaming" aria-busy="true">
-          <Markdown source={view.draft} />
-        </div>
-      )}
-      {view.answer !== null && (
-        <div class={`answer answer-${view.ending ?? 'answered'}`}>
-          <Markdown source={view.answer} />
-        </div>
-      )}
-      <Sources view={view} />
-      <Notes title="Assumed" lines={view.assumptions} />
-      <Notes title="Could not do" lines={view.couldNotDo} />
-      <Footer view={view} />
+      <div class="prompt-row">
+        <h2 class="prompt">
+          <span class="sr-only">You said: </span>
+          {view.prompt}
+        </h2>
+      </div>
+      <div class="reply">
+        <PlanStrip view={view} />
+        <Timeline items={view.timeline} />
+        {view.pending !== null && (
+          <AskCard
+            ask={view.pending}
+            onAnswer={(body) => {
+              onAnswer(view.turnId, body)
+            }}
+          />
+        )}
+        {running && !isStreaming(view) && (
+          <Thinking label={nothingYet(view) ? 'Thinking' : 'Working'} />
+        )}
+        {view.error !== null && (
+          <ErrorNote
+            message={view.error.message}
+            code={view.error.code}
+            recoverable={view.error.recoverable}
+          />
+        )}
+        {isStreaming(view) && (
+          <div class="answer answer-streaming" aria-busy="true">
+            <Markdown source={view.draft} />
+          </div>
+        )}
+        {view.answer !== null && (
+          <div class={`answer answer-${view.ending ?? 'answered'}`}>
+            <Markdown source={view.answer} />
+          </div>
+        )}
+        <Sources view={view} />
+        <Notes title="Assumed" lines={view.assumptions} />
+        <Notes title="Could not do" lines={view.couldNotDo} />
+        <Footer view={view} />
+      </div>
     </section>
   )
 }

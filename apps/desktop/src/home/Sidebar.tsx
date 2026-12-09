@@ -163,6 +163,7 @@ export function Sidebar(props: Props) {
         type="button"
         class={props.view === 'needs' ? 'needs needs-on' : 'needs'}
         aria-pressed={props.view === 'needs'}
+        aria-current={props.view === 'needs' ? 'page' : undefined}
         onClick={() => {
           props.onView(props.view === 'needs' ? 'projects' : 'needs')
         }}
@@ -180,41 +181,31 @@ export function Sidebar(props: Props) {
         <BookIcon size={14} />
         <span>Brain</span>
       </button>
-      <div class="caption side-caption">
-        {props.view === 'needs' ? 'Waiting on you' : 'Projects'}
-      </div>
+      <div class="caption side-caption">Projects</div>
       <nav class="side-scroll">
-        {props.view === 'needs' ? (
-          props.needs.length === 0 ? (
-            <p class="side-empty">Nothing is waiting on you.</p>
-          ) : (
-            <ul class="rows">{props.needs.map(row)}</ul>
-          )
-        ) : (
-          props.projects.map((project) => (
-            <Group
-              key={project.id}
-              project={project}
-              collapsed={collapsed.includes(project.id)}
-              over={over === project.id}
-              onToggle={() => {
-                toggle(project.id)
-              }}
-              onNew={() => {
-                props.onNew(project.id)
-              }}
-              onOver={(isOver) => {
-                setOver(isOver ? project.id : null)
-              }}
-              onDrop={(sessionId) => {
-                const move = dropTarget(sessionId, props.sessions, project.id)
-                if (move !== null) props.onMove(move.sessionId, move.projectId)
-              }}
-            >
-              {props.sessions.filter((s) => s.projectId === project.id).map(row)}
-            </Group>
-          ))
-        )}
+        {props.projects.map((project) => (
+          <Group
+            key={project.id}
+            project={project}
+            collapsed={collapsed.includes(project.id)}
+            over={over === project.id}
+            onToggle={() => {
+              toggle(project.id)
+            }}
+            onNew={() => {
+              props.onNew(project.id)
+            }}
+            onOver={(isOver) => {
+              setOver(isOver ? project.id : null)
+            }}
+            onDrop={(sessionId) => {
+              const move = dropTarget(sessionId, props.sessions, project.id)
+              if (move !== null) props.onMove(move.sessionId, move.projectId)
+            }}
+          >
+            {props.sessions.filter((s) => s.projectId === project.id).map(row)}
+          </Group>
+        ))}
       </nav>
     </aside>
   )

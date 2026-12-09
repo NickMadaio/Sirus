@@ -29,6 +29,8 @@ export interface Store {
   readonly setup: Signal<SetupStatus | null>
   readonly threads: Signal<Threads>
   readonly selectedId: Signal<string | null>
+  /** The project a not-yet-created chat will land in; null for the default. */
+  readonly draftProjectId: Signal<string | null>
   readonly connection: Signal<StreamStatus>
   readonly error: Signal<string | null>
   /** Projects with live counts derived from the session list. */
@@ -36,6 +38,8 @@ export interface Store {
   readonly needsYouSessions: ReadonlySignal<readonly SessionSummary[]>
   refresh(): Promise<void>
   openSession(id: string): Promise<void>
+  /** Clear the selection into a blank draft. Nothing is created until the first send. */
+  startDraft(projectId?: string): void
   newSession(projectId?: string): Promise<SessionSummary | null>
   send(sessionId: string, body: StartTurnBody): Promise<void>
   answer(turnId: string, body: AnswerBody): Promise<void>
@@ -93,6 +97,7 @@ export function createStore(client: AppClient, options: StoreOptions = {}): Stor
   const setup = signal<SetupStatus | null>(null)
   const threads = signal<Threads>(new Map())
   const selectedId = signal<string | null>(null)
+  const draftProjectId = signal<string | null>(null)
   const connection = signal<StreamStatus>('connecting')
   const error = signal<string | null>(null)
   /** Live events that arrive while a session's history is still loading. */
@@ -178,6 +183,7 @@ export function createStore(client: AppClient, options: StoreOptions = {}): Stor
     setup,
     threads,
     selectedId,
+    draftProjectId,
     connection,
     error,
     projectRows,
@@ -205,6 +211,7 @@ export function createStore(client: AppClient, options: StoreOptions = {}): Stor
     openSession: (id) =>
       guard(async () => {
         selectedId.value = id
+        draftProjectId.value = null
         loading.set(id, [])
         try {
           const detail = await client.session(id)
@@ -215,6 +222,11 @@ export function createStore(client: AppClient, options: StoreOptions = {}): Stor
         }
       }),
 
+    startDraft: (projectId) => {
+      selectedId.value = null
+      draftProjectId.value = projectId ?? null
+    },
+
     newSession: async (projectId) => {
       let created: SessionSummary | null = null
       await guard(async () => {
@@ -222,6 +234,7 @@ export function createStore(client: AppClient, options: StoreOptions = {}): Stor
         sessions.value = upsertSession(sessions.value, created)
         setThread(created.id, [])
         selectedId.value = created.id
+        draftProjectId.value = null
       })
       return created
     },
