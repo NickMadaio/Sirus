@@ -215,6 +215,9 @@ importers:
 
   apps/cli:
     dependencies:
+      '@sirus/app-api':
+        specifier: workspace:*
+        version: link:../../packages/app-api
       '@sirus/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -224,12 +227,18 @@ importers:
       '@sirus/models':
         specifier: workspace:*
         version: link:../../packages/models
+      '@sirus/platform':
+        specifier: workspace:*
+        version: link:../../packages/platform
       '@sirus/provider':
         specifier: workspace:*
         version: link:../../packages/provider
       '@sirus/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime
+      '@sirus/setup':
+        specifier: workspace:*
+        version: link:../../packages/setup
       '@sirus/trace':
         specifier: workspace:*
         version: link:../../packages/trace

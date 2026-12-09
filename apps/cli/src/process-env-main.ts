@@ -3,6 +3,7 @@ import { createInterface } from 'node:readline'
 import { randomIdGen, systemClock } from '@sirus/contracts'
 import { runTurn } from '@sirus/loop'
 import { probeModel } from '@sirus/models'
+import { nodeExec } from '@sirus/platform'
 import { createDemoRegistry } from './demo-tools.js'
 import { createProviderFor } from './config.js'
 import type { CliEnv } from './env.js'
@@ -59,5 +60,6 @@ export function createProcessEnv(): CliEnv {
     probe: probeModel,
     runTurn,
     createTools: createDemoRegistry,
+    exec: nodeExec,
   }
 }

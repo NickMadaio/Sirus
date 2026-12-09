@@ -202,6 +202,7 @@ export interface FakeEnvOptions {
   readonly isTty?: boolean
   readonly createTools?: CliEnv['createTools']
   readonly platform?: CliEnv['platform']
+  readonly setup?: CliEnv['setup']
 }
 
 const GIB = 1024 ** 3
@@ -225,5 +226,7 @@ export function createFakeEnv(options: FakeEnvOptions = {}): CliEnv {
     probe: options.probe ?? (() => Promise.reject(new Error('probe not stubbed'))),
     runTurn,
     createTools: options.createTools ?? createDemoRegistry,
+    exec: () => Promise.reject(new Error('no programs in tests')),
+    ...(options.setup === undefined ? {} : { setup: options.setup }),
   }
 }

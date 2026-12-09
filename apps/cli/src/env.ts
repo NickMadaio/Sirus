@@ -1,6 +1,8 @@
 import type { Clock, IdGen, ModelProvider, RunTurn, ToolRegistry } from '@sirus/contracts'
 import type { probeModel } from '@sirus/models'
+import type { ExecFn } from '@sirus/platform'
 import type { FetchLike } from '@sirus/provider'
+import type { SetupDeps } from '@sirus/setup'
 import type { Interrupts } from './interrupt.js'
 import type { LineReader } from './line-queue.js'
 import type { RuntimeConfig } from './config.js'
@@ -24,4 +26,8 @@ export interface CliEnv {
   readonly runTurn: RunTurn
   /** The tools a chat offers. M1 ships the demo set only. */
   readonly createTools: (clock: Clock) => ToolRegistry
+  /** Runs programs without a shell (setup looks for `uv`). */
+  readonly exec: ExecFn
+  /** Replaces parts of the setup wiring (tests). */
+  readonly setup?: Partial<SetupDeps>
 }

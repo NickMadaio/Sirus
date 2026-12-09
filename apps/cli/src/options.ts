@@ -1,3 +1,4 @@
+import { SetupStepSchema } from '@sirus/app-api'
 import { z } from 'zod'
 
 /** `--num-ctx`: a whole number of tokens, at least 512. */
@@ -34,3 +35,8 @@ export const TurnIdSchema = z
   .min(1)
   .max(128)
   .regex(/^[A-Za-z0-9_.-]+$/, 'letters, digits, _ . - only')
+
+export const SetupOptionsSchema = z.object({
+  yes: z.boolean().default(false),
+  step: SetupStepSchema.optional(),
+})

@@ -3,6 +3,7 @@ import { chatCommand } from './commands/chat.js'
 import { buildContext, type CommandContext, type GlobalOptions } from './commands/context.js'
 import { modelsCommand } from './commands/models.js'
 import { probeCommand } from './commands/probe.js'
+import { setupCommand } from './commands/setup.js'
 import { sessionsListCommand, sessionsShowCommand } from './commands/sessions.js'
 import { undoCommand } from './commands/undo.js'
 import { traceListCommand, traceShowCommand } from './commands/trace.js'
@@ -66,6 +67,15 @@ export function registerCommands(
     .option('--yes', 'allow a cold load or a context change that reloads the model')
     .action(async (prompt: string | undefined, options: unknown, command: Command) => {
       exit.code = await chatCommand(contextFor(command, io, makeEnv), prompt, options)
+    })
+
+  program
+    .command('setup')
+    .description('first-run setup: models, brain, search, accounts, permissions')
+    .option('--yes', 'take every default without asking')
+    .option('--step <name>', 'redo one step: models, brain, search, accounts, permissions or done')
+    .action(async (options: unknown, command: Command) => {
+      exit.code = await setupCommand(contextFor(command, io, makeEnv), options)
     })
 
   program

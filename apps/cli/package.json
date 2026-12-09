@@ -15,11 +15,14 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@sirus/app-api": "workspace:*",
     "@sirus/contracts": "workspace:*",
     "@sirus/loop": "workspace:*",
     "@sirus/models": "workspace:*",
+    "@sirus/platform": "workspace:*",
     "@sirus/provider": "workspace:*",
     "@sirus/runtime": "workspace:*",
+    "@sirus/setup": "workspace:*",
     "@sirus/trace": "workspace:*",
     "commander": "^15.1.0",
     "zod": "^4.6.7"
