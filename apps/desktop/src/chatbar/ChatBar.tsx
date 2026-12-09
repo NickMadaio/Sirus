@@ -43,7 +43,7 @@ export function ChatBar({
   const sessionId = store.selectedId.value
   const turn = latestTurn(sessionId === null ? undefined : store.threads.value.get(sessionId))
   const running = turn !== null && isRunning(turn)
-  const { closing, openKey, requestHide } = useBarMotion(hideShell)
+  const { closing, openKey, requestHide, onExitEnd } = useBarMotion(hideShell)
 
   useEffect(() => {
     void store.refresh().then(() => {
@@ -81,7 +81,12 @@ export function ChatBar({
   }
 
   return (
-    <div class={`cbar card cbar-in-${String(openKey % 2)}${closing ? ' cbar-out' : ''}`}>
+    <div
+      class={`cbar card cbar-in-${String(openKey % 2)}${closing ? ' cbar-out' : ''}`}
+      onAnimationEnd={(event) => {
+        if (event.animationName === 'bar-out') onExitEnd()
+      }}
+    >
       <div class="bar-input">
         <input
           ref={input}

@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
+import { CHATBAR_SHOWN_EVENT } from '../ui/bridge.js'
 
-/** Matches `--t-exit` in tokens.css: how long the bar plays its exit before the shell hides it. */
-export const EXIT_MS = 140
+/** The exit finishes on `animationend`; this only covers a missing event (no animation ran). */
+export const EXIT_FALLBACK_MS = 300
+/** After hiding, the bar is made visible again once the window is surely gone. */
+export const SETTLE_MS = 200
 
 function prefersReducedMotion(): boolean {
   return typeof window.matchMedia === 'function'
@@ -12,47 +15,70 @@ function prefersReducedMotion(): boolean {
 export interface BarMotion {
   /** True while the exit animation plays. */
   readonly closing: boolean
-  /** Changes every time the bar is shown again, so the entrance replays. */
+  /** Changes every time the shell shows the bar, so the entrance replays. */
   readonly openKey: number
   /** Plays the exit, then hides. Hides at once when motion is reduced. */
   readonly requestHide: () => void
+  /** Call when the exit animation ends. */
+  readonly onExitEnd: () => void
 }
 
+type Timer = ReturnType<typeof setTimeout> | undefined
+
 /**
- * The chat bar's window is hidden, not destroyed, so its entrance has to replay on every
- * show and its exit has to finish before the shell takes the window away.
+ * The chat bar's window is hidden, not destroyed, so its entrance must replay on every show
+ * and its exit must finish before the shell takes the window away. "Shown" comes only from
+ * the shell's event, never from DOM focus (the shell refocuses the input while it is open).
+ * Once an exit starts nothing cancels the hide.
  */
 export function useBarMotion(hide: () => void): BarMotion {
   const [closing, setClosing] = useState(false)
   const [openKey, setOpenKey] = useState(0)
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const exiting = useRef(false)
+  const fallback = useRef<Timer>(undefined)
+  const settle = useRef<Timer>(undefined)
+  const hideRef = useRef(hide)
+  hideRef.current = hide
+
+  const finish = useCallback(() => {
+    if (!exiting.current) return
+    exiting.current = false
+    clearTimeout(fallback.current)
+    fallback.current = undefined
+    hideRef.current()
+    settle.current = setTimeout(() => {
+      settle.current = undefined
+      setClosing(false)
+    }, SETTLE_MS)
+  }, [])
 
   const requestHide = useCallback(() => {
-    if (timer.current !== undefined) return
+    if (exiting.current) return
+    exiting.current = true
     if (prefersReducedMotion()) {
-      hide()
+      finish()
       return
     }
     setClosing(true)
-    timer.current = setTimeout(() => {
-      timer.current = undefined
-      hide()
-    }, EXIT_MS)
-  }, [hide])
+    fallback.current = setTimeout(finish, EXIT_FALLBACK_MS)
+  }, [finish])
 
   useEffect(() => {
-    const onShow = (): void => {
-      if (timer.current !== undefined) clearTimeout(timer.current)
-      timer.current = undefined
-      setClosing(false)
+    const onShown = (): void => {
+      if (!exiting.current) {
+        clearTimeout(settle.current)
+        settle.current = undefined
+        setClosing(false)
+      }
       setOpenKey((key) => key + 1)
     }
-    window.addEventListener('focus', onShow)
+    window.addEventListener(CHATBAR_SHOWN_EVENT, onShown)
     return () => {
-      window.removeEventListener('focus', onShow)
-      if (timer.current !== undefined) clearTimeout(timer.current)
+      window.removeEventListener(CHATBAR_SHOWN_EVENT, onShown)
+      clearTimeout(settle.current)
+      finish()
     }
-  }, [])
+  }, [finish])
 
-  return { closing, openKey, requestHide }
+  return { closing, openKey, requestHide, onExitEnd: finish }
 }
