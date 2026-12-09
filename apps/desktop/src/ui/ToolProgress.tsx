@@ -11,7 +11,7 @@ export function ToolProgress({ items, limit = 3 }: Props) {
   if (items.length === 0) return null
   const { shown, hidden } = trimItems(items, limit)
   return (
-    <ol class="progress" aria-label="Progress" aria-live="polite">
+    <ol class="progress" aria-label="Progress" aria-live="polite" aria-relevant="additions text">
       {hidden > 0 && <li class="progress-more">+{String(hidden)} earlier</li>}
       {shown.map((item, index) => (
         <li
@@ -20,7 +20,7 @@ export function ToolProgress({ items, limit = 3 }: Props) {
         >
           <span class="progress-dot" aria-hidden="true" />
           <span class="progress-label">{item.label}</span>
-          <span class="sr-only">{item.status}</span>
+          <span class="sr-only">, {item.status}</span>
         </li>
       ))}
     </ol>

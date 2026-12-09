@@ -80,6 +80,19 @@
   border-color: rgba(255, 255, 255, 0.14);
 }
 
+/* A small mono action beside an input, such as a reply's Send. */
+.mini {
+  font: 600 var(--fs-meta) / 1 var(--font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--accent);
+  padding: 6px var(--sp-s);
+  border-radius: var(--r-s);
+}
+.mini:disabled {
+  color: var(--text-soft);
+}
+
 /* Status capsule: tint at 7%, border at 45%, glowing dot. */
 .chip {
   --tint: var(--text-dim);

@@ -3,6 +3,23 @@
   min-height: 0;
   overflow-y: auto;
 }
+/* Two identical fades, swapped on each chat switch, so it replays without a remount. */
+.thread-in-0 {
+  animation: thread-in-a var(--t-med) var(--ease);
+}
+.thread-in-1 {
+  animation: thread-in-b var(--t-med) var(--ease);
+}
+@keyframes thread-in-a {
+  from {
+    opacity: 0.4;
+  }
+}
+@keyframes thread-in-b {
+  from {
+    opacity: 0.4;
+  }
+}
 .thread {
   max-width: 700px;
   margin: 0 auto;
@@ -351,7 +368,7 @@
   padding: 0;
   list-style: none;
   font-size: var(--fs-small);
-  color: var(--text-dim);
+  color: var(--text-soft);
 }
 .progress-item,
 .progress-more {

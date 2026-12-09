@@ -27,6 +27,18 @@ describe('ToolProgress', () => {
   })
 })
 
+describe('ToolProgress text', () => {
+  it('separates the status from the label for screen readers', () => {
+    const { container } = render(
+      h(ToolProgress, { items: [{ label: 'Read the test', status: 'done' }] }),
+    )
+    expect(container.querySelector('.progress-item')?.textContent).toBe('Read the test, done')
+    expect(container.querySelector('.progress')?.getAttribute('aria-relevant')).toBe(
+      'additions text',
+    )
+  })
+})
+
 describe('Thinking', () => {
   it('announces a label as a status', () => {
     render(h(Thinking, { label: 'Thinking' }))
@@ -39,5 +51,10 @@ describe('ErrorNote', () => {
     render(h(ErrorNote, { message: 'No route to Ollama', code: 'provider_unreachable' }))
     expect(screen.getByRole('alert').textContent).toContain('No route to Ollama')
     expect(screen.getByText(/Check that Ollama is running/)).toBeTruthy()
+  })
+
+  it('gives no retry hint for errors that are not a failed turn', () => {
+    const { container } = render(h(ErrorNote, { message: 'Could not save settings' }))
+    expect(container.querySelector('.error-hint')).toBeNull()
   })
 })

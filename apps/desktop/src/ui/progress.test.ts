@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { TimelineItem, ToolCardView } from '../state/turn-view.js'
-import { planItems, toolItems, trimItems } from './progress.js'
+import { toolItems, trimItems } from './progress.js'
 
 const tool = (callId: string, status: ToolCardView['status'], label = callId): ToolCardView => ({
   kind: 'tool',
@@ -32,24 +32,6 @@ describe('toolItems', () => {
 
   it('is empty without tool calls', () => {
     expect(toolItems([])).toEqual([])
-  })
-})
-
-describe('planItems', () => {
-  it('maps plan steps and is empty without a plan', () => {
-    expect(planItems(null)).toEqual([])
-    const plan = {
-      risk: 'low',
-      waitsForApproval: false,
-      steps: [
-        { id: 's1', title: 'One', status: 'done' },
-        { id: 's2', title: 'Two', status: 'pending' },
-      ],
-    } as const
-    expect(planItems(plan)).toEqual([
-      { label: 'One', status: 'done' },
-      { label: 'Two', status: 'pending' },
-    ])
   })
 })
 

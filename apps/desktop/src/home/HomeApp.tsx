@@ -113,7 +113,7 @@ export function HomeApp({
           {!brainOpen && chip !== null && <StatusChip chip={chip} />}
           {store.connection.value === 'reconnecting' && <span class="offline">Reconnecting</span>}
         </header>
-        <div class="view" key={`${brainOpen ? 'brain' : 'chat'}-${selectedId ?? 'new'}`}>
+        <div class="view" key={brainOpen ? 'brain' : 'chat'}>
           {brainOpen ? (
             <BrainView
               client={store.client.brain}
@@ -126,6 +126,7 @@ export function HomeApp({
           ) : (
             <>
               <Thread
+                sessionId={selectedId}
                 turns={turns}
                 onAnswer={(turnId, body) => void store.answer(turnId, body)}
                 onSuggest={(text) => void send({ text, skill: 'auto' })}

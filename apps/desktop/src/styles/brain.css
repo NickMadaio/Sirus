@@ -23,7 +23,7 @@
   max-width: 380px;
   margin: 0;
   font-size: var(--fs-small);
-  color: var(--text-dim);
+  color: var(--text-soft);
 }
 .brain-empty h2 {
   margin: 0;

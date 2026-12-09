@@ -72,6 +72,11 @@ function Footer({ view }: { readonly view: TurnView }) {
   )
 }
 
+/** Before the first plan, tool, note or answer has arrived. */
+function nothingYet(view: TurnView): boolean {
+  return view.timeline.length === 0 && view.plan === null && view.answer === null
+}
+
 interface Props {
   readonly view: TurnView
   readonly onAnswer: (turnId: string, body: AnswerBody) => void
@@ -93,7 +98,7 @@ export function TurnBlock({ view, onAnswer }: Props) {
           }}
         />
       )}
-      {running && <Thinking label={view.timeline.length === 0 ? 'Thinking' : 'Working'} />}
+      {running && <Thinking label={nothingYet(view) ? 'Thinking' : 'Working'} />}
       {view.error !== null && (
         <ErrorNote
           message={view.error.message}

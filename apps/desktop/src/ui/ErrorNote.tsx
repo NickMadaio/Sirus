@@ -6,12 +6,12 @@ interface Props {
   readonly recoverable?: boolean
 }
 
-/** What went wrong, then one line on what to do about it. */
+/** What went wrong; for a failed turn (it has a code), one more line on what to do about it. */
 export function ErrorNote({ message, code, recoverable }: Props) {
   return (
     <div class="error-note" role="alert">
       <p class="error-message">{message}</p>
-      <p class="error-hint">{errorHint(code, recoverable)}</p>
+      {code !== undefined && <p class="error-hint">{errorHint(code, recoverable)}</p>}
     </div>
   )
 }

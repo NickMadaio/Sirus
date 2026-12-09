@@ -107,6 +107,15 @@ describe('TurnBlock', () => {
     expect(screen.queryByText('Working')).toBeNull()
   })
 
+  it('says Thinking only before anything has arrived, then Working once a plan starts', () => {
+    const onAnswer = vi.fn()
+    const { rerender } = render(h(TurnBlock, { view: view(2), onAnswer }))
+    expect(screen.getByText('Thinking')).toBeTruthy()
+    rerender(h(TurnBlock, { view: view(3), onAnswer }))
+    expect(screen.queryByText('Thinking')).toBeNull()
+    expect(screen.getByText('Working')).toBeTruthy()
+  })
+
   it('shows Working while running, and the pending ask instead once there is one', () => {
     const onAnswer = vi.fn()
     const { rerender } = render(h(TurnBlock, { view: view(8), onAnswer }))

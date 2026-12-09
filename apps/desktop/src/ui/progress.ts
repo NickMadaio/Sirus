@@ -1,4 +1,3 @@
-import type { Plan } from '@sirus/contracts'
 import type { TimelineItem, ToolStatus } from '../state/turn-view.js'
 
 export type ProgressStatus = 'pending' | 'running' | 'done' | 'failed' | 'skipped'
@@ -21,11 +20,6 @@ export function toolItems(timeline: readonly TimelineItem[]): readonly ProgressI
   return timeline.flatMap((item) =>
     item.kind === 'tool' ? [{ label: item.label, status: TOOL_STATUS[item.status] }] : [],
   )
-}
-
-export function planItems(plan: Plan | null): readonly ProgressItem[] {
-  if (plan === null) return []
-  return plan.steps.map((step) => ({ label: step.title, status: step.status }))
 }
 
 export interface Trimmed {
