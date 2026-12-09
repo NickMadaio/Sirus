@@ -9,6 +9,8 @@ describe('brainDisplayName', () => {
   it('title-cases the creator, and falls back to the folder name', () => {
     expect(brainDisplayName('orion', '/x/Vault')).toBe("Orion's brain")
     expect(brainDisplayName('my-app', '/x/Vault')).toBe("My App's brain")
+    expect(brainDisplayName('ORION', '/x/Vault')).toBe("ORION's brain")
+    expect(brainDisplayName('NoteKit', '/x/Vault')).toBe("NoteKit's brain")
     expect(brainDisplayName(undefined, '/x/Second Brain')).toBe('Second Brain')
     expect(brainDisplayName('  ', '/x/Vault/')).toBe('Vault')
   })
