@@ -271,6 +271,21 @@ importers:
         specifier: ^8.4.2
         version: 8.4.2(@types/node@22.20.7)
 
+  apps/server:
+    dependencies:
+      '@sirus/app-api':
+        specifier: workspace:*
+        version: link:../../packages/app-api
+      '@sirus/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@sirus/runtime':
+        specifier: workspace:*
+        version: link:../../packages/runtime
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
   packages/app-api:
     dependencies:
       '@sirus/contracts':
