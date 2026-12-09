@@ -4,9 +4,12 @@
  */
 export interface SirusBridge {
   readonly config?: { readonly baseUrl: string; readonly token: string }
+  /** The core's address as the desktop shell reports it. */
+  readonly core?: { readonly coreUrl: string; readonly token: string }
   readonly hide?: () => void
   readonly startDrag?: () => void
   readonly showChatBar?: () => void
+  readonly toggleChatbar?: () => void
   readonly openHome?: (sessionId?: string) => void
 }
 
@@ -17,6 +20,16 @@ declare global {
 }
 
 export const bridge = (): SirusBridge => window.__SIRUS__ ?? {}
+
+/** The connection settings, from `config` or, failing that, the shell's `core`. */
+export function coreConfig(
+  hooks: SirusBridge,
+): { readonly baseUrl: string; readonly token: string } | undefined {
+  if (hooks.config !== undefined) return hooks.config
+  return hooks.core === undefined
+    ? undefined
+    : { baseUrl: hooks.core.coreUrl, token: hooks.core.token }
+}
 
 export function homeUrl(sessionId: string | null, search = window.location.search): string {
   const params = new URLSearchParams(search)

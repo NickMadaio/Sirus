@@ -1,0 +1,49 @@
+# SIRUS desktop app
+
+The SIRUS small app for macOS: a **home window**, a Spotlight-style **chat bar**
+opened with a global shortcut, and a small floating **bubble** that shows what
+SIRUS is doing. The front end is Preact + Vite (`src/`, three entries:
+`index.html`, `chatbar.html`, `bubble.html`); `src-tauri/` wraps it in a Tauri v2
+shell and runs the SIRUS core server (`apps/server`) as a child process.
+
+## Run it
+
+Prerequisites: Node, pnpm, and Rust (`rustup`, stable).
+
+```sh
+pnpm install
+pnpm -F @sirus/server build      # the shell starts apps/server/dist/bin.js
+pnpm app:dev                     # tauri dev, UI served by Vite on :5174
+pnpm app:build                   # release SIRUS.app (target/release/bundle/macos)
+```
+
+Without the shell (`pnpm -F @sirus/desktop dev`) the UI runs in a browser against
+an in-memory mock core; add `?mock=1` to force it.
+
+## How it fits together
+
+- **Core server.** On start the shell runs the server and reads its single stdout
+  line `{"ready":true,"port":N,"token":"..."}`. The address and token reach every
+  window through the `core_info` command and `window.__SIRUS__.core`
+  (`src/bridge/tauri.ts`). The server is stopped on quit.
+  - Development: `node apps/server/dist/bin.js`, or set `SIRUS_SERVER_ENTRY` to
+    another entry (and `SIRUS_NODE` to a Node binary).
+  - Packaging (later): ship the server as a Node single-executable binary named
+    `sirus-server-<target-triple>` in `src-tauri/binaries/` and add
+    `"externalBin": ["binaries/sirus-server"]` to `bundle` in `tauri.conf.json`.
+    The shell falls back to that sidecar when no dev entry exists.
+- **Shortcut.** Control+Option+Space toggles the chat bar. The core's `shortcut`
+  setting overrides it at the next launch. If the key cannot be registered, home
+  shows a message.
+- **Windows.** The bubble and chat bar are non-activating panels (they float over
+  full-screen apps and never take over the Dock). Closing home hides it and drops
+  the Dock icon; the menu-bar icon (Open SIRUS, New chat, Quit) and the bubble
+  are always a way back. The bubble remembers where you left it.
+
+## Checks
+
+```sh
+cd apps/desktop/src-tauri && cargo check
+pnpm -F @sirus/desktop typecheck
+pnpm vitest run apps/desktop
+```

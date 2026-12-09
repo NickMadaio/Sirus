@@ -1,0 +1,56 @@
+// SIRUS desktop shell (M10): home window, chat bar and bubble around the web front end,
+// the core server as a child process, a global shortcut, a tray icon.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod commands;
+mod core_sidecar;
+mod home;
+mod panels;
+mod position;
+mod quit;
+mod shortcut;
+mod tray;
+
+use tauri::{Manager, RunEvent};
+
+fn main() {
+    let app = tauri::Builder::default()
+        .plugin(tauri_nspanel::init())
+        .plugin(tauri_plugin_shell::init())
+        .plugin(shortcut::plugin())
+        .manage(core_sidecar::CoreState::new())
+        .manage(shortcut::ShortcutStore::default())
+        .invoke_handler(tauri::generate_handler![
+            commands::core_info,
+            commands::shortcut_error,
+            commands::toggle_chatbar,
+            commands::open_home,
+            commands::hide_window,
+            commands::set_chatbar_height,
+        ])
+        .setup(|app| {
+            let handle = app.handle().clone();
+            // A failed registration is recorded and shown in home, never swallowed.
+            let _ = shortcut::apply(&handle, shortcut::DEFAULT_SHORTCUT);
+            panels::create_panels(&handle)?;
+            home::hide_on_close(&handle);
+            tray::create(&handle)?;
+            core_sidecar::spawn(&handle);
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("error while building the SIRUS app");
+
+    app.run(|handle, event| match event {
+        // With every window hidden the app lives on in the tray: only an explicit quit exits.
+        RunEvent::ExitRequested { api, code, .. } => {
+            if code.is_none() {
+                api.prevent_exit();
+            } else {
+                quit::before_exit(handle);
+            }
+        }
+        RunEvent::Exit => handle.state::<core_sidecar::CoreState>().kill(),
+        _ => {}
+    });
+}

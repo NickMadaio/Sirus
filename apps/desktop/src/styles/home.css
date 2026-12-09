@@ -352,3 +352,18 @@
   color: var(--text-dim);
   font-style: italic;
 }
+
+/* A notice from the desktop shell (for example, the global shortcut could not be set). */
+.shell-alert {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 50;
+  max-width: 560px;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: rgba(40, 20, 20, 0.92);
+  border: 0.6px solid rgba(255, 120, 120, 0.4);
+  color: #ffd9d9;
+}

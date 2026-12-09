@@ -5,3 +5,5 @@ pnpm-lock.yaml
 packages/contracts/schema
 Docs
 spikes
+target
+gen

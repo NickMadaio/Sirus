@@ -51,6 +51,7 @@ helpers/win/target/
 # ── Tauri / app builds ──────────────────────────────────────────────
 src-tauri/target/
 apps/*/src-tauri/target/
+apps/*/src-tauri/gen/
 
 # ── Local runtime data ──────────────────────────────────────────────
 /logs/

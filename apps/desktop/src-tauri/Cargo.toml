@@ -1,0 +1,26 @@
+[package]
+name = "sirus-desktop"
+version = "0.0.1"
+description = "The SIRUS small app: home window, chat bar and floating bubble."
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["macos-private-api", "tray-icon"] }
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-shell = "2"
+tauri-nspanel = "2.1.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["sync", "time"] }
+# Blocking HTTP, only to read the shortcut from the local core's settings.
+ureq = "2"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
