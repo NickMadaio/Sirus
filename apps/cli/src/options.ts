@@ -21,6 +21,7 @@ export const ChatOptionsSchema = z.object({
   numCtx: NumCtxSchema.optional(),
   mode: ModeSchema.optional(),
   yes: z.boolean().default(false),
+  orchestrator: z.boolean().default(false),
 })
 
 export const TraceListOptionsSchema = z.object({

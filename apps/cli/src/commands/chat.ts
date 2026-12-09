@@ -69,6 +69,7 @@ export async function chatCommand(
       callMode: options.mode,
       skill: options.skill,
       demoTools: options.demoTools,
+      orchestrator: options.orchestrator,
       guard,
       ask: createTerminalAsk({ write: ctx.io.stdout, lines: ctx.env.lines, color: ctx.color }),
       announced: { done: false },

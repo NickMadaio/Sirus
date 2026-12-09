@@ -1,5 +1,6 @@
 import { isAbsolute } from 'node:path'
 import { z } from 'zod'
+import { RoleAssignmentsSchema } from '@sirus/router'
 
 export const RUNTIME_KINDS = ['ollama', 'openai-compatible'] as const
 
@@ -43,12 +44,16 @@ export const SirusCoreConfigSchema = z.strictObject({
   allowColdLoad: z.boolean().default(false),
   /** User policy layers (validated by the policy package). */
   rules: z.unknown().optional(),
+  /** Which installed model fills each router role (small, standard, large, coder, vision). */
+  roles: RoleAssignmentsSchema.optional(),
+  /** The user's changes to the router's policy table (validated by the router package). */
+  routerPolicy: z.unknown().optional(),
 })
 
 export type SirusCoreConfig = z.output<typeof SirusCoreConfigSchema>
 export type SirusCoreConfigInput = z.input<typeof SirusCoreConfigSchema>
 
-/** The skills a turn can run with. `auto` picks one from the message (M7 replaces the router). */
+/** The skills a turn can run with. `auto` picks one from the message (the router's policy table). */
 export const SKILLS = ['auto', 'chat', 'code', 'research'] as const
 export const SkillSchema = z.enum(SKILLS)
 export type Skill = z.infer<typeof SkillSchema>

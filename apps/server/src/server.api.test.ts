@@ -117,12 +117,31 @@ describe('turns', () => {
       method: 'startTurn',
       args: [
         session.id,
-        { text: 'hello', model: 'm', numCtx: 2048, callMode: 'json', skill: 'chat' },
+        {
+          text: 'hello',
+          orchestrator: true,
+          model: 'm',
+          numCtx: 2048,
+          callMode: 'json',
+          skill: 'chat',
+        },
       ],
     })
     const second = await errorOf(t.client.startTurn(session.id, { text: 'again' }))
     expect(second).toMatchObject({ status: 409, code: 'conflict' })
     t.core.finish(turnId)
+  })
+
+  it('uses the orchestrator setting when the turn does not say, and the turn wins when it does', async () => {
+    await t.client.putSettings({ ...DEFAULT_SETTINGS, orchestrator: true })
+    const first = await t.client.createSession({})
+    const started = await t.client.startTurn(first.id, { text: 'one' })
+    expect(t.core.calls().at(-1)?.args[1]).toMatchObject({ orchestrator: true })
+    t.core.finish(started.turnId)
+    const second = await t.client.createSession({})
+    const other = await t.client.startTurn(second.id, { text: 'two', orchestrator: false })
+    expect(t.core.calls().at(-1)?.args[1]).toMatchObject({ orchestrator: false })
+    t.core.finish(other.turnId)
   })
 
   it('returns 404 for an unknown session and unknown turns', async () => {

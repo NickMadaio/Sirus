@@ -1,6 +1,6 @@
 import type { LoadedModel, ModelInfo } from '@sirus/contracts'
 import { DEFAULT_KV_BYTES_PER_TOKEN, estimateLoadBytes, gpuBudgetBytes } from '@sirus/provider'
-import { planLoad } from '@sirus/models'
+import { planLoad, type LoadPlan } from '@sirus/models'
 import { formatBytes } from './format-bytes.js'
 
 export interface LoadGuardInput {
@@ -12,6 +12,8 @@ export interface LoadGuardInput {
   readonly totalMemBytes: number
   /** The caller allows a cold load or a reload (the CLI's `--yes`, a server setting). */
   readonly allowLoad: boolean
+  /** Measured load speed on this machine for this model, if known (from its profile). */
+  readonly loadMsPerGB?: number
 }
 
 /** Why a load was refused: it needs the caller's say-so, or it can never be allowed. */
@@ -53,6 +55,25 @@ function reloadRefusal(input: LoadGuardInput, hit: LoadedModel): string {
   ].join(' ')
 }
 
+/** What `planLoad` says about loading this model here. Another app's models are never evicted. */
+export function planColdLoad(input: LoadGuardInput): LoadPlan {
+  return planLoad({
+    target: { name: input.info.name, numCtx: input.numCtx },
+    loaded: input.loaded.filter((model) => model.name !== input.info.name),
+    roster: input.roster,
+    memoryCheck: {
+      budgetBytes: gpuBudgetBytes(input.totalMemBytes),
+      neededBytes: estimateLoadBytes(
+        input.info.sizeBytes,
+        input.numCtx,
+        DEFAULT_KV_BYTES_PER_TOKEN,
+      ),
+      ...(input.loadMsPerGB === undefined ? {} : { loadMsPerGB: input.loadMsPerGB }),
+    },
+    ownedBy: new Set(),
+  })
+}
+
 /**
  * The safety check before SIRUS touches a model on a shared runtime. A model
  * that is loaded at the requested context is used as is. A cold load, or a
@@ -66,20 +87,7 @@ export function checkLoadSafety(input: LoadGuardInput): LoadGuardResult {
   if (sameContext) return { proceed: true, notice: undefined }
   // A model loaded at another context is unloaded and loaded again, so it is
   // checked like a cold load: its own memory is freed, everyone else's stays.
-  const plan = planLoad({
-    target: { name: input.info.name, numCtx: input.numCtx },
-    loaded: input.loaded.filter((model) => model.name !== input.info.name),
-    roster: input.roster,
-    memoryCheck: {
-      budgetBytes: gpuBudgetBytes(input.totalMemBytes),
-      neededBytes: estimateLoadBytes(
-        input.info.sizeBytes,
-        input.numCtx,
-        DEFAULT_KV_BYTES_PER_TOKEN,
-      ),
-    },
-    ownedBy: new Set(),
-  })
+  const plan = planColdLoad(input)
   if (plan.action === 'refuse') {
     return {
       proceed: false,

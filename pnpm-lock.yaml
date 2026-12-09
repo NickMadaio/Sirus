@@ -385,6 +385,18 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
 
+  packages/router:
+    dependencies:
+      '@sirus/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@sirus/models':
+        specifier: workspace:*
+        version: link:../models
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
   packages/runtime:
     dependencies:
       '@sirus/contracts':
@@ -405,6 +417,9 @@ importers:
       '@sirus/provider':
         specifier: workspace:*
         version: link:../provider
+      '@sirus/router':
+        specifier: workspace:*
+        version: link:../router
       '@sirus/tools':
         specifier: workspace:*
         version: link:../tools

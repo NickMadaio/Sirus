@@ -71,6 +71,25 @@ describe('sirus chat with real tools, then undo and sessions', () => {
     expect(again.err()).toContain('Nothing to undo')
   })
 
+  it('--orchestrator turns the router on for the turn and says so', async () => {
+    const { env } = setup({ script: [say('Hi!')] })
+    const on = captureIo()
+    const code = await run(
+      ['--no-color', 'chat', '--orchestrator', '--mode', 'native', 'hello'],
+      on.io,
+      () => env,
+    )
+    expect(on.err()).toBe('')
+    expect(code).toBe(0)
+    expect(on.out()).toContain('orchestrator')
+    const { env: env2 } = setup({ script: [say('Hi!')] })
+    const off = captureIo()
+    expect(await run(['--no-color', 'chat', '--mode', 'native', 'hello'], off.io, () => env2)).toBe(
+      0,
+    )
+    expect(off.out()).not.toContain('orchestrator')
+  })
+
   it('says so when there are no sessions, and rejects a bad skill', async () => {
     const { env } = setup({ script: [] })
     const none = captureIo()

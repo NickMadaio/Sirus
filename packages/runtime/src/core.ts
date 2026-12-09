@@ -1,27 +1,19 @@
 import {
   SirusError,
-  createToolRegistry,
   parseContract,
   toIsoTimestamp,
-  type Ask,
   type AskRequest,
-  type ModelRef,
-  type TurnDeps,
-  type TurnEvent,
-  type TurnInput,
 } from '@sirus/contracts'
 import type { UndoResult } from '@sirus/tools'
 import { createActiveTurns } from './active-turns.js'
 import type { AnswerResult } from './answers.js'
 import { assemble, type Assembly, type SirusCoreDeps } from './assemble.js'
 import { SirusCoreConfigSchema, type SirusCoreConfig, type SirusCoreConfigInput } from './config.js'
-import { createEventFeed } from './feed.js'
 import { summarizeModels, type ModelsReport } from './models-summary.js'
 import { createPendingAsks } from './pending-asks.js'
-import { pumpTurn } from './pump.js'
+import { createRouting } from './routing.js'
 import { createSessionStore, type SessionPatch, type SessionStore } from './session-store.js'
-import { promptForSkill, resolveSkill, toolsForSkill } from './skills.js'
-import { resolveTarget } from './target.js'
+import { beginTurn, type StartContext } from './turn-start.js'
 import {
   StartTurnOptionsSchema,
   type CoreEvent,
@@ -69,16 +61,6 @@ export interface SirusCore {
   close(): Promise<void>
 }
 
-const tick = (): Promise<void> => new Promise((resolve) => setImmediate(resolve))
-
-/** A custom `Ask` is called a moment late, so a surface can draw the card before it prompts. */
-function settled(ask: Ask): Ask {
-  return async (request, signal) => {
-    await tick()
-    return ask(request, signal)
-  }
-}
-
 function toSummary(
   record: Awaited<ReturnType<SessionStore['read']>>,
   running: { readonly state: SessionSummary['state']; readonly turnId: string } | undefined,
@@ -124,6 +106,14 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
     const running = turn === undefined ? undefined : { state: turn.state, turnId: turn.turnId }
     return toSummary(await store.read(id), running)
   }
+  const routing = createRouting({
+    provider: assembly.provider,
+    profiles: assembly.profiles,
+    clock: assembly.clock,
+    keepAliveSeconds: config.keepAliveSeconds,
+    roles: config.roles,
+    policy: config.routerPolicy,
+  })
   const emitSession = (id: string): void => {
     void summaryOf(id).then(
       (session) => {
@@ -131,6 +121,20 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
       },
       () => undefined,
     )
+  }
+
+  const startContext: StartContext = {
+    assembly,
+    config,
+    deps,
+    store,
+    active,
+    pending,
+    routing,
+    publish: (sessionId, event) => {
+      emit({ type: 'turn', sessionId, event })
+    },
+    emitSession,
   }
 
   return {
@@ -156,7 +160,7 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
         claimed = new Set([...claimed].filter((id) => id !== sessionId))
       }
       try {
-        return await begin(rawOptions, sessionId, release)
+        return await beginTurn(startContext, rawOptions, sessionId, release)
       } catch (error) {
         release()
         throw error
@@ -194,111 +198,6 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
       for (const id of claimed) active.bySession(id)?.controller.abort()
       await assembly.trace.close().catch(() => undefined)
     },
-  }
-
-  async function begin(
-    rawOptions: StartTurnOptions,
-    sessionId: string,
-    release: () => void,
-  ): Promise<StartedTurn> {
-    const { ask: customAsk, signal: outer, ...rest } = rawOptions
-    const options = parseContract(StartTurnOptionsSchema, rest, 'turn options')
-    const session = await store.read(sessionId)
-    const target = await resolveTarget({
-      provider: assembly.provider,
-      profiles: assembly.profiles,
-      defaultModel: config.defaultModel,
-      allowLoad: config.allowColdLoad,
-      keepAliveSeconds: config.keepAliveSeconds,
-      nowMs: assembly.clock.now(),
-      totalMemBytes: assembly.totalMemBytes,
-      model: options.model,
-      numCtx: options.numCtx,
-    })
-    const skill = resolveSkill(options.skill, options.text)
-    const turnId = assembly.idGen.next('turn')
-    const model: ModelRef = { provider: assembly.provider.id, name: target.info.name }
-    const callMode = options.callMode ?? target.profile.callMode
-    const controller = new AbortController()
-    const signal =
-      outer === undefined ? controller.signal : AbortSignal.any([controller.signal, outer])
-    const prompt = deps.tools === undefined ? promptForSkill(skill) : undefined
-    const turnInput: TurnInput = {
-      turnId,
-      mode: skill === 'chat' ? 'chat' : 'work',
-      projectId: session.projectId,
-      cwd: config.workspaceRoots[0] ?? '/',
-      model,
-      history: session.history,
-      text: options.text,
-      ...(prompt === undefined ? {} : { systemPrompt: prompt }),
-      options: {
-        numCtx: target.numCtx,
-        ...(target.keepAlive === undefined ? {} : { keepAlive: target.keepAlive }),
-        ...(options.callMode === undefined ? {} : { callMode: options.callMode }),
-      },
-    }
-    const turnDeps: TurnDeps = {
-      provider: assembly.provider,
-      tools:
-        deps.tools === undefined
-          ? toolsForSkill(skill, assembly.kit)
-          : createToolRegistry(deps.tools),
-      profile: target.profile,
-      trace: assembly.trace,
-      clock: assembly.clock,
-      idGen: assembly.idGen,
-      ask: customAsk === undefined ? pending.askFor(turnId) : settled(customAsk),
-      signal,
-      policy: assembly.policy,
-      inbox: { drain: () => active.drain(turnId) },
-    }
-    active.add({
-      turnId,
-      sessionId,
-      model,
-      controller,
-      reader: { provider: assembly.provider, model: model.name, numCtx: target.numCtx },
-      state: 'working',
-      inbox: [],
-    })
-    assembly.provenance.begin(turnId, options.text)
-    const feed = createEventFeed<TurnEvent>()
-    const done = pumpTurn({
-      assembly,
-      store,
-      sessionId,
-      input: turnInput,
-      deps: turnDeps,
-      skill,
-      priorHistory: session.history,
-      firstTurn: session.turnIds.length === 0,
-      numCtx: target.numCtx,
-      feed,
-      publish: (event) => {
-        active.observe(turnId, event)
-        emit({ type: 'turn', sessionId, event })
-      },
-      release: () => {
-        active.remove(turnId)
-        assembly.provenance.end(turnId)
-        release()
-        emitSession(sessionId)
-      },
-    })
-    emitSession(sessionId)
-    return {
-      turnId,
-      sessionId,
-      model,
-      numCtx: target.numCtx,
-      callMode,
-      skill,
-      measured: target.measured,
-      notice: target.notice,
-      events: feed.iterable,
-      done,
-    }
   }
 }
 

@@ -3,6 +3,7 @@ import {
   type ChatMessage,
   type TurnDeps,
   type TurnEvent,
+  type RunTurn,
   type TurnInput,
   type TurnResult,
 } from '@sirus/contracts'
@@ -22,6 +23,8 @@ export interface PumpJob {
   readonly sessionId: string
   readonly input: TurnInput
   readonly deps: TurnDeps
+  /** Runs the turn; the plain loop unless the router wraps it (orchestrator mode). */
+  readonly run?: RunTurn
   readonly skill: ConcreteSkill
   /** The session's history before this turn, and whether this is its first turn. */
   readonly priorHistory: readonly ChatMessage[]
@@ -78,7 +81,7 @@ export async function pumpTurn(job: PumpJob): Promise<TurnResult | undefined> {
   let result: TurnResult | undefined
   let writes: readonly Promise<void>[] = []
   try {
-    for await (const raw of assembly.runTurn(input, deps)) {
+    for await (const raw of (job.run ?? assembly.runTurn)(input, deps)) {
       const event = withSources(raw, seen, job)
       seen = [...seen, event]
       if (event.type === 'final') result = event.result

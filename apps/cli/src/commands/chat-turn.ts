@@ -18,6 +18,8 @@ export interface ChatSession {
   readonly callMode: CallMode | undefined
   readonly skill: Skill
   readonly demoTools: boolean
+  /** The orchestrator checkbox: the router picks the model per request. */
+  readonly orchestrator: boolean
   readonly guard: InterruptGuard
   readonly ask: Ask
   /** Remembers that the first turn already printed the model line. */
@@ -42,7 +44,8 @@ function announce(session: ChatSession, turn: StartedTurn): void {
   const style = createStyle(ctx.color)
   if (turn.notice !== undefined) ctx.io.stdout(`${turn.notice}\n`)
   const tools = session.demoTools ? 'demo tools only' : `${turn.skill} skill`
-  const note = `${turn.model.name} · context ${String(turn.numCtx)} · ${describeMode(session, turn)} · ${tools}`
+  const mode = turn.orchestrator ? ' · orchestrator' : ''
+  const note = `${turn.model.name} · context ${String(turn.numCtx)} · ${describeMode(session, turn)} · ${tools}${mode}`
   ctx.io.stdout(`${style.dim(note)}\n`)
 }
 
@@ -57,6 +60,7 @@ async function start(
       ask: session.ask,
       signal,
       skill: session.skill,
+      orchestrator: session.orchestrator,
       ...(session.model === undefined ? {} : { model: session.model }),
       ...(session.numCtx === undefined ? {} : { numCtx: session.numCtx }),
       ...(session.callMode === undefined ? {} : { callMode: session.callMode }),

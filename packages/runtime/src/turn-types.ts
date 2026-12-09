@@ -19,6 +19,13 @@ export const StartTurnOptionsSchema = z.strictObject({
   numCtx: z.number().int().min(512).optional(),
   callMode: CallModeSchema.optional(),
   skill: SkillSchema.optional(),
+  /**
+   * Orchestrator mode. Off (the default): the chosen model runs the whole turn and no model is
+   * called to route. On: the router picks the skill and the model per turn and offers `delegate`.
+   */
+  orchestrator: z.boolean().optional(),
+  /** File names or paths attached to the request, for routing (an image goes to a vision model). */
+  attachments: z.array(z.string().min(1)).max(32).optional(),
 })
 
 export type StartTurnOptions = z.input<typeof StartTurnOptionsSchema> & {
@@ -38,6 +45,10 @@ export interface StartedTurn {
   readonly numCtx: number
   readonly callMode: CallMode
   readonly skill: ConcreteSkill
+  /** Whether the router chose the model and `delegate` was offered. */
+  readonly orchestrator: boolean
+  /** How the skill and role were chosen, in words (also in the trace). */
+  readonly routing: { readonly role: string; readonly reason: string; readonly source: string }
   /** False when the model has not been probed and a cautious default profile is in use. */
   readonly measured: boolean
   /** What the load guard wants the user told, such as "Loading m at 16384 tokens.". */

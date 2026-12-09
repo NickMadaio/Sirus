@@ -1,0 +1,143 @@
+import { existsSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import type { Clock, LoadedModel, ModelInfo, ModelProfile, ModelProvider } from '@sirus/contracts'
+import { keepAliveFor, type ProfileStore } from '@sirus/models'
+import {
+  DEFAULT_POLICY,
+  extractFeatures,
+  pickModel,
+  resolvePolicy,
+  route,
+  type PolicyTable,
+  type RoleAssignments,
+  type RoutedDecision,
+  type RouterModel,
+} from '@sirus/router'
+import type { Skill } from './config.js'
+
+/** What is installed and what is in memory, read once per turn. */
+export interface ModelView {
+  readonly roster: readonly ModelInfo[]
+  /** Only on a runtime that has a notion of loading; empty elsewhere. */
+  readonly loaded: readonly LoadedModel[]
+  readonly profiles: ReadonlyMap<string, ModelProfile>
+}
+
+export interface RoutingDeps {
+  readonly provider: ModelProvider
+  readonly profiles: ProfileStore
+  readonly clock: Clock
+  readonly keepAliveSeconds: number
+  readonly roles: RoleAssignments | undefined
+  /** The user's changes to the policy table (settings data). */
+  readonly policy: unknown
+}
+
+export interface DecideInput {
+  readonly text: string
+  readonly attachments: readonly string[] | undefined
+  readonly cwd: string
+  readonly skill: Skill | undefined
+  readonly orchestrator: boolean
+  readonly signal: AbortSignal
+}
+
+export interface Routed {
+  readonly decision: RoutedDecision
+  /** The models, when orchestrator mode read them. */
+  readonly view: ModelView | undefined
+}
+
+/** Whether `dir` or a folder above it holds a `.git`. */
+export function isGitRepo(dir: string): boolean {
+  for (let current = dir; ; current = dirname(current)) {
+    if (existsSync(join(current, '.git'))) return true
+    if (dirname(current) === current) return false
+  }
+}
+
+export interface Routing {
+  readonly table: PolicyTable
+  readonly roles: RoleAssignments | undefined
+  view(): Promise<ModelView>
+  decide(input: DecideInput): Promise<Routed>
+}
+
+/** Models that chat; an embedding model is never a candidate. Remembered by digest. */
+function chatFilter(provider: ModelProvider): (info: ModelInfo) => Promise<boolean> {
+  let known: ReadonlyMap<string, boolean> = new Map()
+  return async (info) => {
+    const key = `${info.name}@${info.digest}`
+    const cached = known.get(key)
+    if (cached !== undefined) return cached
+    const chats = await provider
+      .showModel(info.name)
+      .then((details) => !details.capabilities.embedding)
+      .catch(() => true)
+    known = new Map([...known, [key, chats]])
+    return chats
+  }
+}
+
+function routerModelFrom(view: ModelView, deps: RoutingDeps): RouterModel | undefined {
+  const names = new Set(view.loaded.map((model) => model.name))
+  const pick = pickModel({
+    role: 'small',
+    roster: view.roster.filter((info) => names.has(info.name)),
+    loaded: view.loaded,
+    profiles: view.profiles,
+    needsTools: false,
+  })
+  const hit = view.loaded.find((model) => model.name === pick?.name)
+  // Only a small model that is already loaded: a big one is too slow to route with.
+  if (pick?.role !== 'small' || !pick.isLoaded || hit === undefined) return undefined
+  const profile = view.profiles.get(pick.name)
+  const think = profile === undefined || profile.thinking === 'none' ? 'omit' : false
+  const keepAlive = keepAliveFor({
+    loaded: view.loaded,
+    model: pick.name,
+    now: deps.clock.now(),
+    configuredSeconds: deps.keepAliveSeconds,
+  })
+  // The loaded context, never another: a different one would reload the model.
+  return { provider: deps.provider, model: pick.name, numCtx: hit.contextLength, keepAlive, think }
+}
+
+/** The router's view of this machine: its policy, its models, and the routing decision. */
+export function createRouting(deps: RoutingDeps): Routing {
+  const table = deps.policy === undefined ? DEFAULT_POLICY : resolvePolicy(deps.policy)
+  const isChat = chatFilter(deps.provider)
+  async function view(): Promise<ModelView> {
+    const { provider } = deps
+    const [all, resident] = await Promise.all([provider.listModels(), provider.loadedModels()])
+    const flags = await Promise.all(all.map(isChat))
+    const roster = all.filter((_, index) => flags[index] === true)
+    const entries = await Promise.all(
+      roster.map(async (info) => {
+        const stored = await deps.profiles.readFresh({
+          digest: info.digest,
+          runtimeId: provider.id,
+          model: info.name,
+        })
+        return stored === undefined ? [] : ([[info.name, stored]] as const)
+      }),
+    )
+    const loaded = provider.kind === 'ollama' ? resident : []
+    return { roster, loaded, profiles: new Map(entries.flat()) }
+  }
+  async function decide(input: DecideInput): Promise<Routed> {
+    const explicit = input.skill === undefined || input.skill === 'auto' ? undefined : input.skill
+    const features = extractFeatures({
+      text: input.text,
+      ...(input.attachments === undefined ? {} : { attachments: input.attachments }),
+      gitRepo: isGitRepo(input.cwd),
+      explicitSkill: explicit,
+    })
+    if (!input.orchestrator) return { decision: await route({ features, table }), view: undefined }
+    const models = await view().catch(() => undefined)
+    const router = models === undefined ? undefined : routerModelFrom(models, deps)
+    const decision = await route({ features, table, router, signal: input.signal })
+    return { decision, view: models }
+  }
+  return { table, roles: deps.roles, view, decide }
+}

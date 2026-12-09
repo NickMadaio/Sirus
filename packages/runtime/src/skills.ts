@@ -1,20 +1,15 @@
 import { createToolRegistry, type ToolDefinition, type ToolRegistry } from '@sirus/contracts'
+import { decideByTable, extractFeatures } from '@sirus/router'
 import { researchSystemPrompt } from '@sirus/web'
 import type { ConcreteSkill, Skill } from './config.js'
 
-const RESEARCH_WORDS =
-  /\b(research|look up|search the web|search for|find out|latest|news|sources?|compare|what is the (?:current|newest)|who (?:is|was)|cite|citations?)\b/i
-const CODE_WORDS =
-  /\b(code|bug|fix|test|tests|function|refactor|repo|repository|file|files|folder|directory|script|compile|build|lint|git|commit|run|install|edit|rename|delete|clipboard|copy)\b|\.(?:ts|js|py|json|md|txt|rs|go|java|sh)\b/i
-
 /**
- * The M7 placeholder router: research words pick research, code and file words pick code, and
- * everything else is plain chat. M7 replaces it with the real skill router.
+ * The skill for a request, from the router's policy table alone: no model is called. The core
+ * routes with the full features (attachments, git repository, the user's own rules); this is
+ * the text-only form.
  */
 export function routeSkill(text: string): ConcreteSkill {
-  if (RESEARCH_WORDS.test(text)) return 'research'
-  if (CODE_WORDS.test(text)) return 'code'
-  return 'chat'
+  return decideByTable(extractFeatures({ text })).skill
 }
 
 export function resolveSkill(skill: Skill | undefined, text: string): ConcreteSkill {

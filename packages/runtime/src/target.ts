@@ -111,6 +111,33 @@ async function profileFor(
   return { profile, measured: false }
 }
 
+export interface TargetPlan {
+  readonly info: ModelInfo
+  readonly hit: LoadedModel | undefined
+  readonly profile: ModelProfile
+  readonly measured: boolean
+  readonly numCtx: number
+}
+
+/** The model named, with its profile and the context a turn would run it at. Loads nothing. */
+export async function planTarget(
+  input: TargetInput,
+  name: string,
+  roster: readonly ModelInfo[],
+  loaded: readonly LoadedModel[],
+): Promise<TargetPlan> {
+  const info = roster.find((model) => model.name === name)
+  if (info === undefined) {
+    throw new SirusError(
+      'model_not_found',
+      `Model "${name}" is not installed.${describeInstalled(roster)}`,
+    )
+  }
+  const hit = loaded.find((model) => model.name === info.name)
+  const { profile, measured } = await profileFor(input, info)
+  return { info, hit, profile, measured, numCtx: pickNumCtx(input, hit, profile) }
+}
+
 /**
  * Pick the model and the context for a turn and run the load guard. A model that is not loaded,
  * or would reload at another context, is refused unless loading is allowed; a load that would
@@ -121,16 +148,7 @@ export async function resolveTarget(input: TargetInput): Promise<TurnTarget> {
   const [roster, residentAll] = await Promise.all([provider.listModels(), provider.loadedModels()])
   const loaded = provider.kind === 'ollama' ? residentAll : []
   const name = await chooseName(input, residentAll)
-  const info = roster.find((model) => model.name === name)
-  if (info === undefined) {
-    throw new SirusError(
-      'model_not_found',
-      `Model "${name}" is not installed.${describeInstalled(roster)}`,
-    )
-  }
-  const hit = loaded.find((model) => model.name === info.name)
-  const { profile, measured } = await profileFor(input, info)
-  const numCtx = pickNumCtx(input, hit, profile)
+  const { info, profile, measured, numCtx } = await planTarget(input, name, roster, loaded)
   let notice: string | undefined
   if (provider.kind === 'ollama') {
     const safety = checkLoadSafety({

@@ -186,6 +186,8 @@ export function createFakeCore(): FakeCore {
         numCtx: options.numCtx ?? 4096,
         callMode: 'native',
         skill: 'chat',
+        orchestrator: options.orchestrator === true,
+        routing: { role: 'small', reason: 'a short message', source: 'table' },
         measured: true,
         notice: undefined,
         events: (async function* (): AsyncGenerator<TurnEvent> {

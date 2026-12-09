@@ -272,6 +272,8 @@ export function createScriptedCore(options: ScriptedCoreOptions = {}): ScriptedC
       numCtx: opts.numCtx ?? 4096,
       callMode: 'native',
       skill: 'chat',
+      orchestrator: false,
+      routing: { role: 'small', reason: 'a short message', source: 'table' },
       measured: true,
       notice: undefined,
       events,

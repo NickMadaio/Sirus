@@ -20,10 +20,14 @@ export interface HandlerDeps {
 
 const param = (input: RouteInput, name: string): string => input.params[name] ?? ''
 
-/** What the core takes for a turn: only the fields the caller set. */
-export function toTurnOptions(body: StartTurnBody): StartTurnOptions {
+/**
+ * What the core takes for a turn: only the fields the caller set, and the orchestrator checkbox
+ * (the turn's own value, else the app's setting).
+ */
+export function toTurnOptions(body: StartTurnBody, orchestrator: boolean): StartTurnOptions {
   return {
     text: body.text,
+    orchestrator,
     ...(body.model === undefined ? {} : { model: body.model }),
     ...(body.numCtx === undefined ? {} : { numCtx: body.numCtx }),
     ...(body.callMode === undefined ? {} : { callMode: body.callMode }),
@@ -94,10 +98,9 @@ export function createHandlers(deps: HandlerDeps): Record<RouteName, Handler> {
         ),
       ),
     startTurn: async (input) => {
-      const started = await core.startTurn(
-        param(input, 'id'),
-        toTurnOptions(input.body as StartTurnBody),
-      )
+      const body = input.body as StartTurnBody
+      const orchestrator = body.orchestrator ?? (await settingsStore.load()).orchestrator
+      const started = await core.startTurn(param(input, 'id'), toTurnOptions(body, orchestrator))
       return { turnId: started.turnId }
     },
     answer: (input) => answerTurn(core, param(input, 'turnId'), input.body as AnswerBody),

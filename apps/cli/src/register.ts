@@ -58,6 +58,10 @@ export function registerCommands(
     .option('--workspace <dir>', 'the folder SIRUS may change (default: the current folder)')
     .option('--mode <mode>', 'call mode: native, json, text or chat')
     .option('--demo-tools', 'offer only the harmless demo tools (clock, calculator, echo)')
+    .option(
+      '--orchestrator',
+      'let the router pick the model per request, and offer the delegate tool',
+    )
     .option('--yes', 'allow a cold load or a context change that reloads the model')
     .action(async (prompt: string | undefined, options: unknown, command: Command) => {
       exit.code = await chatCommand(contextFor(command, io, makeEnv), prompt, options)
