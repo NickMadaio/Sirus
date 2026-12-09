@@ -88,6 +88,14 @@ export function buildBridge(deps: TauriDeps, core: CoreInfo | undefined): SirusB
     openHome: () => {
       quiet(deps.invoke('open_home'))
     },
+    chatbarClaim: async () => {
+      try {
+        const owner = await deps.invoke<unknown>('chatbar_claim')
+        return typeof owner === 'string' && owner !== '' ? owner : null
+      } catch {
+        return null
+      }
+    },
     openBrainFolder: () => deps.invoke<undefined>('open_brain_folder'),
     notify: buildNotify(deps),
   }

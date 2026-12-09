@@ -51,6 +51,16 @@ describe('tauri bridge', () => {
     expect(deps.invoke).toHaveBeenCalledWith('open_brain_folder')
   })
 
+  it('asks the shell who owns the chat bar, and treats a refusal as nobody', async () => {
+    const owned = fakeDeps({ invoke: vi.fn(() => Promise.resolve('Companion')) as never })
+    await expect(buildBridge(owned, undefined).chatbarClaim?.()).resolves.toBe('Companion')
+    const free = fakeDeps({ invoke: vi.fn(() => Promise.resolve(null)) as never })
+    await expect(buildBridge(free, undefined).chatbarClaim?.()).resolves.toBeNull()
+    const broken = fakeDeps({ invoke: vi.fn(() => Promise.reject(new Error('no'))) })
+    await expect(buildBridge(broken, undefined).chatbarClaim?.()).resolves.toBeNull()
+    expect(owned.invoke).toHaveBeenCalledWith('chatbar_claim')
+  })
+
   it('passes a failed folder open back to the caller', async () => {
     const deps = fakeDeps({ invoke: vi.fn(() => Promise.reject(new Error('no drive'))) })
     await expect(buildBridge(deps, undefined).openBrainFolder?.()).rejects.toThrow('no drive')

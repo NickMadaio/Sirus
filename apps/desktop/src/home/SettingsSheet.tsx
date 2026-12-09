@@ -74,7 +74,13 @@ export function SettingsSheet({ settings, models, onSave, onClose, onRunSetup }:
   const first = useRef<HTMLInputElement>(null)
   const notify = bridge().notify
   const inShell = bridge().core !== undefined
+  const [claimOwner, setClaimOwner] = useState<string | null>(null)
   useEffect(() => first.current?.focus(), [])
+  useEffect(() => {
+    void bridge()
+      .chatbarClaim?.()
+      .then(setClaimOwner, () => undefined)
+  }, [])
 
   return (
     <div
@@ -249,7 +255,11 @@ export function SettingsSheet({ settings, models, onSave, onClose, onRunSetup }:
             ))}
             <Field
               label="Shortcut"
-              hint="The default is Control+Option+Space. Option+Space clashes with ChatGPT, so it is not used."
+              hint={
+                claimOwner === null
+                  ? 'The default is Control+Option+Space. Option+Space clashes with ChatGPT, so it is not used.'
+                  : `The chat bar is handled by ${claimOwner}. SIRUS's own shortcut is off meanwhile.`
+              }
             >
               <input
                 type="text"

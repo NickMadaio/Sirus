@@ -14,6 +14,8 @@ export interface SirusBridge {
   readonly openHome?: (sessionId?: string) => void
   /** Native notifications. Only the home window uses them. */
   readonly notify?: NotifyHooks
+  /** The display name of a companion app that owns the chat bar now, else null. */
+  readonly chatbarClaim?: () => Promise<string | null>
   /** Show the brain's folder in Finder or Explorer. The shell asks the core where it is. */
   readonly openBrainFolder?: () => Promise<void>
   /** Ask the system for a folder (a native dialog). Absent where the shell has none. */
