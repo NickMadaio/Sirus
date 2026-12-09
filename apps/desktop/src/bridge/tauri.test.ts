@@ -10,7 +10,6 @@ function fakeDeps(overrides: Partial<TauriDeps> = {}): TauriDeps {
       Promise.resolve(command === 'core_info' ? CORE : undefined),
     ) as never,
     listen: vi.fn(() => Promise.resolve(undefined)),
-    startDragging: vi.fn(() => Promise.resolve()),
     ...overrides,
   }
 }
@@ -38,11 +37,15 @@ describe('tauri bridge', () => {
     const hooks = window.__SIRUS__
     expect(hooks?.core).toEqual(CORE)
     expect(hooks?.config).toEqual({ baseUrl: CORE.coreUrl, token: 'tok' })
-    hooks?.startDrag?.()
+    hooks?.drag?.begin()
+    hooks?.drag?.move(12, -3)
+    hooks?.drag?.end()
     hooks?.hide?.()
     hooks?.toggleChatbar?.()
     hooks?.openHome?.()
-    expect(deps.startDragging).toHaveBeenCalledOnce()
+    expect(deps.invoke).toHaveBeenCalledWith('bubble_drag_begin')
+    expect(deps.invoke).toHaveBeenCalledWith('bubble_drag_move', { dx: 12, dy: -3 })
+    expect(deps.invoke).toHaveBeenCalledWith('bubble_drag_end')
     expect(deps.invoke).toHaveBeenCalledWith('hide_window')
     expect(deps.invoke).toHaveBeenCalledWith('toggle_chatbar')
     expect(deps.invoke).toHaveBeenCalledWith('open_home')

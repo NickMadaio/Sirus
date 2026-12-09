@@ -7,10 +7,17 @@ export interface SirusBridge {
   /** The core's address as the desktop shell reports it. */
   readonly core?: { readonly coreUrl: string; readonly token: string }
   readonly hide?: () => void
-  readonly startDrag?: () => void
+  /** Move the bubble window by hand: begin, then offsets from the press point, then end. */
+  readonly drag?: BubbleDrag
   readonly showChatBar?: () => void
   readonly toggleChatbar?: () => void
   readonly openHome?: (sessionId?: string) => void
+}
+
+export interface BubbleDrag {
+  readonly begin: () => void
+  readonly move: (dx: number, dy: number) => void
+  readonly end: () => void
 }
 
 declare global {

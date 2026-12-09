@@ -1,7 +1,7 @@
 // macOS NSPanel windows via tauri-nspanel: the bubble (non-activating, all Spaces, over
 // full-screen apps) and the chat bar (key-capable but non-activating, Spotlight style).
 use tauri::{
-    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, PhysicalPosition, Position, Size,
+    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Position, Size,
     WebviewUrl, WindowEvent,
 };
 use tauri_nspanel::{
@@ -43,28 +43,24 @@ fn overlay_behavior() -> CollectionBehavior {
         .ignores_cycle()
 }
 
-/// First launch: top right of the main display, a little below the menu bar.
-fn default_bubble_position(app: &AppHandle) -> PhysicalPosition<i32> {
-    match app.primary_monitor() {
-        Ok(Some(m)) => {
-            let s = m.scale_factor();
-            PhysicalPosition::new(
-                m.position().x + m.size().width as i32 - ((BUBBLE_SIZE + 36.0) * s) as i32,
-                m.position().y + (72.0 * s) as i32,
-            )
-        }
-        _ => PhysicalPosition::new(1300, 72),
-    }
+/// First launch: top right of the main display, a little below the menu bar (in points).
+fn default_bubble_position(app: &AppHandle) -> LogicalPosition<f64> {
+    let area = app.primary_monitor().ok().flatten().map(|m| {
+        let s = m.scale_factor();
+        let (p, z) = (m.position(), m.size());
+        (p.x as f64 / s, p.y as f64 / s, z.width as f64 / s, z.height as f64 / s)
+    });
+    crate::position::top_right(area.unwrap_or((0.0, 0.0, 1280.0, 800.0)), BUBBLE_SIZE)
 }
 
 pub fn create_panels(app: &AppHandle) -> tauri::Result<()> {
-    let at = crate::position::load(app).unwrap_or_else(|| default_bubble_position(app));
+    let at = crate::position::load(app, BUBBLE_SIZE).unwrap_or_else(|| default_bubble_position(app));
     let guard_handle = app.clone();
     let bubble = PanelBuilder::<_, BubblePanel>::new(app, BUBBLE)
         .url(WebviewUrl::App("bubble.html".into()))
         .title("SIRUS bubble")
         .size(Size::Logical(LogicalSize::new(BUBBLE_SIZE, BUBBLE_SIZE)))
-        .position(Position::Physical(at.into()))
+        .position(Position::Logical(at))
         .level(PanelLevel::Status)
         .transparent(true)
         .has_shadow(false)
@@ -126,9 +122,11 @@ fn chatbar_origin(app: &AppHandle) -> (f64, f64) {
 fn remember_bubble_moves(app: &AppHandle) {
     let Some(window) = app.get_webview_window(BUBBLE) else { return };
     let handle = app.clone();
+    let scaled = window.clone();
     window.on_window_event(move |event| {
         if let WindowEvent::Moved(at) = event {
-            crate::position::save_soon(&handle, *at);
+            let scale = scaled.scale_factor().unwrap_or(1.0);
+            crate::position::save_soon(&handle, *at, scale);
         }
     });
 }

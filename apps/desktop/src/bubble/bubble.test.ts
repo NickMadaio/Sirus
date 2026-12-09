@@ -62,29 +62,49 @@ describe('Bubble', () => {
 
   it('a click (no movement) opens the chat bar through the shell', () => {
     const showChatBar = vi.fn()
-    const startDrag = vi.fn()
-    window.__SIRUS__ = { showChatBar, startDrag }
+    const drag = { begin: vi.fn(), move: vi.fn(), end: vi.fn() }
+    window.__SIRUS__ = { showChatBar, drag }
     const orb = draw()
     press(orb, 'pointerDown', 100, 100)
     press(orb, 'pointerMove', 102, 101)
     press(orb, 'pointerUp')
     expect(showChatBar).toHaveBeenCalledOnce()
-    expect(startDrag).not.toHaveBeenCalled()
+    expect(drag.begin).not.toHaveBeenCalled()
   })
 
-  it('moving past the threshold starts the shell drag once and does not open the bar', () => {
+  it('a drag moves the window by the offset from the press, and does not open the bar', () => {
     const showChatBar = vi.fn()
-    const startDrag = vi.fn()
-    window.__SIRUS__ = { showChatBar, startDrag }
+    const drag = { begin: vi.fn(), move: vi.fn(), end: vi.fn() }
+    window.__SIRUS__ = { showChatBar, drag }
     const orb = draw()
     press(orb, 'pointerDown', 100, 100)
     press(orb, 'pointerMove', 120, 100)
     expect(document.querySelector('.bubble-dragging')).not.toBeNull()
-    press(orb, 'pointerMove', 160, 100)
+    press(orb, 'pointerMove', 160, 90)
     press(orb, 'pointerUp')
-    expect(startDrag).toHaveBeenCalledOnce()
+    expect(drag.begin).toHaveBeenCalledOnce()
+    // Moves are coalesced per frame; the release flushes the latest offset first.
+    expect(drag.move).toHaveBeenLastCalledWith(60, -10)
+    expect(drag.end).toHaveBeenCalledOnce()
+    expect(drag.end.mock.invocationCallOrder[0]).toBeGreaterThan(
+      drag.move.mock.invocationCallOrder.at(-1) ?? Infinity,
+    )
     expect(showChatBar).not.toHaveBeenCalled()
     expect(document.querySelector('.bubble-dragging')).toBeNull()
+  })
+
+  it('sends a coalesced move on the next animation frame during a drag', async () => {
+    const drag = { begin: vi.fn(), move: vi.fn(), end: vi.fn() }
+    window.__SIRUS__ = { drag }
+    const orb = draw()
+    press(orb, 'pointerDown', 0, 0)
+    press(orb, 'pointerMove', 30, 0)
+    press(orb, 'pointerMove', 40, 5)
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+    expect(drag.move).toHaveBeenCalledOnce()
+    expect(drag.move).toHaveBeenCalledWith(40, 5)
+    press(orb, 'pointerCancel')
+    expect(drag.end).toHaveBeenCalledOnce()
   })
 
   it('a dragged bubble with no shell hook does nothing and a cancel resets', () => {

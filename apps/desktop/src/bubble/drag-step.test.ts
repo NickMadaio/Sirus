@@ -29,13 +29,22 @@ describe('dragStep', () => {
   it('moving past the threshold starts exactly one drag, and release is not a click', () => {
     const { effects, state } = run([
       { type: 'down', x: 0, y: 0 },
-      { type: 'move', x: 3, y: 4 },
+      { type: 'move', x: 2, y: 2 },
       { type: 'move', x: 30, y: 40 },
       { type: 'move', x: 60, y: 80 },
       { type: 'up' },
     ])
-    expect(effects).toEqual(['none', 'start-drag', 'none', 'none', 'end-drag'])
+    expect(effects).toEqual(['none', 'none', 'start-drag', 'drag-move', 'end-drag'])
     expect(state).toEqual(IDLE)
+  })
+
+  it('reports each drag position as the offset from the press point', () => {
+    const down: DragInput = { type: 'down', x: 100, y: 50 }
+    const pressed = dragStep(IDLE, down).state
+    const start = dragStep(pressed, { type: 'move', x: 110, y: 50 })
+    expect(start).toMatchObject({ effect: 'start-drag', dx: 10, dy: 0 })
+    const next = dragStep(start.state, { type: 'move', x: 90, y: 80 })
+    expect(next).toMatchObject({ effect: 'drag-move', dx: -10, dy: 30 })
   })
 
   it('measures distance in both axes', () => {

@@ -5,7 +5,6 @@
   "windows": ["home", "bubble", "chatbar"],
   "permissions": [
     "core:default",
-    "core:window:allow-start-dragging",
     "core:window:allow-hide",
     "core:event:default"
   ]

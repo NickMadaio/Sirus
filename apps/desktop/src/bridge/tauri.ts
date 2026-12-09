@@ -4,7 +4,6 @@ import type { SirusBridge } from '../ui/bridge.js'
 export interface TauriDeps {
   readonly invoke: <T>(command: string, args?: Record<string, unknown>) => Promise<T>
   readonly listen: (event: string, handler: (payload: unknown) => void) => Promise<unknown>
-  readonly startDragging: () => Promise<void>
 }
 
 interface CoreInfo {
@@ -23,10 +22,9 @@ export function inTauri(target: Window = window): boolean {
 }
 
 async function loadDeps(): Promise<TauriDeps> {
-  const [core, event, win] = await Promise.all([
+  const [core, event] = await Promise.all([
     import('@tauri-apps/api/core'),
     import('@tauri-apps/api/event'),
-    import('@tauri-apps/api/window'),
   ])
   return {
     invoke: core.invoke,
@@ -34,7 +32,6 @@ async function loadDeps(): Promise<TauriDeps> {
       event.listen(name, (e) => {
         handler(e.payload)
       }),
-    startDragging: () => win.getCurrentWindow().startDragging(),
   }
 }
 
@@ -68,8 +65,16 @@ export function buildBridge(deps: TauriDeps, core: CoreInfo | undefined): SirusB
     hide: () => {
       quiet(deps.invoke('hide_window'))
     },
-    startDrag: () => {
-      quiet(deps.startDragging())
+    drag: {
+      begin: () => {
+        quiet(deps.invoke('bubble_drag_begin'))
+      },
+      move: (dx, dy) => {
+        quiet(deps.invoke('bubble_drag_move', { dx, dy }))
+      },
+      end: () => {
+        quiet(deps.invoke('bubble_drag_end'))
+      },
     },
     showChatBar: toggle,
     toggleChatbar: toggle,

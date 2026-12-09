@@ -2,6 +2,7 @@
 // the core server as a child process, a global shortcut, a tray icon.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod bubble_drag;
 mod commands;
 mod core_sidecar;
 mod guard;
@@ -22,6 +23,7 @@ fn main() {
         .plugin(shortcut::plugin())
         .manage(core_sidecar::CoreState::new())
         .manage(shortcut::ShortcutStore::default())
+        .manage(bubble_drag::DragStore::default())
         .invoke_handler(tauri::generate_handler![
             commands::core_info,
             commands::shortcut_error,
@@ -29,6 +31,9 @@ fn main() {
             commands::open_home,
             commands::hide_window,
             commands::set_chatbar_height,
+            bubble_drag::bubble_drag_begin,
+            bubble_drag::bubble_drag_move,
+            bubble_drag::bubble_drag_end,
         ])
         .setup(|app| {
             let handle = app.handle().clone();
