@@ -38,10 +38,21 @@ export const SessionRecordSchema = z.strictObject({
   turnIds: z.array(IdSchema),
   /** Calibrates the token estimate for the next turn; present only while `history` extends it. */
   lastPrompt: LastPromptSchema.optional(),
+  /** The secret that marks this session's breadcrumbs; made at the first compaction. */
+  crumbNonce: z
+    .string()
+    .regex(/^[\w-]{4,128}$/)
+    .optional(),
 })
 
 export type SessionRecord = z.infer<typeof SessionRecordSchema>
 export type LastPrompt = z.infer<typeof LastPromptSchema>
+
+export interface CommitExtras {
+  readonly lastPrompt?: LastPrompt | undefined
+  /** Kept once set: a session's breadcrumbs are only valid with the nonce they were made with. */
+  readonly crumbNonce?: string | undefined
+}
 
 export interface SessionPatch {
   readonly title?: string
@@ -79,7 +90,7 @@ export interface SessionStore {
     id: string,
     turnId: string,
     history: readonly ChatMessage[],
-    lastPrompt?: LastPrompt,
+    extras?: CommitExtras,
   ): Promise<SessionRecord>
 }
 
@@ -222,13 +233,14 @@ export function createSessionStore(options: SessionStoreOptions): SessionStore {
           `${events.map((event) => JSON.stringify(event)).join('\n')}\n`,
         )
       }),
-    commitTurn: (id, turnId, history, lastPrompt) =>
+    commitTurn: (id, turnId, history, extras) =>
       serial(async () => {
         const current = await read(id)
         const next = {
           ...current,
           // The count belongs to this history only: a commit without one clears it.
-          lastPrompt,
+          lastPrompt: extras?.lastPrompt,
+          crumbNonce: current.crumbNonce ?? extras?.crumbNonce,
           history: [...history],
           turnIds: current.turnIds.includes(turnId)
             ? current.turnIds

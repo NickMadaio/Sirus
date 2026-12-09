@@ -13,7 +13,7 @@ import { collectSources } from '@sirus/web'
 import type { Assembly } from './assemble.js'
 import type { ConcreteSkill } from './config.js'
 import type { EventFeed } from './feed.js'
-import { exchangeMessages, historyBudgetChars, trimHistory } from './history.js'
+import { exchangeMessages, trimHistory } from './history.js'
 import type { SessionStore } from './session-store.js'
 import type { SideChannel } from './side-channel.js'
 
@@ -32,9 +32,12 @@ export interface PumpJob {
   /** The session's history before this turn, and whether this is its first turn. */
   readonly priorHistory: readonly ChatMessage[]
   readonly firstTurn: boolean
-  readonly numCtx: number
-  /** The share of the window the saved history may use; older exchanges go past it. */
-  readonly historyShare: number
+  /** The most characters of history to save; older exchanges go past it. */
+  readonly historyMaxChars: number
+  /** The session's breadcrumb nonce when compaction is on: its first message and breadcrumb are kept. */
+  readonly pinNonce: string | undefined
+  /** Runs once the turn's history is saved (the brain's note of a compaction). */
+  readonly afterCommit: () => Promise<void>
   readonly feed: EventFeed<TurnEvent>
   /** Called for every event after it is saved: the core fans it out to subscribers. */
   readonly publish: (event: TurnEvent) => void
@@ -78,19 +81,19 @@ async function commit(job: PumpJob, seen: readonly TurnEvent[], result: TurnResu
   const { store, sessionId, input } = job
   const exchange = exchangeMessages(input.text, seen, result?.summary ?? '')
   const full = [...job.priorHistory, ...exchange]
-  const history = trimHistory(full, historyBudgetChars(job.numCtx, job.historyShare))
+  const pin = job.pinNonce === undefined ? undefined : { nonce: job.pinNonce }
+  const history = trimHistory(full, job.historyMaxChars, pin)
   if (job.firstTurn) {
     const current = await store.read(sessionId)
     if (current.title === DEFAULT_TITLE) {
       await store.update(sessionId, { title: input.text.trim().slice(0, TITLE_CHARS) })
     }
   }
-  await store.commitTurn(
-    sessionId,
-    input.turnId,
-    history,
-    promptCalibration(job, result, history.length === full.length),
-  )
+  await store.commitTurn(sessionId, input.turnId, history, {
+    lastPrompt: promptCalibration(job, result, history.length === full.length),
+    crumbNonce: job.pinNonce,
+  })
+  await job.afterCommit().catch(() => undefined)
 }
 
 /**

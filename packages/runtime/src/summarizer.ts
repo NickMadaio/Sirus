@@ -1,4 +1,4 @@
-import type { ChatMessage, ChatRequest } from '@sirus/contracts'
+import { SirusError, type ChatMessage, type ChatRequest } from '@sirus/contracts'
 import { renderTranscript, stripThinkTags, type Summarize } from '@sirus/loop'
 import type { RouterModel } from '@sirus/router'
 
@@ -16,13 +16,21 @@ export const SUMMARY_SYSTEM_PROMPT = [
 const OVERHEAD_TOKENS = 400
 const CHARS_PER_TOKEN = 4
 const DEFAULT_TIMEOUT_MS = 90_000
+const MAX_CHUNK_TOKENS = 8000
 
-/** The transcript cut to fit the model's context, keeping its start and its end. */
+/** The transcript itself: it is never cut, because a summary of a cut transcript would be wrong. */
 function fitted(transcript: string, router: RouterModel, maxTokens: number): string {
   const room = Math.max(256, router.numCtx - maxTokens - OVERHEAD_TOKENS) * CHARS_PER_TOKEN
-  if (transcript.length <= room) return transcript
-  const head = Math.floor(room / 3)
-  return `${transcript.slice(0, head)}\n[... middle left out ...]\n${transcript.slice(-(room - head))}`
+  if (transcript.length > room) {
+    throw new SirusError('context_overflow', 'The text to summarize does not fit the summarizer.')
+  }
+  return transcript
+}
+
+/** How much conversation one summary call can take: about 60% of what is left of the window. */
+export function chunkTokensFor(router: RouterModel, maxTokens: number): number {
+  const room = router.numCtx - maxTokens * 2 - OVERHEAD_TOKENS
+  return Math.max(300, Math.min(MAX_CHUNK_TOKENS, Math.floor(room * 0.6)))
 }
 
 /**
@@ -59,21 +67,28 @@ export interface SummarizerOptions {
   readonly timeoutMs?: number
 }
 
+export interface Summarizer {
+  readonly summarize: Summarize
+  /** Tokens of chat one call can take, from the model's loaded context. */
+  readonly chunkTokens: (maxTokens: number) => Promise<number>
+}
+
 /** The summarizer compaction uses. It never loads a model; `resolve` names one that is loaded. */
-export function createSummarizer(options: SummarizerOptions): Summarize {
+export function createSummarizer(options: SummarizerOptions): Summarizer {
   let model: Promise<RouterModel> | undefined
-  return async (messages, { maxTokens }) => {
-    model ??= options.resolve()
-    const router = await model
-    const timeout = AbortSignal.timeout(options.timeoutMs ?? DEFAULT_TIMEOUT_MS)
-    const signal = AbortSignal.any([options.signal, timeout])
-    let text = ''
-    for await (const chunk of router.provider.chat(
-      summaryRequest(router, messages, maxTokens),
-      signal,
-    )) {
-      if (chunk.type === 'content') text += chunk.delta
-    }
-    return stripThinkTags(text)
+  const resolved = (): Promise<RouterModel> => (model ??= options.resolve())
+  return {
+    chunkTokens: async (maxTokens) => chunkTokensFor(await resolved(), maxTokens),
+    summarize: async (messages, { maxTokens }) => {
+      const router = await resolved()
+      const timeout = AbortSignal.timeout(options.timeoutMs ?? DEFAULT_TIMEOUT_MS)
+      const signal = AbortSignal.any([options.signal, timeout])
+      let text = ''
+      const request = summaryRequest(router, messages, maxTokens)
+      for await (const chunk of router.provider.chat(request, signal)) {
+        if (chunk.type === 'content') text += chunk.delta
+      }
+      return stripThinkTags(text)
+    },
   }
 }

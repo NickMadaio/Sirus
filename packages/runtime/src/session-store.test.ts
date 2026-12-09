@@ -59,11 +59,16 @@ describe('session store', () => {
     const { store: s } = store()
     const r = await s.create()
     const history = [{ role: 'user' as const, content: 'hi' }]
-    const first = await s.commitTurn(r.id, 't1', history, { tokens: 321, messageCount: 1 })
+    const first = await s.commitTurn(r.id, 't1', history, {
+      lastPrompt: { tokens: 321, messageCount: 1 },
+      crumbNonce: 'nonce-0001',
+    })
     expect(first.lastPrompt).toEqual({ tokens: 321, messageCount: 1 })
+    expect(first.crumbNonce).toBe('nonce-0001')
     expect((await s.read(r.id)).lastPrompt).toEqual({ tokens: 321, messageCount: 1 })
     const second = await s.commitTurn(r.id, 't2', history)
     expect(second.lastPrompt).toBeUndefined()
+    expect(second.crumbNonce).toBe('nonce-0001')
   })
 
   it('rejects unknown and unsafe ids', async () => {

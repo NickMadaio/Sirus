@@ -293,14 +293,16 @@ describe('sirus chat REPL', () => {
     expect(third[3]).toMatchObject({ toolCallId: 'c1', content: '391' })
   })
 
-  it('caps the history by a character budget, dropping the oldest exchanges', async () => {
+  it('caps the history by a character budget, dropping the oldest exchanges but the first message', async () => {
     const long = 'x'.repeat(900)
     const result = await chat(['--mode', 'chat', '--num-ctx', '512', '--yes'], {
       script: [say(long), say(long), say(long), say('ok')],
       env: { lines: scriptedLines(['one', 'two', 'three', 'four', '/exit']) },
     })
     const last = (result.provider.requests()[3]?.messages ?? []).map((m) => m.content)
-    expect(last).not.toContain('one')
+    // The first message is pinned for compaction; the rest of the old exchanges go.
+    expect(last).toContain('one')
+    expect(last).not.toContain('two')
     expect(last).toContain('three')
     expect(last.at(-1)).toBe('four')
   })

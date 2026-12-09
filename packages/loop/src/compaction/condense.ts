@@ -2,6 +2,8 @@ import type { ChatMessage } from '@sirus/contracts'
 import { layoutHistory } from './layout.js'
 
 export interface CondenseOptions {
+  /** The session's breadcrumb nonce. */
+  readonly nonce: string | undefined
   /** The last turn the history holds. */
   readonly lastTurn: number
   /** Tool output in this many of the newest turns is left whole. */
@@ -39,7 +41,7 @@ export function condenseToolOutputs(
 ): Condensed {
   const cutoff = options.lastTurn - options.keepRecentTurns
   let count = 0
-  const next = layoutHistory(history, options.lastTurn).flatMap((group) => {
+  const next = layoutHistory(history, options.lastTurn, options.nonce).flatMap((group) => {
     if (group.kind !== 'turn' || group.number > cutoff) return group.messages
     return group.messages.map((message) => {
       const stub = stubFor(message, options.minChars)

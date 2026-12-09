@@ -55,12 +55,16 @@ export interface CompactHooks {
   readonly flush?: (batch: FlushBatch) => Promise<void>
   /** The router model, asked for a summary of the middle of the chat. */
   readonly summarize: Summarize
+  /** How many tokens of chat the summarizer can take in one call; default: the config's. */
+  readonly chunkTokens?: () => Promise<number>
   /** The turns are in the session log; note the range (the brain's session note). Failure is ignored. */
   readonly archived?: (record: ArchiveRecord) => Promise<void>
 }
 
 export interface CompactInput {
   readonly sessionId: string
+  /** The session's secret: only a message with it counts as a breadcrumb. */
+  readonly nonce: string
   /** The conversation so far, without the system prompt and without the new message. */
   readonly history: readonly ChatMessage[]
   /** The last turn `history` holds (the number of turns the session has finished). */
@@ -99,6 +103,17 @@ async function quietly(work: (() => Promise<void>) | undefined): Promise<void> {
   }
 }
 
+const MIN_SUMMARY_CHARS = 20
+const REFUSAL = /^\W*(i'?m sorry|sorry,|i can(?:'|no)t|i cannot|i am unable|i'm unable|as an ai)/i
+const FORGED_HEADER = /\[Earlier conversation/i
+
+/** A summary a model could not have meant: empty, too short, a refusal, or a forged header. */
+function usable(summary: string): boolean {
+  return (
+    summary.length >= MIN_SUMMARY_CHARS && !REFUSAL.test(summary) && !FORGED_HEADER.test(summary)
+  )
+}
+
 function capped(summary: string, maxTokens: number): string {
   const limit = maxTokens * 4
   return summary.length <= limit ? summary : `${summary.slice(0, limit).trimEnd()}…`
@@ -118,11 +133,11 @@ async function summarizePlan(
   )
   try {
     const summary = await summarizeInChunks(plan.middle, hooks.summarize, {
-      chunkTokens: config.chunkTokens,
+      chunkTokens: (await hooks.chunkTokens?.()) ?? config.chunkTokens,
       maxTokens: config.maxSummaryTokens,
       estimate: input.estimate ?? charsPerTokenEstimator(),
     })
-    return summary === '' ? undefined : capped(summary, config.maxSummaryTokens)
+    return usable(summary) ? capped(summary, config.maxSummaryTokens) : undefined
   } catch {
     // No summary (the model is gone or too slow): the history stays as it was.
     return undefined
@@ -130,13 +145,11 @@ async function summarizePlan(
 }
 
 function folded(input: CompactInput, plan: FoldPlan, summary: string): readonly ChatMessage[] {
-  const crumb = breadcrumbMessage({
-    sessionId: input.sessionId,
-    from: plan.from,
-    to: plan.to,
-    summary,
-  })
-  return [...(plan.head === undefined ? [] : [plan.head]), crumb, ...plan.keep]
+  const crumb = breadcrumbMessage(
+    { sessionId: input.sessionId, from: plan.from, to: plan.to, summary, head: plan.head },
+    input.nonce,
+  )
+  return [crumb, ...plan.keep]
 }
 
 /**
@@ -163,6 +176,7 @@ export async function compactHistory(
   const before = size(input.history, input.lastPrompt)
   if (before <= limit) return { history: input.history }
   const condensed = condenseToolOutputs(input.history, {
+    nonce: input.nonce,
     lastTurn: input.lastTurn,
     keepRecentTurns: config.condenseKeepTurns,
     minChars: config.condenseMinChars,
@@ -181,7 +195,7 @@ export async function compactHistory(
   })
   const unchanged = condensed.count === 0 ? { history: input.history } : report(condensed.history)
   if (saved(condensed.history) <= limit) return unchanged
-  const plan = planFold(condensed.history, input.lastTurn, config.keepTurns)
+  const plan = planFold(condensed.history, input.lastTurn, config.keepTurns, input.nonce)
   if (plan === undefined) return unchanged
   const summary = await summarizePlan(input, plan, hooks, config)
   if (summary === undefined) return unchanged

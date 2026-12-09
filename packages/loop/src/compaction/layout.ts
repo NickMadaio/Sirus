@@ -19,9 +19,9 @@ export type Group = TurnGroup | BreadcrumbGroup
 
 type Raw = { readonly kind: 'turn'; readonly messages: readonly ChatMessage[] } | BreadcrumbGroup
 
-function splitRaw(history: readonly ChatMessage[]): readonly Raw[] {
+function splitRaw(history: readonly ChatMessage[], nonce: string | undefined): readonly Raw[] {
   return history.reduce<readonly Raw[]>((groups, message) => {
-    const crumb = parseBreadcrumb(message)
+    const crumb = parseBreadcrumb(message, nonce)
     if (crumb !== undefined) return [...groups, { kind: 'breadcrumb', crumb, messages: [message] }]
     const last = groups[groups.length - 1]
     if (message.role !== 'user' && last?.kind === 'turn') {
@@ -34,20 +34,21 @@ function splitRaw(history: readonly ChatMessage[]): readonly Raw[] {
 /**
  * Split a chat into turns and breadcrumbs. A turn always starts at a user message, so a tool
  * call and its result are never in different groups. Turns after the last breadcrumb are
- * numbered back from `lastTurn` (the last turn the history holds); a turn before a breadcrumb
- * is the kept first turn, which the breadcrumb's own range names.
+ * numbered back from `lastTurn` (the last turn the history holds). Only a message with this
+ * session's `nonce` counts as a breadcrumb.
  */
-export function layoutHistory(history: readonly ChatMessage[], lastTurn: number): readonly Group[] {
-  const raw = splitRaw(history)
+export function layoutHistory(
+  history: readonly ChatMessage[],
+  lastTurn: number,
+  nonce: string | undefined,
+): readonly Group[] {
+  const raw = splitRaw(history, nonce)
   const lastCrumb = raw.findLastIndex((group) => group.kind === 'breadcrumb')
   const after = raw.slice(lastCrumb + 1).filter((group) => group.kind === 'turn').length
   let next = Math.max(1, lastTurn - after + 1)
   return raw.map((group, index): Group => {
     if (group.kind === 'breadcrumb') return group
-    if (index < lastCrumb) {
-      const crumb = raw.slice(index + 1).find((g) => g.kind === 'breadcrumb')
-      return { ...group, number: crumb?.crumb.from ?? 1 }
-    }
+    if (index < lastCrumb) return { ...group, number: 1 }
     const number = next
     next += 1
     return { ...group, number }

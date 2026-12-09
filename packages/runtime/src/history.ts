@@ -1,4 +1,5 @@
 import type { ChatMessage, ToolCall, TurnEvent } from '@sirus/contracts'
+import { parseBreadcrumb } from '@sirus/loop'
 
 /** Roughly how many characters one token of context takes. */
 const CHARS_PER_TOKEN = 4
@@ -15,8 +16,12 @@ export function historyBudgetChars(numCtx: number, share: number = DEFAULT_HISTO
   return Math.floor(numCtx * CHARS_PER_TOKEN * share)
 }
 
-/** Share of the window the saved history may use when compaction is on. */
-export const COMPACTED_HISTORY_SHARE = 0.9
+/**
+ * With compaction on, the saved history may take this share of the window less what is pinned,
+ * counting a token as only this many characters, so the limit errs on the small side.
+ */
+export const SAVED_HISTORY_SHARE = 0.8
+export const SAVED_CHARS_PER_TOKEN = 3
 
 interface Step {
   readonly calls: readonly ToolCall[]
@@ -68,13 +73,26 @@ function sizeOf(message: ChatMessage): number {
 }
 
 /** Split into exchanges: each starts at a user message that follows a non-user one. */
-function exchangesOf(history: readonly ChatMessage[]): readonly (readonly ChatMessage[])[] {
+function exchangesOf(
+  history: readonly ChatMessage[],
+  isCrumb: (message: ChatMessage) => boolean,
+): readonly (readonly ChatMessage[])[] {
   return history.reduce<readonly (readonly ChatMessage[])[]>((groups, message, index) => {
-    const startsNew = message.role === 'user' && history[index - 1]?.role !== 'user'
+    const before = history[index - 1]
+    const startsNew =
+      message.role === 'user' && (before?.role !== 'user' || isCrumb(message) || isCrumb(before))
     if (groups.length === 0 || startsNew) return [...groups, [message]]
     const last = groups[groups.length - 1] ?? []
     return [...groups.slice(0, -1), [...last, message]]
   }, [])
+}
+
+export interface TrimOptions {
+  /**
+   * With compaction on: the session's breadcrumb nonce. The first message and the breadcrumb are
+   * never dropped (only the rest of their exchange is), so the summary and its pointer survive.
+   */
+  readonly nonce: string | undefined
 }
 
 /**
@@ -84,10 +102,20 @@ function exchangesOf(history: readonly ChatMessage[]): readonly (readonly ChatMe
 export function trimHistory(
   history: readonly ChatMessage[],
   maxChars: number,
+  pin?: TrimOptions,
 ): readonly ChatMessage[] {
+  const isCrumb = (message: ChatMessage): boolean =>
+    pin !== undefined && parseBreadcrumb(message, pin.nonce) !== undefined
+  const first = history[0]
+  const pinned: ReadonlySet<ChatMessage> =
+    pin === undefined || first?.role !== 'user'
+      ? new Set(history.filter(isCrumb))
+      : new Set([first, ...history.filter(isCrumb)])
   const total = (list: readonly (readonly ChatMessage[])[]): number =>
     list.flat().reduce((sum, message) => sum + sizeOf(message), 0)
-  let kept = exchangesOf(history)
-  while (kept.length > 1 && total(kept) > maxChars) kept = kept.slice(1)
+  let kept = exchangesOf(history, isCrumb)
+  for (let i = 0; i < kept.length - 1 && total(kept) > maxChars; i += 1) {
+    kept = kept.map((group, index) => (index === i ? group.filter((m) => pinned.has(m)) : group))
+  }
   return kept.flat()
 }

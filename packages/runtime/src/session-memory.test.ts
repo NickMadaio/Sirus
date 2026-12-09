@@ -57,7 +57,9 @@ describe('session notes for compaction', () => {
     const text = await fsp.readFile(notes[0] ?? '', 'utf8')
     expect(text).toContain('session_id: sess_1')
     expect(text).toContain('project: "[[Home]]"')
-    expect(text).toContain('Turns 1-10 of session sess_1: Chose blue/green. Port 8443.')
+    expect(text).toContain('Turns 1-10 of session sess_1 were summarized for the model')
+    // The summary is model output over tool text: it is never copied into the user's notes.
+    expect(text).not.toContain('Chose blue/green')
     expect(text).toContain('Turns 1-20 are being summarized')
   })
 

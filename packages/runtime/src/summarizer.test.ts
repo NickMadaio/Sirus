@@ -38,27 +38,36 @@ describe('summaryRequest', () => {
     expect('think' in request).toBe(false)
   })
 
-  it('fits a transcript that is longer than the model context, keeping both ends', () => {
+  it('refuses a transcript longer than the model context instead of cutting it', () => {
     const long: ChatMessage[] = Array.from({ length: 400 }, (_, i) => ({
       role: 'user',
       content: `line ${String(i)} ${'x'.repeat(100)}`,
     }))
-    const request = summaryRequest(
-      router(scriptedProvider({ script: [] }), { numCtx: 2048 }),
-      long,
-      300,
-    )
-    const body = request.messages[1]?.content ?? ''
-    expect(body.length).toBeLessThan(2048 * 4)
-    expect(body).toContain('line 0 ')
-    expect(body).toContain('line 399')
+    const small = router(scriptedProvider({ script: [] }), { numCtx: 2048 })
+    expect(() => summaryRequest(small, long, 300)).toThrow(/does not fit/)
   })
 })
 
 describe('createSummarizer', () => {
+  it('sizes a chunk from the loaded context of the model it will use', async () => {
+    const provider = scriptedProvider({ script: [] })
+    const big = createSummarizer({
+      resolve: () => Promise.resolve(router(provider)),
+      signal: new AbortController().signal,
+    })
+    const small = createSummarizer({
+      resolve: () => Promise.resolve(router(provider, { numCtx: 4096 })),
+      signal: new AbortController().signal,
+    })
+    const large = await big.chunkTokens(500)
+    const little = await small.chunkTokens(500)
+    expect(little).toBeLessThan(large)
+    expect(little + 500 * 2).toBeLessThan(4096)
+  })
+
   it('returns the reply with thinking removed', async () => {
     const provider = scriptedProvider({ script: [say('<think>hmm</think>Plan B was chosen.')] })
-    const summarize = createSummarizer({
+    const { summarize } = createSummarizer({
       resolve: () => Promise.resolve(router(provider)),
       signal: new AbortController().signal,
     })
@@ -69,7 +78,7 @@ describe('createSummarizer', () => {
   it('resolves the model once, however many calls', async () => {
     const provider = scriptedProvider({ script: [say('a'), say('b')] })
     let resolved = 0
-    const summarize = createSummarizer({
+    const { summarize } = createSummarizer({
       resolve: () => {
         resolved += 1
         return Promise.resolve(router(provider))
@@ -97,7 +106,7 @@ describe('createSummarizer', () => {
         throw new Error('aborted')
       },
     }
-    const summarize = createSummarizer({
+    const { summarize } = createSummarizer({
       resolve: () => Promise.resolve(router(hang)),
       signal: new AbortController().signal,
       timeoutMs: 20,

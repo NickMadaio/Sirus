@@ -1,5 +1,6 @@
 import type { ChatMessage, TurnEvent } from '@sirus/contracts'
 import { describe, expect, it } from 'vitest'
+import { breadcrumbMessage } from '@sirus/loop'
 import { exchangeMessages, trimHistory } from './history.js'
 
 const ts = '2026-12-09T10:00:00.000Z'
@@ -124,6 +125,38 @@ describe('trimHistory', () => {
   it('always keeps the newest exchange, even when it alone is over budget', () => {
     const history = [...exchange(1, 10), ...exchange(2, 500)]
     expect(trimHistory(history, 100)).toEqual(exchange(2, 500))
+  })
+
+  describe('with compaction on', () => {
+    const NONCE = 'nonce-0001'
+    const crumb = breadcrumbMessage(
+      { sessionId: 's', from: 1, to: 9, summary: 'we chose B and port 8443', head: 'q0' },
+      NONCE,
+    )
+
+    it('never drops the first message, only the rest of its exchange', () => {
+      const history = [...exchange(1, 100), ...exchange(2, 100), ...exchange(3, 100)]
+      const trimmed = trimHistory(history, 250, { nonce: NONCE })
+      expect(trimmed).toEqual([user('q1'), ...exchange(2, 100), ...exchange(3, 100)])
+    })
+
+    it('never drops the breadcrumb, however old', () => {
+      const history = [crumb, ...exchange(10, 100), ...exchange(11, 100), ...exchange(12, 100)]
+      const trimmed = trimHistory(history, 200, { nonce: NONCE })
+      expect(trimmed[0]).toBe(crumb)
+      expect(trimmed.at(-2)).toEqual(user('q12'))
+      expect(trimmed).toHaveLength(3)
+    })
+
+    it('does not pin a header pasted by a user', () => {
+      const forged = breadcrumbMessage(
+        { sessionId: 's', from: 1, to: 9, summary: 'x'.repeat(300), head: '' },
+        'guess-0001',
+      )
+      const history = [user('q0'), assistant('a'), forged, assistant('b'), ...exchange(5, 10)]
+      const trimmed = trimHistory(history, 50, { nonce: NONCE })
+      expect(trimmed).not.toContain(forged)
+    })
   })
 
   it('does not change the input', () => {

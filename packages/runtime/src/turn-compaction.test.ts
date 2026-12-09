@@ -6,7 +6,12 @@ import type { Routing } from './routing.js'
 import type { SessionRecord } from './session-store.js'
 import { createSideChannel } from './side-channel.js'
 import type { TurnTarget } from './target.js'
-import { compactForTurn, compactionSettings, type TurnCompactionInput } from './turn-compaction.js'
+import {
+  compactForTurn,
+  compactionSettings,
+  historyFor,
+  type TurnCompactionInput,
+} from './turn-compaction.js'
 import { scriptedProvider, say } from './testing/harness.js'
 import { modelInfo } from './testing/models.js'
 
@@ -51,7 +56,9 @@ function routing(small: RouterModel | undefined): Routing {
 }
 
 function input(extra: Partial<TurnCompactionInput>): TurnCompactionInput {
-  const provider = scriptedProvider({ script: [say('SUMMARY')] })
+  const provider = scriptedProvider({
+    script: Array.from({ length: 8 }, () => say('SUMMARY OF THE EARLIER CHAT')),
+  })
   return {
     assembly: { provider, clock, trace },
     routing: routing(undefined),
@@ -94,7 +101,7 @@ describe('compactForTurn', () => {
   it('leaves a short chat alone and says nothing', async () => {
     const out = emitted()
     const result = await compactForTurn(input({ target: target(100_000), side: out.side }))
-    expect(result).toEqual({ history, compacted: false })
+    expect(result).toMatchObject({ history, compacted: false })
     expect(out.events()).toEqual([])
   })
 
@@ -105,7 +112,9 @@ describe('compactForTurn', () => {
   })
 
   it('summarizes with the turn model, as loaded, when no small model is loaded', async () => {
-    const provider = scriptedProvider({ script: [say('SUMMARY')] })
+    const provider = scriptedProvider({
+      script: Array.from({ length: 8 }, () => say('SUMMARY OF THE EARLIER CHAT')),
+    })
     const out = emitted()
     const result = await compactForTurn(
       input({ assembly: { provider, clock, trace }, side: out.side }),
@@ -118,7 +127,9 @@ describe('compactForTurn', () => {
   })
 
   it('prefers the loaded small model, at its own context and keep-alive', async () => {
-    const provider = scriptedProvider({ script: [say('SUMMARY')] })
+    const provider = scriptedProvider({
+      script: Array.from({ length: 8 }, () => say('SUMMARY OF THE EARLIER CHAT')),
+    })
     const small: RouterModel = {
       provider,
       model: 'small:4b',
@@ -141,15 +152,26 @@ describe('compactForTurn', () => {
     const result = await compactForTurn(
       input({ assembly: { provider, clock, trace }, side: out.side }),
     )
-    expect(result).toEqual({ history, compacted: false })
+    expect(result).toMatchObject({ history, compacted: false })
     expect(out.events()).toEqual([])
   })
 
   it('records the compaction in the trace', async () => {
     const written: unknown[] = []
     const spy = { ...trace, write: (entry: unknown) => void written.push(entry) }
-    const provider = scriptedProvider({ script: [say('SUMMARY')] })
+    const provider = scriptedProvider({
+      script: Array.from({ length: 8 }, () => say('SUMMARY OF THE EARLIER CHAT')),
+    })
     await compactForTurn(input({ assembly: { provider, clock, trace: spy } }))
     expect(written).toMatchObject([{ kind: 'guard', data: { kind: 'compaction', turnsFrom: 1 } }])
+  })
+})
+
+describe('historyFor', () => {
+  const refit = (): Promise<readonly never[]> => Promise.resolve([])
+  it('keeps the history for a model with as much room, and refits it for one with less', async () => {
+    expect(await historyFor(target(2000), 1500, history, refit)).toBe(history)
+    expect(await historyFor(target(1500), 1500, history, refit)).toBe(history)
+    expect(await historyFor(target(1000), 1500, history, refit)).toEqual([])
   })
 })

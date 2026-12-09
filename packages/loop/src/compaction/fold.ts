@@ -2,9 +2,9 @@ import type { ChatMessage } from '@sirus/contracts'
 import { layoutHistory, type Group } from './layout.js'
 
 export interface FoldPlan {
-  /** The first message, kept as it is. Absent when it was already trimmed away. */
-  readonly head: ChatMessage | undefined
-  /** What gets summarized, oldest first: any earlier breadcrumb is part of it. */
+  /** The session's first message as written; empty when it was already trimmed away. */
+  readonly head: string
+  /** What gets summarized, oldest first: any earlier summary is part of it. */
   readonly middle: readonly ChatMessage[]
   /** The last `keepTurns` turns, kept word for word. */
   readonly keep: readonly ChatMessage[]
@@ -21,8 +21,9 @@ export function planFold(
   history: readonly ChatMessage[],
   lastTurn: number,
   keepTurns: number,
+  nonce: string | undefined,
 ): FoldPlan | undefined {
-  const groups = layoutHistory(history, lastTurn)
+  const groups = layoutHistory(history, lastTurn, nonce)
   const turns = groups.flatMap((group) => (group.kind === 'turn' ? [group] : []))
   const kept: ReadonlySet<Group> = new Set(turns.slice(-Math.max(1, keepTurns)))
   const first = groups[0]
@@ -31,13 +32,22 @@ export function planFold(
   const foldedTurns = folded.flatMap((group) => (group.kind === 'turn' ? [group] : []))
   const lastFolded = foldedTurns[foldedTurns.length - 1]
   if (lastFolded === undefined) return undefined
-  const crumbs = folded.flatMap((group) => (group.kind === 'breadcrumb' ? [group.crumb] : []))
-  const start = anchor?.number ?? crumbs[0]?.from ?? foldedTurns[0]?.number ?? lastFolded.number
+  const crumb = first?.kind === 'breadcrumb' ? first.crumb : undefined
+  const anchorHead = anchor?.messages[0]?.role === 'user' ? anchor.messages[0].content : undefined
+  const earlier = crumb === undefined ? [] : [earlierSummary(crumb.from, crumb.to, crumb.summary)]
   return {
-    head: anchor?.messages[0],
-    middle: [...(anchor?.messages.slice(1) ?? []), ...folded.flatMap((group) => group.messages)],
+    head: crumb?.head ?? anchorHead ?? '',
+    middle: [
+      ...(anchor?.messages.slice(anchorHead === undefined ? 0 : 1) ?? []),
+      ...earlier,
+      ...folded.flatMap((group) => (group.kind === 'turn' ? group.messages : [])),
+    ],
     keep: turns.filter((turn) => kept.has(turn)).flatMap((turn) => turn.messages),
-    from: start,
-    to: Math.max(lastFolded.number, ...crumbs.map((crumb) => crumb.to)),
+    from: anchor?.number ?? crumb?.from ?? foldedTurns[0]?.number ?? lastFolded.number,
+    to: lastFolded.number,
   }
+}
+
+function earlierSummary(from: number, to: number, summary: string): ChatMessage {
+  return { role: 'user', content: `[Summary of turns ${String(from)}–${String(to)}]\n${summary}` }
 }

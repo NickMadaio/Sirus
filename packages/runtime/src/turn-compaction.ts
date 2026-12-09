@@ -1,8 +1,10 @@
+import { randomUUID } from 'node:crypto'
 import { toIsoTimestamp, type ChatMessage, type ModelProvider } from '@sirus/contracts'
 import {
   DEFAULT_COMPACTION,
   charsPerTokenEstimator,
   compactHistory,
+  type ArchiveRecord,
   type CompactionConfig,
 } from '@sirus/loop'
 import type { RouterModel } from '@sirus/router'
@@ -89,6 +91,12 @@ export interface TurnHistory {
   /** What the turn starts from, and what its exchange is added to when it is saved. */
   readonly history: readonly ChatMessage[]
   readonly compacted: boolean
+  /** The session's breadcrumb nonce (made now if the session had none). */
+  readonly nonce: string | undefined
+  /** Tokens the system prompt, skill text and tool schemas take. */
+  readonly pinnedTokens: number
+  /** Notes the compaction in the brain; the turn calls it once its history is saved. */
+  readonly afterCommit: () => Promise<void>
 }
 
 /**
@@ -99,28 +107,46 @@ export interface TurnHistory {
  */
 export async function compactForTurn(input: TurnCompactionInput): Promise<TurnHistory> {
   const { session, target, settings } = input
-  const history = session.history.filter((message) => message.role !== 'system')
-  if (!settings.enabled) return { history: session.history, compacted: false }
   const estimate = charsPerTokenEstimator()
+  const pinnedTokens = LOOP_PROMPT_TOKENS + estimate(input.pinnedText)
+  const unchanged = {
+    history: session.history,
+    compacted: false,
+    nonce: session.crumbNonce,
+    pinnedTokens,
+    afterCommit: () => Promise.resolve(),
+  }
+  if (!settings.enabled) return unchanged
+  const nonce = session.crumbNonce ?? randomUUID()
+  const archives: ArchiveRecord[] = []
+  const summarizer = createSummarizer({ resolve: summarizerModel(input), signal: input.signal })
+  const config = configFor(settings, target.numCtx)
   const result = await compactHistory(
     {
       sessionId: session.id,
-      history,
+      nonce,
+      history: session.history.filter((message) => message.role !== 'system'),
       lastTurn: session.turnIds.length,
       pending: [{ role: 'user', content: input.text }],
-      pinnedTokens: LOOP_PROMPT_TOKENS + estimate(input.pinnedText),
+      pinnedTokens,
       numCtx: target.numCtx,
       lastPrompt: session.lastPrompt,
       estimate,
-      config: configFor(settings, target.numCtx),
+      config,
     },
     {
-      summarize: createSummarizer({ resolve: summarizerModel(input), signal: input.signal }),
+      summarize: summarizer.summarize,
+      chunkTokens: () => summarizer.chunkTokens(config.maxSummaryTokens),
       ...input.notes?.hooksFor(session),
+      // Written to the brain only once the turn's history is saved.
+      archived: (record) => {
+        archives.push(record)
+        return Promise.resolve()
+      },
     },
   )
   const { report } = result
-  if (report === undefined) return { history: session.history, compacted: false }
+  if (report === undefined) return { ...unchanged, nonce }
   input.side.emit({ type: 'context.compacted', ...report })
   input.assembly.trace.write({
     ts: toIsoTimestamp(input.assembly.clock.now()),
@@ -128,5 +154,22 @@ export async function compactForTurn(input: TurnCompactionInput): Promise<TurnHi
     kind: 'guard',
     data: { kind: 'compaction', ...report },
   })
-  return { history: result.history, compacted: true }
+  const record = input.notes?.hooksFor(session)
+  const afterCommit = async (): Promise<void> => {
+    for (const archive of archives) await record?.archived?.(archive).catch(() => undefined)
+  }
+  return { history: result.history, compacted: true, nonce, pinnedTokens, afterCommit }
+}
+
+/**
+ * The history for a model the turn switched to: as it was fitted when that model's window is at
+ * least as big, else fitted again to the smaller window before the model is called.
+ */
+export async function historyFor(
+  target: TurnTarget,
+  fittedTo: number,
+  history: readonly ChatMessage[],
+  refit: (target: TurnTarget) => Promise<readonly ChatMessage[]>,
+): Promise<readonly ChatMessage[]> {
+  return target.numCtx < fittedTo ? refit(target) : history
 }

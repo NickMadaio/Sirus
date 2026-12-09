@@ -49,7 +49,7 @@ export function createSessionLookupTool(deps: SessionLookupDeps): ToolDefinition
   return defineTool({
     name: SESSION_LOOKUP_TOOL,
     description:
-      'Read earlier turns of this conversation word for word (turn numbers are in the summary note). ' +
+      'Read earlier turns of this conversation as logged: the question, each tool call with its result line, and the answer (turn numbers are in the summary note). ' +
       `At most ${String(MAX_LOOKUP_TURNS)} turns per call.`,
     inputSchema: LookupInput,
     tier: 'auto',

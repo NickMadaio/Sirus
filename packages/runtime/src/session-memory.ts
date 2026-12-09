@@ -65,7 +65,7 @@ export function createSessionNotes(access: BrainAccess): SessionNotes {
       archived: (record: ArchiveRecord) =>
         log(
           session,
-          `Turns ${String(record.from)}-${String(record.to)} of session ${record.sessionId}: ${record.summary}`,
+          `Turns ${String(record.from)}-${String(record.to)} of session ${record.sessionId} were summarized for the model; the full text is in the session log.`,
         ),
     }),
   }
