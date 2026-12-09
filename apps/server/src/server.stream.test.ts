@@ -36,6 +36,20 @@ describe('GET /api/stream', () => {
     await until(() => t.core.subscriberCount() === 0)
   })
 
+  it('tells every stream when a session is removed', async () => {
+    const removed: string[] = []
+    const close = t.client.stream(
+      () => undefined,
+      () => undefined,
+      { onSessionRemoved: (id) => removed.push(id) },
+    )
+    await until(() => t.core.subscriberCount() === 1)
+    t.core.emit({ type: 'session.removed', sessionId: 's9' })
+    await until(() => removed.length === 1)
+    expect(removed).toEqual(['s9'])
+    close()
+  })
+
   it('frames events with ids, names and heartbeats', async () => {
     const response = await fetch(`${t.base}/api/stream?token=${t.token}`)
     const reader = response.body?.getReader()

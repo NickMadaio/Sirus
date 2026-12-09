@@ -196,3 +196,7 @@ export type TurnEnvelope = z.infer<typeof TurnEnvelopeSchema>
 /** `event: session` data. */
 export const SessionUpdateSchema = SessionSummarySchema
 export type SessionUpdate = SessionSummary
+
+/** `event: session-removed` data: the chat was deleted. */
+export const SessionRemovedSchema = z.object({ sessionId: Id })
+export type SessionRemoved = z.infer<typeof SessionRemovedSchema>

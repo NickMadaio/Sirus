@@ -43,6 +43,7 @@ export interface AppClientOptions {
 
 export interface StreamHandlers {
   readonly onStatus?: (status: StreamStatus) => void
+  readonly onSessionRemoved?: (sessionId: string) => void
 }
 
 type Out<Name extends RouteName> = z.output<(typeof ROUTES)[Name]['response']>
@@ -229,6 +230,7 @@ export function createAppClient(options: AppClientOptions): AppClient {
         onEvent,
         onSession,
         onStatus: handlers.onStatus,
+        onSessionRemoved: handlers.onSessionRemoved,
       }),
   }
 }

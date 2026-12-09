@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeEventSource, session, startedEvent } from './fixtures.js'
 import { openStream, type StreamStatus } from './stream.js'
 
-function open(extra: { onStatus?: (s: StreamStatus) => void } = {}) {
+function open(
+  extra: { onStatus?: (s: StreamStatus) => void; onSessionRemoved?: (id: string) => void } = {},
+) {
   const onEvent = vi.fn()
   const onSession = vi.fn()
   const close = openStream({
@@ -35,6 +37,17 @@ describe('openStream', () => {
     source?.emit('session', JSON.stringify(session))
     expect(onEvent).toHaveBeenCalledWith({ sessionId: 's1', event: startedEvent })
     expect(onSession).toHaveBeenCalledWith(session)
+  })
+
+  it('delivers a validated session-removed frame', () => {
+    const onSessionRemoved = vi.fn()
+    open({ onSessionRemoved })
+    const source = FakeEventSource.instances[0]
+    source?.emit('session-removed', JSON.stringify({ sessionId: 's1' }))
+    source?.emit('session-removed', JSON.stringify({ nope: 1 }))
+    source?.emit('session-removed', '{bad')
+    expect(onSessionRemoved).toHaveBeenCalledTimes(1)
+    expect(onSessionRemoved).toHaveBeenCalledWith('s1')
   })
 
   it('skips malformed and invalid frames', () => {

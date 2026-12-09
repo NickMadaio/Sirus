@@ -1,5 +1,5 @@
 import type { SessionSummary, TurnEnvelope } from './schemas.js'
-import { SessionUpdateSchema, TurnEnvelopeSchema } from './schemas.js'
+import { SessionRemovedSchema, SessionUpdateSchema, TurnEnvelopeSchema } from './schemas.js'
 import { STREAM_PATH } from './routes.js'
 
 /** The slice of the browser `EventSource` the client uses. */
@@ -21,6 +21,8 @@ export interface StreamOptions {
   readonly onEvent: (envelope: TurnEnvelope) => void
   readonly onSession: (session: SessionSummary) => void
   readonly onStatus?: ((status: StreamStatus) => void) | undefined
+  /** A chat was deleted (here or in another window). */
+  readonly onSessionRemoved?: ((sessionId: string) => void) | undefined
   /** First retry delay; doubles up to `maxDelayMs`. */
   readonly baseDelayMs?: number
   readonly maxDelayMs?: number
@@ -76,6 +78,10 @@ export function openStream(options: StreamOptions): () => void {
     current.addEventListener('session', (message) => {
       const parsed = SessionUpdateSchema.safeParse(parseJson(message.data))
       if (parsed.success) options.onSession(parsed.data)
+    })
+    current.addEventListener('session-removed', (message) => {
+      const parsed = SessionRemovedSchema.safeParse(parseJson(message.data))
+      if (parsed.success) options.onSessionRemoved?.(parsed.data.sessionId)
     })
   }
 

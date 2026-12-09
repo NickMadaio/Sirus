@@ -94,6 +94,8 @@ export function createAppServer(options: AppServerOptions): AppServer {
     const unsubscribe = options.core.subscribe((event) => {
       if (event.type === 'turn') {
         connection.turn({ sessionId: event.sessionId, event: event.event })
+      } else if (event.type === 'session.removed') {
+        connection.sessionRemoved(event.sessionId)
       } else {
         connection.session(toApiSession(event.session))
       }
