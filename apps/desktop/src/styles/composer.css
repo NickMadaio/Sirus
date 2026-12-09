@@ -69,7 +69,7 @@
 .composer:focus-within {
   border-color: rgb(var(--skill-rgb) / 0.5);
 }
-/* A chosen skill is plainly visible: a stronger rim, a brighter underglow, a small icon. */
+/* A chosen skill is plainly visible: a stronger rim, a brighter underglow, a chip. */
 .composer[data-skill='code'],
 .composer[data-skill='research'],
 .composer[data-skill='computer'] {
@@ -77,14 +77,6 @@
   box-shadow:
     var(--shadow-float),
     0 12px 32px -10px rgb(var(--skill-rgb) / 0.55);
-}
-.composer-skill {
-  display: grid;
-  flex: none;
-  place-items: center;
-  align-self: flex-start;
-  margin-top: 4px;
-  color: rgb(var(--skill-rgb));
 }
 .composer textarea {
   flex: 1;
@@ -134,43 +126,116 @@
   box-shadow: 0 0 14px rgb(var(--red-rgb) / 0.2);
 }
 
+/* Below the field: the model as a quiet text button on the right, then a dim note. */
 .composer-tools {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px 16px;
-  padding: 12px 4px 0;
+  justify-content: flex-end;
+  padding: 8px 4px 0;
+}
+.composer-note {
+  margin: 6px 0 0;
+  text-align: center;
+  font-size: 11px;
+  color: var(--text-dim);
 }
 
-.seg {
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: 2px;
-  padding: 2px;
-  border-radius: var(--r-pill);
-  border: 1px solid var(--line);
+.plus {
+  position: relative;
+  flex: none;
+  align-self: flex-end;
 }
-.seg button {
-  text-transform: capitalize;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 11px 4px 9px;
-  border-radius: var(--r-pill);
-  font: 500 12px/1.2 var(--font-sans);
-  color: var(--text-dim);
+.plus-btn {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  color: var(--text-soft);
+  border: 1px solid var(--glass-border);
   transition:
-    color var(--t-med) var(--ease),
-    background var(--t-med) var(--ease),
-    box-shadow var(--t-med) var(--ease);
+    color var(--t-fast) var(--ease),
+    background var(--t-fast) var(--ease),
+    border-color var(--t-fast) var(--ease);
 }
-.seg button:hover {
+.plus-btn:hover,
+.plus-btn[aria-expanded='true'] {
+  color: var(--text);
+  background: rgba(235, 240, 255, 0.08);
+  border-color: var(--glass-border-hi);
+}
+.plus-menu {
+  width: min(300px, calc(100vw - 32px));
+}
+.plus-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  color: rgb(var(--skill-rgb));
+}
+.menu-sep {
+  height: 1px;
+  margin: 6px 4px;
+  background: var(--line);
+}
+.opt[aria-checked='true'] {
   color: var(--text);
 }
-.seg .seg-on {
+.switch {
+  position: relative;
+  flex: none;
+  width: 28px;
+  height: 16px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--glass-border-hi);
+  transition: all var(--t-fast);
+}
+.switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--text-dim);
+  transition: all var(--t-fast) var(--ease);
+}
+.switch-on {
+  border-color: rgb(var(--accent-rgb) / 0.7);
+  background: rgb(var(--accent-rgb) / 0.12);
+}
+.switch-on::after {
+  transform: translateX(12px);
+  background: var(--accent);
+  box-shadow: 0 0 8px rgb(var(--accent-rgb) / 0.8);
+}
+
+.composer-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  margin-top: 1px;
+  padding: 3px 4px 3px 9px;
+  border-radius: var(--r-pill);
+  font: 500 12px/1.2 var(--font-sans);
   color: rgb(var(--skill-rgb));
-  background: rgb(var(--skill-rgb) / 0.16);
-  box-shadow: inset 0 0 0 1px rgb(var(--skill-rgb) / 0.45);
+  background: rgb(var(--skill-rgb) / 0.14);
+  box-shadow: inset 0 0 0 1px rgb(var(--skill-rgb) / 0.4);
+}
+.composer-chip-x {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  color: inherit;
+  opacity: 0.7;
+}
+.composer-chip-x:hover {
+  opacity: 1;
+  background: rgb(var(--skill-rgb) / 0.2);
 }
 .skill-icon {
   flex: none;
@@ -182,7 +247,9 @@
   }
   .composer,
   .round,
-  .seg button {
+  .plus-btn,
+  .switch,
+  .switch::after {
     transition: none;
   }
 }
@@ -234,10 +301,10 @@
 .picker-btn {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   padding: 4px 8px;
   border-radius: var(--r-s);
-  color: var(--text-soft);
+  color: var(--text-dim);
   font-size: var(--fs-small);
 }
 .picker-btn:hover {
@@ -259,10 +326,10 @@
   scrollbar-width: thin;
   scrollbar-color: rgba(235, 240, 255, 0.22) transparent;
   border-radius: var(--r-menu);
-  background: var(--plate);
+  /* Nearly solid: the composer is its own blur layer, so a menu's backdrop blur can't reach the page. */
+  background: rgba(16, 17, 23, 0.97);
   border: 1px solid var(--glass-border);
   box-shadow: var(--shadow-float);
-  backdrop-filter: var(--blur-glass);
   animation: rise var(--t-fast) var(--ease);
 }
 .menu-down {

@@ -30,6 +30,8 @@ describe('HomeApp', () => {
   it('opens a finished chat and shows plan, tool cards, answer, sources and stats', async () => {
     draw('s_seed_1')
     expect(await screen.findByText('Short answer')).toBeTruthy()
+    expect(screen.queryByText('All 5 steps')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /^Worked for / }))
     expect(screen.getByText('All 5 steps')).toBeTruthy()
     expect(screen.getAllByText('web_read').length).toBe(3)
     expect(screen.getByText('A benchmark of open embedding models')).toBeTruthy()
@@ -61,9 +63,9 @@ describe('HomeApp', () => {
   it('keeps the composer choices after the first send creates a chat', async () => {
     const store = draw()
     await screen.findByText('Compare local embedding models')
-    const toggle = screen.getByLabelText<HTMLInputElement>('Orchestrator mode')
-    fireEvent.click(toggle)
-    fireEvent.click(screen.getByText('research', { selector: '.seg button' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Mode and options' }))
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: /Orchestrator mode/ }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /^Research/ }))
     const box = screen.getByLabelText('Message')
     box.focus()
     fireEvent.input(box, { target: { value: 'research embedding models' } })
@@ -72,9 +74,14 @@ describe('HomeApp', () => {
       expect(store.selectedId.value).not.toBeNull()
     })
     await screen.findByText('Needs your OK', {}, { timeout: 3000 })
-    expect(screen.getByLabelText<HTMLInputElement>('Orchestrator mode').checked).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Mode and options' }))
     expect(
-      screen.getByText('research', { selector: '.seg button' }).getAttribute('aria-checked'),
+      screen
+        .getByRole('menuitemcheckbox', { name: /Orchestrator mode/ })
+        .getAttribute('aria-checked'),
+    ).toBe('true')
+    expect(
+      screen.getByRole('menuitemradio', { name: /^Research/ }).getAttribute('aria-checked'),
     ).toBe('true')
     expect(screen.getByLabelText('Message')).toBe(box)
   })
@@ -242,6 +249,20 @@ describe('HomeApp', () => {
       expect(store.sessions.value.some((s) => s.projectId === 'p_research')).toBe(true)
       expect(store.sessions.value.length).toBe(before + 1)
     })
+  })
+
+  it('greets by time of day and offers to continue the latest chat', async () => {
+    const store = draw()
+    await screen.findByText('Compare local embedding models')
+    expect(
+      screen.getByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening)\.$/ }),
+    ).toBeTruthy()
+    expect(store.selectedId.value).toBeNull()
+    fireEvent.click(screen.getByText('Continue the conversation'))
+    await waitFor(() => {
+      expect(store.selectedId.value).not.toBeNull()
+    })
+    expect(screen.queryByText('Continue the conversation')).toBeNull()
   })
 
   it('the Needs you view replaces the main area and leaves when a chat is picked', async () => {

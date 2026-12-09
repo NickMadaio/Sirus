@@ -1,0 +1,67 @@
+/* Long prompts: clamp to six lines with a bottom fade. */
+.prompt-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  max-width: 80%;
+}
+.prompt-wrap .prompt {
+  max-width: 100%;
+}
+.prompt-clamp {
+  position: relative;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  line-clamp: 6;
+  overflow: hidden;
+}
+.prompt-clamped {
+  -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent);
+  mask-image: linear-gradient(to bottom, #000 70%, transparent);
+}
+.prompt-more {
+  margin-top: 4px;
+  padding: 2px 4px;
+  background: none;
+  border: 0;
+  font: 500 11.5px var(--font-sans);
+  color: var(--text-dim);
+  cursor: pointer;
+}
+.prompt-more:hover {
+  color: var(--text-soft);
+}
+
+/* "Worked for 14 s · 5 steps": the finished turn's plan and timeline, folded. */
+.worked {
+  margin-bottom: 12px;
+}
+.worked-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  background: none;
+  border: 0;
+  font: 500 12.5px var(--font-sans);
+  color: var(--text-dim);
+  cursor: pointer;
+}
+.worked-toggle:hover {
+  color: var(--text-soft);
+}
+.worked-chevron {
+  transition: transform var(--t-fast, 0.15s) var(--ease);
+}
+.worked-toggle[aria-expanded='true'] .worked-chevron {
+  transform: rotate(90deg);
+}
+.worked-body {
+  margin-top: 6px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .worked-chevron {
+    transition: none;
+  }
+}

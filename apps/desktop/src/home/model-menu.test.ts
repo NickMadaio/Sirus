@@ -1,7 +1,7 @@
 import type { ModelSummary } from '@sirus/app-api'
 import { describe, expect, it } from 'vitest'
 import { SEED_MODELS } from '../mock/seed.js'
-import { groupModels, placeMenu } from './model-menu.js'
+import { groupModels, nextIndex, placeMenu } from './model-menu.js'
 
 describe('groupModels', () => {
   it('groups by tier as Fast, Balanced, Large', () => {
@@ -79,5 +79,17 @@ describe('placeMenu', () => {
     const p = placeMenu({ left: 10, top: 700, bottom: 724 }, { width: 300, height: 800 })
     expect(p.width).toBe(268)
     expect(p.shiftX).toBe(6)
+  })
+})
+
+describe('nextIndex', () => {
+  it('moves by arrow, clamps at the ends and honours Home and End', () => {
+    expect(nextIndex('ArrowDown', 0, 3)).toBe(1)
+    expect(nextIndex('ArrowDown', 2, 3)).toBe(2)
+    expect(nextIndex('ArrowUp', 0, 3)).toBe(0)
+    expect(nextIndex('ArrowUp', 2, 3)).toBe(1)
+    expect(nextIndex('Home', 2, 3)).toBe(0)
+    expect(nextIndex('End', 0, 3)).toBe(2)
+    expect(nextIndex('a', 0, 3)).toBeUndefined()
   })
 })

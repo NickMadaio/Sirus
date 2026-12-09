@@ -192,3 +192,14 @@ button:disabled {
     scroll-behavior: auto !important;
   }
 }
+
+/* Small uppercase labels for card kinds and section heads. */
+.eyebrow {
+  font: 500 10.5px/1.2 var(--font-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+.eyebrow-accent {
+  color: rgb(var(--accent-rgb));
+}

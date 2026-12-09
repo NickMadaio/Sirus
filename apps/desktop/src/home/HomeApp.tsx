@@ -8,6 +8,7 @@ import { BrainView } from '../brain/BrainView.js'
 import { SetupFlow } from '../setup/SetupFlow.js'
 import { StatusChip } from '../ui/StatusChip.js'
 import { Composer } from './Composer.js'
+import { ContinueCard, mostRecentSession } from './continue-card.js'
 import { NeedsView } from './NeedsView.js'
 import { SettingsSheet } from './SettingsSheet.js'
 import { Sidebar, type SidebarView } from './Sidebar.js'
@@ -158,6 +159,12 @@ export function HomeApp({
                 <p class="toast" role="alert">
                   {store.error.value}
                 </p>
+              )}
+              {selectedId === null && (
+                <ContinueCard
+                  session={mostRecentSession(store.sessions.value)}
+                  onOpen={(id) => void store.openSession(id)}
+                />
               )}
               <Composer
                 running={running}

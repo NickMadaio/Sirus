@@ -174,10 +174,21 @@
   padding: 0;
   list-style: none;
 }
+.needs-head {
+  max-width: 720px;
+  margin: 12px auto 22px;
+}
+.needs-head .eyebrow {
+  margin: 0 0 10px;
+}
+.needs-headline {
+  margin: 0;
+  font: 500 26px/1.2 var(--font-display);
+}
 .needs-card {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
+  align-items: center;
+  gap: 14px;
   width: 100%;
   padding: 14px 16px;
   text-align: left;
@@ -192,32 +203,35 @@
   background: rgba(235, 240, 255, 0.09);
   border-color: rgb(var(--accent-rgb) / 0.4);
 }
-.needs-card-top,
-.needs-card-meta {
+.needs-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgb(var(--accent-rgb));
+  box-shadow: 0 0 10px rgb(var(--accent-rgb) / 0.6);
+}
+.needs-card-body {
   display: flex;
-  align-items: baseline;
-  gap: 12px;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
 }
 .needs-card-title {
-  flex: 1;
-  min-width: 0;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
   font-weight: 600;
 }
-.needs-card-top time,
-.needs-card-project {
-  font: 500 11px var(--font-mono);
+.needs-card-meta {
+  font-size: 12.5px;
   color: var(--text-dim, #8a8f9c);
 }
-.needs-card-reason {
-  font-size: 12.5px;
-  color: rgb(var(--accent-rgb));
-}
-.needs-card-note {
-  font-size: 12.5px;
-  color: var(--text-soft, #c9cdd8);
+.needs-card time {
+  flex: none;
+  font: 500 11px var(--font-mono);
+  color: var(--text-dim, #8a8f9c);
 }
 .needs-empty {
   display: flex;

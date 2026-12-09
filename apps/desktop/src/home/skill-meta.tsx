@@ -3,15 +3,36 @@ import type { ComponentChildren } from 'preact'
 
 export interface SkillMeta {
   readonly label: string
+  readonly hint: string
   readonly placeholder: string
 }
 
 export const SKILL_META: Readonly<Record<Skill, SkillMeta>> = {
-  auto: { label: 'auto', placeholder: 'Ask SIRUS anything' },
-  chat: { label: 'chat', placeholder: 'Talk it through with SIRUS' },
-  research: { label: 'research', placeholder: 'What should SIRUS find out?' },
-  code: { label: 'code', placeholder: 'Describe the change you want' },
-  computer: { label: 'computer', placeholder: 'What should SIRUS do on your Mac?' },
+  auto: {
+    label: 'Auto',
+    hint: 'SIRUS picks the right approach',
+    placeholder: 'Ask SIRUS anything',
+  },
+  chat: {
+    label: 'Chat',
+    hint: 'Talk it through, no tools',
+    placeholder: 'Talk it through with SIRUS',
+  },
+  research: {
+    label: 'Research',
+    hint: 'Search and read, then report back',
+    placeholder: 'What should SIRUS find out?',
+  },
+  code: {
+    label: 'Code',
+    hint: 'Read and change files in a project',
+    placeholder: 'Describe the change you want',
+  },
+  computer: {
+    label: 'Computer',
+    hint: 'Work with apps on your Mac',
+    placeholder: 'What should SIRUS do on your Mac?',
+  },
 }
 
 function Glyph({ children }: { readonly children: ComponentChildren }) {
