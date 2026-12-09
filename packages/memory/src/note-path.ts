@@ -22,7 +22,19 @@ async function realAncestor(target: string): Promise<string> {
 
 function inside(root: string, candidate: string): boolean {
   const relative = path.relative(root, candidate)
-  return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative))
+  // `..foo.md` is a name; only `..` itself, or `..` as the first step, leaves the folder.
+  const escapes = relative === '..' || relative.startsWith(`..${path.sep}`)
+  return !escapes && !path.isAbsolute(relative)
+}
+
+/**
+ * The real path of `abs`, checked once more against the real brain root. Call it right before
+ * reading, so a file swapped for a link since `resolveNotePath` is still caught.
+ */
+export async function confirmInside(root: string, abs: string): Promise<string> {
+  const [realRoot, real] = await Promise.all([fsp.realpath(root), fsp.realpath(abs)])
+  if (!inside(realRoot, real)) throw outside(path.relative(root, abs))
+  return real
 }
 
 export interface NotePath {

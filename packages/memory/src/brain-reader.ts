@@ -3,11 +3,13 @@ import path from 'node:path'
 import type { BrainIndex, NoteEntry } from './brain-index.js'
 import { getTags, parseNote } from './frontmatter.js'
 import { extractLinks } from './links.js'
-import { resolveNotePath } from './note-path.js'
+import { confirmInside, resolveNotePath } from './note-path.js'
 import { listHeadings } from './sections.js'
 
 /** The most of a note's body handed to a viewer. */
 export const MAX_VIEW_CHARS = 200_000
+/** The most bytes of a note ever read from disk for a viewer. */
+export const MAX_READ_BYTES = 5 * 1024 * 1024
 
 export interface BrainSearchHit {
   readonly path: string
@@ -67,6 +69,18 @@ function resolver(entries: readonly NoteEntry[]): (target: string) => string | n
   return (target) => byPath.get(target) ?? byName.get(target.split('/').pop() ?? target) ?? null
 }
 
+/** At most `MAX_READ_BYTES` of the file, read through one handle (never the whole of a big file). */
+async function readPrefix(file: string, size: number): Promise<string> {
+  const handle = await fsp.open(file, 'r')
+  try {
+    const buffer = Buffer.alloc(Math.min(size, MAX_READ_BYTES))
+    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0)
+    return buffer.toString('utf8', 0, bytesRead)
+  } finally {
+    await handle.close()
+  }
+}
+
 export function createBrainReader(options: BrainReaderOptions): BrainReader {
   const { root, index } = options
   const gap = options.minSyncGapMs ?? DEFAULT_SYNC_GAP_MS
@@ -86,7 +100,8 @@ export function createBrainReader(options: BrainReaderOptions): BrainReader {
     if (!resolved.rel.toLowerCase().endsWith('.md')) return null
     const stat = await fsp.stat(resolved.abs).catch(() => null)
     if (!stat?.isFile()) return null
-    const text = await fsp.readFile(resolved.abs, 'utf8')
+    const real = await confirmInside(root, resolved.abs)
+    const text = await readPrefix(real, stat.size)
     const parsed = parseNote(text)
     const resolve = resolver(await entries())
     const heading = listHeadings(parsed.body).find((h) => h.level === 1)
@@ -95,7 +110,7 @@ export function createBrainReader(options: BrainReaderOptions): BrainReader {
       title: heading?.text ?? path.posix.basename(resolved.rel, '.md'),
       tags: getTags(parsed),
       body: parsed.body.slice(0, MAX_VIEW_CHARS),
-      truncated: parsed.body.length > MAX_VIEW_CHARS,
+      truncated: stat.size > MAX_READ_BYTES || parsed.body.length > MAX_VIEW_CHARS,
       modifiedMs: stat.mtimeMs,
       links: extractLinks(text).map((target) => ({ target, path: resolve(target) })),
     }

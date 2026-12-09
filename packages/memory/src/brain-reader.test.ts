@@ -2,7 +2,7 @@ import { promises as fsp } from 'node:fs'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createBrainIndex } from './brain-index.js'
-import { createBrainReader, type BrainReader } from './brain-reader.js'
+import { createBrainReader, MAX_READ_BYTES, type BrainReader } from './brain-reader.js'
 import { cleanupTemp, makeBrain, tempDir } from './test-helpers.js'
 
 afterEach(cleanupTemp)
@@ -103,5 +103,21 @@ describe('brain reader', () => {
     expect((await reader.info()).noteCount).toBe(1 + STARTER)
     await fsp.writeFile(path.join(brain.root, 'new.md'), '# New')
     expect((await reader.info()).noteCount).toBe(2 + STARTER)
+  })
+
+  it('reads only a bounded prefix of a huge note, and takes its links from that prefix', async () => {
+    const filler = 'x'.repeat(MAX_READ_BYTES + 1_000_000)
+    const { reader } = await setup({
+      'a.md': '# A',
+      'huge.md': `# Huge\nearly [[a]]\n${filler}\nlate [[nowhere-late]]`,
+    })
+    const note = await reader.read('huge.md')
+    expect(note?.truncated).toBe(true)
+    expect(note?.links.map((l) => l.target)).toEqual(['a'])
+  })
+
+  it('opens a note whose name starts with two dots', async () => {
+    const { reader } = await setup({ '..draft.md': '# Draft' })
+    expect((await reader.read('..draft.md'))?.title).toBe('Draft')
   })
 })
