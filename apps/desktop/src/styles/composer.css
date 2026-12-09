@@ -225,3 +225,20 @@
 .tier-large {
   color: var(--violet);
 }
+
+/* A one-of choice keeps the switch's colours but reads as a radio: a ring with a centre dot. */
+.check input[type='radio'] {
+  width: 16px;
+  border-radius: 50%;
+}
+.check input[type='radio']::after {
+  top: 2px;
+  left: 2px;
+  width: 10px;
+  height: 10px;
+  background: transparent;
+}
+.check input[type='radio']:checked::after {
+  transform: none;
+  background: var(--accent);
+}
