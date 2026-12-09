@@ -22,3 +22,4 @@ export {
 } from './messages.js'
 export type { Launcher, LaunchedBrowser } from './launcher.js'
 export type { BrowserPage, PageResult } from './page.js'
+export { extractZip, type ExtractResult } from './zip.js'

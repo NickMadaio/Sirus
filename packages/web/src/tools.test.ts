@@ -71,6 +71,29 @@ describe('web_search', () => {
     )
     expect(result.content).toContain('[2] Other')
     expect(result.content).toContain('via fake')
+    expect(result.data).toMatchObject({
+      provider: 'fake',
+      results: [{ title: 'Caching', source: 'fake' }, { source: 'fake' }],
+    })
+  })
+
+  it('marks reference-only answers and says so', async () => {
+    const wiki: SearchProvider = {
+      id: 'wikipedia',
+      search: () =>
+        Promise.resolve([
+          {
+            title: 'Ollama',
+            url: 'https://en.wikipedia.org/wiki/Ollama',
+            snippet: 's',
+            referenceOnly: true,
+          },
+        ]),
+    }
+    const result = await setup({}, [wiki]).search.run({ query: 'q', limit: 5 }, ctx())
+    expect(result.content).toContain('[1] Ollama (reference)')
+    expect(result.content).toContain('Only reference sources answered')
+    expect(result.data).toMatchObject({ results: [{ source: 'wikipedia', referenceOnly: true }] })
   })
 
   it('errors when nothing is configured, results are empty, or providers fail', async () => {
@@ -86,6 +109,8 @@ describe('web_search', () => {
     }
     const failed = await setup({}, [down]).search.run({ query: 'q', limit: 5 }, ctx())
     expect(failed.content).toContain('d: slow')
+    expect(failed.content).toContain('Tavily, Exa or Brave')
+    expect(failed.content).toContain('local search tools')
   })
 })
 

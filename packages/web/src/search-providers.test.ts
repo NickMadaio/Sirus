@@ -153,7 +153,14 @@ describe('ddgs', () => {
     }
     const results = await createDdgsProvider({ exec }).search('q', { limit: 5, timeRange: 'month' })
     expect(results.map((r) => r.url)).toEqual(['https://example.com/a', 'https://example.com/b'])
-    expect(calls[0]?.args.slice(0, 5)).toEqual(['run', '--quiet', '--with', 'ddgs', 'python'])
+    expect(calls[0]?.args.slice(0, 6)).toEqual([
+      'run',
+      '--quiet',
+      '--no-project',
+      '--with',
+      'ddgs==9.16.1',
+      'python',
+    ])
     expect(JSON.parse(calls[0]?.input ?? '')).toMatchObject({
       query: 'q',
       limit: 5,
@@ -163,7 +170,9 @@ describe('ddgs', () => {
 
   it('says clearly when uv is missing', async () => {
     const exec: ExecFn = () => Promise.reject(new SirusError('unsupported', 'uv: ENOENT'))
-    await expect(createDdgsProvider({ exec }).search('q', { limit: 1 })).rejects.toThrow(/needs uv/)
+    await expect(createDdgsProvider({ exec }).search('q', { limit: 1 })).rejects.toThrow(
+      /uv, which is not installed/,
+    )
     expect(await detectDdgs({ exec })).toBeUndefined()
   })
 
@@ -179,6 +188,21 @@ describe('ddgs', () => {
     await expect(search(failing)).rejects.toThrow(/exited with 2: last line/)
     const other: ExecFn = () => Promise.reject(new SirusError('timeout', 'slow'))
     await expect(search(other)).rejects.toMatchObject({ code: 'timeout' })
+  })
+
+  it('runs the managed uv with its own cache and Python folders', async () => {
+    const calls: { command: string; env: unknown }[] = []
+    const exec: ExecFn = (command, _args, options) => {
+      calls.push({ command, env: options?.env })
+      return Promise.resolve({ code: 0, stdout: DDGS_STDOUT, stderr: '' })
+    }
+    const managedUv = () => ({ command: '/data/uv', env: { UV_CACHE_DIR: '/data/cache' } })
+    await createDdgsProvider({ exec, managedUv }).search('q', { limit: 2 })
+    expect((await detectDdgs({ exec, managedUv }))?.id).toBe('ddgs')
+    expect(calls).toEqual([
+      { command: '/data/uv', env: { UV_CACHE_DIR: '/data/cache' } },
+      { command: '/data/uv', env: { UV_CACHE_DIR: '/data/cache' } },
+    ])
   })
 
   it('detects uv when it runs', async () => {

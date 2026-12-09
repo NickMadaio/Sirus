@@ -75,13 +75,13 @@ export function createBraveProvider(options: ApiProviderOptions): SearchProvider
   }
 }
 
-const TavilySchema = z.object({
+export const TavilySchema = z.object({
   results: z.array(
     z.object({
       title: z.string().optional(),
       url: z.string(),
       content: z.string().optional(),
-      published_date: z.string().optional(),
+      published_date: z.string().nullish(),
     }),
   ),
 })
@@ -116,13 +116,18 @@ export function createTavilyProvider(options: ApiProviderOptions): SearchProvide
       if (!parsed.success) {
         throw new SirusError('provider_unreachable', 'Tavily returned an unexpected response.')
       }
-      return parsed.data.results.map((row): SearchResult => ({
-        title: row.title ?? row.url,
-        url: row.url,
-        snippet: row.content ?? '',
-        engine: 'tavily',
-        ...(row.published_date === undefined ? {} : { publishedAt: row.published_date }),
-      }))
+      return tavilyResults(parsed.data)
     },
   }
+}
+
+/** Tavily's rows in SIRUS's shape (keyed and keyless answers look the same). */
+export function tavilyResults(body: z.infer<typeof TavilySchema>): readonly SearchResult[] {
+  return body.results.map((row): SearchResult => ({
+    title: row.title ?? row.url,
+    url: row.url,
+    snippet: row.content ?? '',
+    engine: 'tavily',
+    ...(row.published_date == null ? {} : { publishedAt: row.published_date }),
+  }))
 }

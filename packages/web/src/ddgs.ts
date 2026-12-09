@@ -30,8 +30,19 @@ const RowsSchema = z.array(
 )
 const ErrorSchema = z.object({ error: z.string() })
 
+/** The ddgs release the sidecar installs. Pinned so a new upstream release cannot change what runs. */
+export const DDGS_VERSION = '9.16.1'
+
+/** A uv to run: SIRUS's own downloaded copy, with its cache and Python kept in the data folder. */
+export interface UvRunner {
+  readonly command: string
+  readonly env: Readonly<Record<string, string>>
+}
+
 export interface DdgsOptions {
   readonly exec: ExecFn
+  /** SIRUS's managed uv, found at search time. Without one the `uv` on PATH is tried. */
+  readonly managedUv?: () => UvRunner | undefined
 }
 
 function parseOutput(stdout: string): readonly SearchResult[] {
@@ -60,14 +71,16 @@ function parseOutput(stdout: string): readonly SearchResult[] {
 }
 
 async function runUv(
-  exec: ExecFn,
+  options: DdgsOptions,
   args: readonly string[],
   input: string | undefined,
   signal: AbortSignal | undefined,
 ): ReturnType<ExecFn> {
+  const managed = options.managedUv?.()
   try {
-    return await exec('uv', args, {
+    return await options.exec(managed?.command ?? 'uv', args, {
       timeoutMs: DDGS_TIMEOUT_MS,
+      ...(managed === undefined ? {} : { env: managed.env }),
       ...(input === undefined ? {} : { input }),
       ...(signal === undefined ? {} : { signal }),
     })
@@ -75,7 +88,7 @@ async function runUv(
     if (isSirusError(error) && error.code === 'unsupported') {
       throw new SirusError(
         'unsupported',
-        'The keyless search fallback needs uv (https://docs.astral.sh/uv/), which is not installed.',
+        'The local search tools run through uv, which is not installed. Install the local search tools in Settings.',
         { cause: error },
       )
     }
@@ -83,7 +96,10 @@ async function runUv(
   }
 }
 
-/** Keyless search through the optional `ddgs` Python sidecar, run with `uv run --with ddgs`. */
+/**
+ * Keyless search through the optional `ddgs` Python sidecar, run with `uv run --with ddgs==<pin>`.
+ * ddgs scrapes search engines whose terms often forbid it; this is an opt-in, user-side, low-volume tier.
+ */
 export function createDdgsProvider(options: DdgsOptions): SearchProvider {
   return {
     id: 'ddgs',
@@ -93,8 +109,17 @@ export function createDdgsProvider(options: DdgsOptions): SearchProvider {
         limit,
         timelimit: timeRange === undefined ? null : TIME_LIMIT[timeRange],
       })
-      const args = ['run', '--quiet', '--with', 'ddgs', 'python', '-c', DDGS_SCRIPT]
-      const result = await runUv(options.exec, args, request, signal)
+      const args = [
+        'run',
+        '--quiet',
+        '--no-project',
+        '--with',
+        `ddgs==${DDGS_VERSION}`,
+        'python',
+        '-c',
+        DDGS_SCRIPT,
+      ]
+      const result = await runUv(options, args, request, signal)
       if (result.code !== 0 && result.stdout.trim() === '') {
         const tail = result.stderr.trim().split('\n').at(-1) ?? 'no output'
         throw new SirusError('provider_unreachable', `ddgs exited with ${result.code}: ${tail}`)
@@ -106,8 +131,12 @@ export function createDdgsProvider(options: DdgsOptions): SearchProvider {
 
 /** The ddgs provider when `uv` runs here, otherwise undefined. */
 export async function detectDdgs(options: DdgsOptions): Promise<SearchProvider | undefined> {
+  const managed = options.managedUv?.()
   try {
-    const result = await options.exec('uv', ['--version'], { timeoutMs: 5000 })
+    const result = await options.exec(managed?.command ?? 'uv', ['--version'], {
+      timeoutMs: 5000,
+      ...(managed === undefined ? {} : { env: managed.env }),
+    })
     return result.code === 0 ? createDdgsProvider(options) : undefined
   } catch {
     return undefined

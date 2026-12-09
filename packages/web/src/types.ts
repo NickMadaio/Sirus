@@ -12,6 +12,8 @@ export const SearchResultSchema = z.strictObject({
   snippet: z.string(),
   engine: z.string().min(1).optional(),
   publishedAt: z.string().min(1).optional(),
+  /** True for reference lookups (an encyclopedia, an answer box): leads to read, not a ranked web search. */
+  referenceOnly: z.boolean().optional(),
 })
 
 export type SearchResult = Readonly<z.infer<typeof SearchResultSchema>>
@@ -34,6 +36,8 @@ export type ExecFn = (
   args: readonly string[],
   options?: {
     readonly input?: string
+    /** Added to the process environment for this one run. */
+    readonly env?: Readonly<Record<string, string>>
     readonly timeoutMs?: number
     readonly signal?: AbortSignal
   },

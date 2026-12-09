@@ -19,7 +19,33 @@ export { createRobotsChecker, parseRobots, isPathAllowed, type RobotsChecker } f
 export { createSearchChain, type SearchChain, type SearchOutcome } from './search-chain.js'
 export { SEARXNG_PROBE_URLS, createSearxngProvider, detectSearxng } from './searxng.js'
 export { createBraveProvider, createTavilyProvider } from './api-providers.js'
-export { createDdgsProvider, detectDdgs } from './ddgs.js'
+export { createExaProvider } from './exa.js'
+export {
+  createTavilyKeylessProvider,
+  KEYLESS_COOLDOWN_MS,
+  type TavilyKeylessOptions,
+} from './tavily-keyless.js'
+export { createWikipediaProvider, plainSnippet } from './wikipedia.js'
+export { createDdgInstantProvider } from './ddg-instant.js'
+export {
+  createBrowserSearchProvider,
+  MIN_INTERVAL_MS,
+  DAILY_CAP,
+  CHALLENGE_BACKOFF_MS,
+  type BrowserSearchOptions,
+  type RenderFn,
+} from './browser-search.js'
+export type { SearchEngineAdapter } from './search-adapter.js'
+export { duckDuckGoWebAdapter, unwrapRedirect } from './ddg-web-adapter.js'
+export { SIRUS_REPO_URL, sirusUserAgent } from './user-agent.js'
+export { SEARCH_OPTIONS_NOTE } from './tools.js'
+export {
+  createDdgsProvider,
+  detectDdgs,
+  DDGS_VERSION,
+  type DdgsOptions,
+  type UvRunner,
+} from './ddgs.js'
 export { nodeExec } from './exec.js'
 export {
   isHttpUrl,

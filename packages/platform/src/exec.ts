@@ -7,7 +7,7 @@ const DEFAULT_TIMEOUT_MS = 10_000
 /** The real `ExecFn`: spawns the program directly, never through a shell. */
 export const nodeExec: ExecFn = (command, args, options = {}) =>
   new Promise<ExecResult>((resolve, reject) => {
-    const { input, cwd, timeoutMs = DEFAULT_TIMEOUT_MS, signal } = options
+    const { input, cwd, env, timeoutMs = DEFAULT_TIMEOUT_MS, signal } = options
     if (signal?.aborted === true) {
       reject(new SirusError('cancelled', `${command} cancelled`))
       return
@@ -15,6 +15,7 @@ export const nodeExec: ExecFn = (command, args, options = {}) =>
     const child = spawn(command, [...args], {
       stdio: ['pipe', 'pipe', 'pipe'],
       ...(cwd === undefined ? {} : { cwd }),
+      ...(env === undefined ? {} : { env: { ...process.env, ...env } }),
     })
     const out: Buffer[] = []
     const err: Buffer[] = []
