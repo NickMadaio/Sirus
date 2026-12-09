@@ -42,7 +42,7 @@ function setup(options: { failBeforeStream?: boolean; unreadable?: boolean } = {
 }
 
 async function drain(stream: AsyncIterable<ProviderChunk>): Promise<void> {
-  for await (const part of stream) void part
+  for await (const part of stream) expect(part).toBeDefined()
 }
 
 describe('trackOwnership', () => {

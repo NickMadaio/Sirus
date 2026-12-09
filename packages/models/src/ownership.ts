@@ -139,7 +139,7 @@ function sent(
     return { ...state, owned: withEntry(state.owned, name, next) }
   }
   const plan = state.pending.get(name)
-  if (plan === undefined || plan.phase !== 'planned') return state
+  if (plan?.phase !== 'planned') return state
   if (loaded === undefined || loaded.some((model) => model.name === name)) {
     return { ...state, pending: without(state.pending, name) }
   }
@@ -154,11 +154,11 @@ function streaming(
   nowMs: number,
 ): State {
   const plan = state.pending.get(name)
-  if (plan === undefined || plan.phase !== 'sent') return state
+  if (plan?.phase !== 'sent') return state
   const pending = without(state.pending, name)
   const seen = loaded?.find((model) => model.name === name)
   const expiresAtMs = seen === undefined ? Number.NaN : Date.parse(seen.expiresAt)
-  if (seen === undefined || seen.contextLength !== plan.numCtx || Number.isNaN(expiresAtMs)) {
+  if (seen?.contextLength !== plan.numCtx || Number.isNaN(expiresAtMs)) {
     return { ...state, pending }
   }
   const entry: Owned = {
