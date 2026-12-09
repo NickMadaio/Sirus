@@ -34,8 +34,8 @@ function keywordScorer(seen: Candidate[] = []): RelevanceScorer {
 
 describe('stripSecrets', () => {
   it.each([
-    ['key sk-live-abcdefghijklmnopqrstuvwxyz123456 here'],
-    ['token ghp_abcdefghijklmnopqrstuvwxyz0123456789'],
+    [`key ${['sk', 'live', 'abcdefghijklmnopqrstuvwxyz123456'].join('-')} here`],
+    [`token ${['ghp', 'abcdefghijklmnopqrstuvwxyz0123456789'].join('_')}`],
     [`aws ${['AKIA', 'IOSFODNN7', 'EXAMPLE'].join('')}`],
     ['Authorization: Bearer abcdefghijklmnop1234567890'],
     ['jwt eyJhbGciOiJIUzI1.eyJzdWIiOiIxMjM0NTY3.SflKxwRJSMeKKF2QT4'],
