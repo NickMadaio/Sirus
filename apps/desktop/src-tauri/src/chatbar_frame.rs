@@ -62,6 +62,19 @@ pub fn frame(anchor: Anchor, height: f64) -> Rect {
     }
 }
 
+/// The ONE function that places the window: the frame for a monitor's visible area and a content
+/// height. Showing and every later resize both go through it, so they cannot disagree.
+pub fn frame_for(visible: Rect, height: f64) -> Rect {
+    frame(anchor(visible), height)
+}
+
+/// The height to place the window at when it is shown: the last height the page reported, never
+/// a fixed base. The page only reports on a size CHANGE, so a hidden-and-reshown bar that kept its
+/// content would otherwise sit at the base height with its card overflowing the window's bottom.
+pub fn show_height(last_reported: f64) -> f64 {
+    last_reported.clamp(MIN_HEIGHT, MAX_HEIGHT)
+}
+
 /// A rectangle in a monitor's own physical pixels (how Tauri reports it).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PhysicalRect {
@@ -147,6 +160,28 @@ mod tests {
         assert_eq!(card_bottom, 1000.0 - 40.0);
         assert_eq!(a.center_x, 864.0);
         assert_eq!(f.x, 864.0 - 400.0);
+    }
+
+    #[test]
+    fn the_show_frame_and_the_resize_frame_for_one_height_are_identical() {
+        let shown = frame_for(SCREEN, show_height(237.0));
+        let resized = frame(anchor(SCREEN), 237.0);
+        assert_eq!(shown, resized);
+    }
+
+    #[test]
+    fn showing_uses_the_last_reported_height_not_the_base() {
+        assert_eq!(show_height(300.0), 300.0);
+        assert_eq!(show_height(10.0), MIN_HEIGHT);
+        assert_eq!(show_height(9999.0), MAX_HEIGHT);
+    }
+
+    #[test]
+    fn the_card_bottom_is_forty_above_the_visible_bottom_at_every_height() {
+        for h in [MIN_HEIGHT, 140.0, 188.0, 400.0, MAX_HEIGHT] {
+            let f = frame_for(SCREEN, h);
+            assert_eq!(f.y + f.height - MARGIN_BOTTOM, 1000.0 - 40.0, "height {h}");
+        }
     }
 
     #[test]
