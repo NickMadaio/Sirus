@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { MODEL_ROLES, SettingsSchema } from '@sirus/app-api'
+import { MODEL_ROLES, SettingsSchema, type Settings } from '@sirus/app-api'
 import { createSirusCore } from '@sirus/runtime'
 import { parseArgs } from './args.js'
 import {
@@ -163,7 +163,7 @@ describe('settings to core config', () => {
       social: { x: false },
       computer: { enabled: false },
       screen: { enabled: false },
-      skills: { disabled: [] },
+      skills: { disabled: [], trustedProjects: [] },
     })
   })
 
@@ -197,17 +197,31 @@ describe('settings to core config', () => {
     }).not.toThrow()
   })
 
-  it('passes the names of switched-off skills to the core', () => {
+  it('passes the switched-off skills and the trusted projects to the core', () => {
     expect(toCoreConfig(DEFAULT_SETTINGS, '/data', {}, '/h')).toMatchObject({
-      skills: { disabled: [] },
+      skills: { disabled: [], trustedProjects: [] },
     })
     const off = toCoreConfig(
-      { ...DEFAULT_SETTINGS, skills: { disabled: ['a'] } },
+      { ...DEFAULT_SETTINGS, skills: { disabled: ['a'], trustedProjects: ['p1'] } },
       '/data',
       {},
       '/h',
     )
-    expect(off).toMatchObject({ skills: { disabled: ['a'] } })
+    expect(off).toMatchObject({ skills: { disabled: ['a'], trustedProjects: ['p1'] } })
+  })
+
+  it('caps both skills lists at 500 entries', () => {
+    const many = Array.from({ length: 501 }, (_, i) => `n${String(i)}`)
+    const ok = (skills: Settings['skills']): boolean =>
+      SettingsSchema.safeParse({ ...DEFAULT_SETTINGS, skills }).success
+    expect(ok({ disabled: many.slice(0, 500), trustedProjects: [] })).toBe(true)
+    expect(ok({ disabled: many, trustedProjects: [] })).toBe(false)
+    expect(ok({ disabled: [], trustedProjects: many })).toBe(false)
+  })
+
+  it('reads old settings that have no trustedProjects as none trusted', () => {
+    const parsed = SettingsSchema.parse({ ...DEFAULT_SETTINGS, skills: { disabled: ['a'] } })
+    expect(parsed.skills).toEqual({ disabled: ['a'], trustedProjects: [] })
   })
 
   it('screen viewing is off by default, separate from computer use, and the setting reaches the core', async () => {

@@ -17,6 +17,13 @@ const isMissing = (error: unknown): boolean =>
   'code' in error &&
   (error.code === 'ENOENT' || error.code === 'ENOTDIR')
 
+/** " (permission denied)" for an error with a known code, else nothing. */
+const reasonOf = (error: unknown): string => {
+  const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : ''
+  if (code === 'EACCES' || code === 'EPERM') return ' (permission denied)'
+  return typeof code === 'string' && code !== '' ? ` (${code})` : ''
+}
+
 const broken = (
   source: SkillSource,
   folder: string,
@@ -95,8 +102,12 @@ export async function scanSkillsRoot(
       .map((entry) => entry.name)
       .sort()
       .slice(0, MAX_SKILLS)
-  } catch {
-    return []
+  } catch (error) {
+    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT') {
+      return []
+    }
+    const label = source === 'global' ? 'Skills folder' : 'Project skills folder'
+    return [broken(source, root, label, `${label} cannot be read${reasonOf(error)}.`)]
   }
   const found = await Promise.all(
     names.map((name) => inspect({ source, name, folder: join(root, name), realRoot })),

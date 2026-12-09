@@ -34,6 +34,8 @@ export interface HarnessOptions {
   readonly inbox?: () => readonly TurnCommand[]
   readonly signal?: AbortSignal
   readonly options?: TurnOptions
+  /** Fields of the turn input to set (the user skill, the text the model reads). */
+  readonly input?: Partial<TurnInput>
   readonly deps?: Partial<TurnDeps>
 }
 
@@ -106,6 +108,7 @@ export function createHarness(config: HarnessOptions): Harness {
     history: [],
     text: 'go',
     ...(config.options === undefined ? {} : { options: config.options }),
+    ...config.input,
   }
   const deps: TurnDeps = {
     provider,

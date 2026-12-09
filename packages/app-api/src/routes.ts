@@ -14,6 +14,7 @@ import {
   SessionSummarySchema,
   SettingsSchema,
   SkillInfoSchema,
+  SkillsResponseSchema,
   SkillsQuerySchema,
   StartTurnBodySchema,
   StartTurnResponseSchema,
@@ -115,7 +116,7 @@ export const ROUTES = {
     method: 'GET',
     path: '/api/skills',
     query: SkillsQuerySchema,
-    response: z.array(SkillInfoSchema),
+    response: SkillsResponseSchema,
   },
   /** Make a global skill from a short template. 409 when the name is taken. */
   createSkill: {

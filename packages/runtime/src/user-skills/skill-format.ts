@@ -8,6 +8,13 @@ export const GLOBAL_SKILLS_PATH: readonly string[] = ['SIRUS', 'Skills']
 /** A project's own skills: `<projectFolder>/.sirus/skills`. */
 export const PROJECT_SKILLS_PATH: readonly string[] = ['.sirus', 'skills']
 
+/** Said of a project skill that is not trusted yet, in the listing and when it is asked for. */
+export const UNTRUSTED_PROJECT_MESSAGE = "Comes from this project's folder. Trust it to use it."
+/** Said of a project skill whose name a global skill already has. */
+export const SHADOWED_MESSAGE = 'Has the same name as one of your skills; rename it to use it.'
+/** The most names `skills.disabled` and `skills.trustedProjects` hold. */
+export const MAX_SKILL_SETTING_ENTRIES = 500
+
 export const MAX_SKILLS = 100
 export const MAX_SKILL_FILE_BYTES = 64 * 1024
 export const SKILL_NAME_MAX = 64

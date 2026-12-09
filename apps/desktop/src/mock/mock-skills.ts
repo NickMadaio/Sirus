@@ -1,4 +1,9 @@
-import { AppApiError, type CreateSkillBody, type SkillInfo } from '@sirus/app-api'
+import {
+  AppApiError,
+  type CreateSkillBody,
+  type SkillInfo,
+  type SkillsResponse,
+} from '@sirus/app-api'
 
 const GLOBAL_DIR = '/Users/you/SIRUS/Skills'
 
@@ -11,6 +16,7 @@ const SAMPLES: readonly SkillInfo[] = [
     source: 'global',
     folder: `${GLOBAL_DIR}/commit-message`,
     enabled: true,
+    trusted: true,
   },
   {
     name: 'weekly-review',
@@ -19,6 +25,7 @@ const SAMPLES: readonly SkillInfo[] = [
     source: 'global',
     folder: `${GLOBAL_DIR}/weekly-review`,
     enabled: true,
+    trusted: true,
   },
   {
     name: 'broken-skill',
@@ -26,34 +33,45 @@ const SAMPLES: readonly SkillInfo[] = [
     source: 'global',
     folder: `${GLOBAL_DIR}/broken-skill`,
     enabled: false,
+    trusted: true,
     problems: ['description is missing.'],
   },
 ]
 
-const PROJECT_SAMPLE: SkillInfo = {
+/** A project's skill: listed either way, but only usable once the project is trusted. */
+const projectSample = (trusted: boolean): SkillInfo => ({
   name: 'release-checklist',
   description: "Walk through this project's release checklist before tagging a version.",
   source: 'project',
   folder: '/Users/you/SIRUS/Site/.sirus/skills/release-checklist',
-  enabled: true,
-}
+  enabled: trusted,
+  trusted,
+  ...(trusted ? {} : { problems: ["Comes from this project's folder. Trust it to use it."] }),
+})
 
 export interface MockSkills {
-  list(projectId?: string): readonly SkillInfo[]
+  list(projectId?: string): SkillsResponse
   create(body: CreateSkillBody): SkillInfo
 }
 
-/** The preview's skills. `disabled` follows the settings the preview holds. */
-export function createMockSkills(disabled: () => readonly string[]): MockSkills {
+/** The preview's skills. `disabled` and `trusted` follow the settings the preview holds. */
+export function createMockSkills(
+  disabled: () => readonly string[],
+  trusted: () => readonly string[] = () => [],
+): MockSkills {
   let made: readonly SkillInfo[] = []
   const withState = (skill: SkillInfo): SkillInfo =>
     skill.problems === undefined ? { ...skill, enabled: !disabled().includes(skill.name) } : skill
   return {
     list(projectId) {
-      const extra = projectId === undefined || projectId === 'general' ? [] : [PROJECT_SAMPLE]
+      const extra =
+        projectId === undefined || projectId === 'general'
+          ? []
+          : [projectSample(trusted().includes(projectId))]
       const all = [...SAMPLES.filter((skill) => skill.problems === undefined), ...made, ...extra]
       const broken = SAMPLES.filter((skill) => skill.problems !== undefined)
-      return [...all.sort((a, b) => (a.name < b.name ? -1 : 1)).map(withState), ...broken]
+      const skills = [...all.sort((a, b) => (a.name < b.name ? -1 : 1)).map(withState), ...broken]
+      return { globalDir: GLOBAL_DIR, skills }
     },
     create(body) {
       const taken = [...SAMPLES, ...made].some((skill) => skill.name === body.name)
@@ -66,6 +84,7 @@ export function createMockSkills(disabled: () => readonly string[]): MockSkills 
         source: 'global',
         folder: `${GLOBAL_DIR}/${body.name}`,
         enabled: true,
+        trusted: true,
       }
       made = [...made, skill]
       return skill

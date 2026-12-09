@@ -47,6 +47,7 @@ import {
   type TurnHistory,
 } from './turn-compaction.js'
 import { StartTurnOptionsSchema, type StartTurnOptions, type StartedTurn } from './turn-types.js'
+import type { SkillProject } from './user-skills/skill-store.js'
 import { resolveTurnSkills, type TurnSkills } from './user-skills/turn-skills.js'
 
 /** What a turn start needs from the core. */
@@ -432,14 +433,18 @@ function compactJob(ctx: StartContext, job: CompactJob, withNotes: boolean) {
 }
 
 /** The turn's user skills: none when the caller fixed the tool list (demos and tests). */
-function skillsFor(ctx: StartContext, options: ParsedOptions, folder: string): Promise<TurnSkills> {
+function skillsFor(
+  ctx: StartContext,
+  options: ParsedOptions,
+  project: SkillProject,
+): Promise<TurnSkills> {
   if (ctx.deps.tools !== undefined) {
     return Promise.resolve({ text: options.text, userSkill: undefined, tools: [], prompt: [] })
   }
   return resolveTurnSkills(ctx.assembly.skills, {
     text: options.text,
     userSkill: options.userSkill,
-    projectFolder: folder,
+    project,
   })
 }
 
@@ -454,7 +459,7 @@ async function prepare(
   const orchestrator = given.orchestrator === true
   const scope = await turnScope(ctx, session.projectId)
   // The user's skills: a leading `/name` is taken off the text before the turn is routed.
-  const skills = await skillsFor(ctx, given, scope.cwd)
+  const skills = await skillsFor(ctx, given, { id: session.projectId, folder: scope.cwd })
   const options = { ...given, text: skills.text }
   const chosen = await choose(ctx, options, extra.signal, orchestrator, scope.cwd)
   if (extra.signal.aborted) throw new SirusError('cancelled', 'Cancelled')
@@ -472,6 +477,8 @@ async function prepare(
     scoped: ctx.assembly.scoped(scope),
     history: session.history,
     text: options.text,
+    shownText: given.text,
+    userSkill: skills.userSkill,
     skill,
     callMode: options.callMode,
     systemPrompt: systemPrompt(ctx, skill, orchestrator, memory.length > 0, skills.prompt),

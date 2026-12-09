@@ -112,7 +112,17 @@ export function createMockCore(options: MockOptions = {}): AppClient {
   let sessions: ReadonlyMap<string, MockSession> = new Map()
   let turns: ReadonlyMap<string, RunningTurn> = new Map()
   let settings: Settings = SEED_SETTINGS
-  const mockSkills = createMockSkills(() => settings.skills?.disabled ?? [])
+  /** What the real core does with a leading `/name`: the turn follows that skill. */
+  const slashSkill = (body: StartTurnBody): string | undefined => {
+    if (body.userSkill !== undefined) return body.userSkill
+    const lead = /^\/([a-z0-9][a-z0-9-]*)(\s|$)/.exec(body.text)?.[1]
+    const usable = mockSkills.list().skills.some((s) => s.name === lead && s.problems === undefined)
+    return usable ? lead : undefined
+  }
+  const mockSkills = createMockSkills(
+    () => settings.skills?.disabled ?? [],
+    () => settings.skills?.trustedProjects ?? [],
+  )
   let models: readonly ModelSummary[] = SEED_MODELS
   let counter = 0
   const turnListeners = new Set<(envelope: TurnEnvelope) => void>()
@@ -371,7 +381,9 @@ export function createMockCore(options: MockOptions = {}): AppClient {
         ])
         if (session.summary.title === 'New chat')
           patchSummary(sessionId, { title: body.text.slice(0, 48) }, false)
-        void play(pickScript(body), sessionId, turnId, body, 0, true)
+        const named = slashSkill(body)
+        const resolved = named === undefined ? body : { ...body, userSkill: named }
+        void play(pickScript(resolved), sessionId, turnId, resolved, 0, true)
         return { turnId }
       }),
     answer: (turnId, body) =>

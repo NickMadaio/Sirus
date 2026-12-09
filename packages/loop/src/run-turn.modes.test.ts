@@ -174,3 +174,31 @@ describe('runTurn extras', () => {
     expect(harness.provider.requests()[0]?.messages).toHaveLength(2)
   })
 })
+
+describe('runTurn with a user skill', () => {
+  it("shows the user's own text and skill in turn.started, and sends the model its own text", async () => {
+    const harness = createHarness({
+      script: [say('Done.')],
+      input: {
+        text: '/weekly-review for the sprint',
+        modelText: 'for the sprint',
+        userSkill: 'weekly-review',
+      },
+    })
+    const events = await harness.run()
+    expect(events[0]).toMatchObject({
+      type: 'turn.started',
+      text: '/weekly-review for the sprint',
+      userSkill: 'weekly-review',
+    })
+    const sent = harness.provider.requests()[0]?.messages.at(-1)
+    expect(sent).toMatchObject({ role: 'user', content: 'for the sprint' })
+  })
+
+  it('sends text when there is no modelText, and omits userSkill', async () => {
+    const harness = createHarness({ script: [say('Done.')] })
+    const events = await harness.run()
+    expect(events[0]).not.toHaveProperty('userSkill')
+    expect(harness.provider.requests()[0]?.messages.at(-1)).toMatchObject({ content: 'go' })
+  })
+})

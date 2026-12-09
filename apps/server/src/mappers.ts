@@ -87,13 +87,14 @@ export function toApiProjects(
 
 /** A skill as the app lists it; `problems` is there only for a skill that cannot be used. */
 export function toApiSkill(skill: SkillListing): SkillInfo {
-  const { name, description, source, folder, enabled } = skill
+  const { name, description, source, folder, enabled, trusted } = skill
   return {
     name,
     description,
     source,
     folder,
     enabled,
+    trusted,
     ...(skill.problems === undefined ? {} : { problems: [...skill.problems] }),
   }
 }

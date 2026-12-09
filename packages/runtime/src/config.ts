@@ -1,6 +1,7 @@
 import { isAbsolute } from 'node:path'
 import { z } from 'zod'
 import { RoleAssignmentsSchema } from '@sirus/router'
+import { MAX_SKILL_SETTING_ENTRIES } from './user-skills/skill-format.js'
 
 export const RUNTIME_KINDS = ['ollama', 'openai-compatible'] as const
 
@@ -92,7 +93,9 @@ export const SirusCoreConfigSchema = z.strictObject({
    */
   skills: z
     .strictObject({
-      disabled: z.array(z.string().min(1)).default([]),
+      disabled: z.array(z.string().min(1)).max(MAX_SKILL_SETTING_ENTRIES).default([]),
+      /** Ids of the projects whose own `.sirus/skills` the user trusts. */
+      trustedProjects: z.array(z.string().min(1)).max(MAX_SKILL_SETTING_ENTRIES).default([]),
       globalDir: z
         .string()
         .min(1)

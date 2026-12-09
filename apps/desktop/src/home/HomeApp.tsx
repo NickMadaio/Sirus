@@ -58,8 +58,9 @@ export function HomeApp({
   const projectId = session?.projectId ?? store.draftProjectId.value ?? GENERAL_PROJECT_ID
   const loadSkills = (id?: string) => store.client.skills(id)
   const skillsApi: SkillsApi = {
-    list: () => store.client.skills(projectId),
+    list: (id) => store.client.skills(id),
     create: (body) => store.client.createSkill(body),
+    projects: store.projectRows.value.map(({ id, name }) => ({ id, name })),
   }
   const chip = session === undefined ? null : chipFor(session.state)
 
@@ -190,7 +191,6 @@ export function HomeApp({
               <Thread
                 sessionId={selectedId}
                 turns={turns}
-                turnSkills={store.turnSkills.value}
                 onAnswer={(turnId, body) => void store.answer(turnId, body)}
                 onSuggest={(text) => void send({ text, skill: 'auto' })}
               />
@@ -213,6 +213,7 @@ export function HomeApp({
                 onSend={send}
                 loadSkills={loadSkills}
                 projectId={projectId}
+                sessionId={selectedId}
                 onStop={() => last !== null && void store.cancel(last.turnId)}
               />
             </>

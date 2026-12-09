@@ -83,6 +83,7 @@ async function* payloads(input: TurnInput, deps: TurnDeps): AsyncGenerator<TurnE
     model: input.model,
     text: input.text,
     ...(input.projectId === undefined ? {} : { projectId: input.projectId }),
+    ...(input.userSkill === undefined ? {} : { userSkill: input.userSkill }),
   }
   yield { type: 'turn.state', state: 'working' }
   yield* finish(ctx, yield* runSteps(ctx))

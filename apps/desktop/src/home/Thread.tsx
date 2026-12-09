@@ -15,8 +15,6 @@ interface Props {
   readonly turns: ThreadData
   readonly onAnswer: (turnId: string, body: AnswerBody) => void
   readonly onSuggest: (text: string) => void
-  /** The user skill a turn was sent with, by turn id. */
-  readonly turnSkills?: ReadonlyMap<string, string>
   /** Hour of day for the greeting; injectable for tests. */
   readonly hour?: number
 }
@@ -52,7 +50,7 @@ function Empty({
 }
 
 /** The centred reading column. Follows new content only while you are near the bottom. */
-export function Thread({ sessionId, turns, onAnswer, onSuggest, turnSkills, hour }: Props) {
+export function Thread({ sessionId, turns, onAnswer, onSuggest, hour }: Props) {
   const scroller = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
   const last = useRef(sessionId)
@@ -80,14 +78,7 @@ export function Thread({ sessionId, turns, onAnswer, onSuggest, turnSkills, hour
         {turns.length === 0 ? (
           <Empty onSuggest={onSuggest} hour={hour ?? new Date().getHours()} />
         ) : (
-          turns.map((view) => (
-            <TurnBlock
-              key={view.turnId}
-              view={view}
-              onAnswer={onAnswer}
-              skill={turnSkills?.get(view.turnId)}
-            />
-          ))
+          turns.map((view) => <TurnBlock key={view.turnId} view={view} onAnswer={onAnswer} />)
         )}
       </div>
     </div>

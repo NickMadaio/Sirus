@@ -44,8 +44,12 @@ export const TurnInputSchema = z.strictObject({
   model: ModelRefSchema,
   /** Earlier messages in the session, oldest first. Does not include `text`. */
   history: z.array(ChatMessageSchema),
-  /** The user's new message. */
+  /** The user's new message, as they wrote it: what the event log and the history keep. */
   text: z.string().min(1),
+  /** What the model reads instead of `text` (a `/name` taken off, say). Absent: `text`. */
+  modelText: z.string().min(1).optional(),
+  /** The user skill this turn follows. Only reported in `turn.started`; its text is in the prompt. */
+  userSkill: z.string().min(1).max(64).optional(),
   /** Extra instructions for this turn (a skill's guidance), added after the mode's own prompt. */
   systemPrompt: z.string().min(1).optional(),
   options: TurnOptionsSchema.optional(),

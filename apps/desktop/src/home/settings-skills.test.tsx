@@ -26,27 +26,52 @@ const skill = (name: string, extra: Partial<SkillInfo> = {}): SkillInfo => ({
   source: 'global',
   folder: `/Users/sam/SIRUS/Skills/${name}`,
   enabled: true,
+  trusted: true,
   ...extra,
 })
 
 const LIST: readonly SkillInfo[] = [
   skill('commit-message'),
-  skill('release-checklist', {
-    source: 'project',
-    folder: '/code/app/.sirus/skills/release-checklist',
-  }),
   skill('broken', { enabled: false, problems: ['description is missing.'] }),
 ]
 
-function api(list: readonly SkillInfo[] = LIST): SkillsApi & {
+const GLOBAL_DIR = '/Users/sam/SIRUS/Skills'
+const TRUST_MESSAGE = "Comes from this project's folder. Trust it to use it."
+
+/** The project's skill as the core lists it for the project: not usable until trusted. */
+const PROJECT_LIST: readonly SkillInfo[] = [
+  skill('release-checklist', {
+    source: 'project',
+    folder: '/code/app/.sirus/skills/release-checklist',
+    enabled: false,
+    trusted: false,
+    problems: [TRUST_MESSAGE],
+  }),
+]
+
+function api(
+  list: readonly SkillInfo[] = LIST,
+  projectList: readonly SkillInfo[] = PROJECT_LIST,
+): SkillsApi & {
   list: ReturnType<typeof vi.fn>
   create: ReturnType<typeof vi.fn>
 } {
   return {
-    list: vi.fn().mockResolvedValue(list),
+    list: vi.fn((id?: string) =>
+      Promise.resolve({
+        globalDir: GLOBAL_DIR,
+        skills: [...(id === undefined ? list : id === 'p1' ? projectList : [])],
+      }),
+    ),
     create: vi.fn((body: { name: string }) => Promise.resolve(skill(body.name))),
+    projects: [
+      { id: 'general', name: 'General' },
+      { id: 'p1', name: 'Site' },
+    ],
   }
 }
+
+const TRUSTED: Settings = { ...base, skills: { disabled: [], trustedProjects: ['p1'] } }
 
 async function open(
   settings: Settings = base,
@@ -59,13 +84,12 @@ async function open(
 }
 
 describe('Settings > Skills', () => {
-  it('lists skills with a badge and a switch, and the broken ones apart', async () => {
+  it('lists your skills with a badge and a switch, and the broken ones apart', async () => {
     await open()
     const list = await screen.findByRole('list', { name: 'Skills' })
     const rows = within(list).getAllByRole('listitem')
-    expect(rows).toHaveLength(2)
+    expect(rows).toHaveLength(1)
     expect(within(rows[0]!).getByText('Yours')).toBeTruthy()
-    expect(within(rows[1]!).getByText('Project')).toBeTruthy()
     expect(
       screen.getByRole('switch', { name: 'commit-message' }).getAttribute('aria-checked'),
     ).toBe('true')
@@ -74,9 +98,42 @@ describe('Settings > Skills', () => {
     expect(screen.queryByRole('switch', { name: 'broken' })).toBeNull()
   })
 
+  it('offers a trust switch for a project with skills, off, with its skill not usable yet', async () => {
+    await open()
+    const trust = await screen.findByRole('switch', { name: 'Trust skills from Site' })
+    expect(trust.getAttribute('aria-checked')).toBe('false')
+    expect(screen.getByText(TRUST_MESSAGE)).toBeTruthy()
+    expect(screen.queryByRole('switch', { name: 'release-checklist' })).toBeNull()
+    expect(screen.queryByRole('switch', { name: 'Trust skills from General' })).toBeNull()
+  })
+
+  it('trusting is a draft setting: Save sends it, Discard drops it', async () => {
+    const onSave = vi.fn().mockResolvedValue(null)
+    await open(base, api(), onSave)
+    fireEvent.click(await screen.findByRole('switch', { name: 'Trust skills from Site' }))
+    expect(
+      (await screen.findByRole('switch', { name: 'release-checklist' })).getAttribute(
+        'aria-checked',
+      ),
+    ).toBe('true')
+    fireEvent.click(screen.getByText('Discard'))
+    expect(
+      screen.getByRole('switch', { name: 'Trust skills from Site' }).getAttribute('aria-checked'),
+    ).toBe('false')
+    fireEvent.click(screen.getByRole('switch', { name: 'Trust skills from Site' }))
+    fireEvent.click(screen.getByText('Save'))
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ skills: { disabled: [], trustedProjects: ['p1'] } }),
+    )
+  })
+
   it('shows skills that are off in the settings as off, and saves the toggles', async () => {
     const onSave = vi.fn().mockResolvedValue(null)
-    await open({ ...base, skills: { disabled: ['release-checklist'] } }, api(), onSave)
+    await open(
+      { ...TRUSTED, skills: { disabled: ['release-checklist'], trustedProjects: ['p1'] } },
+      api(),
+      onSave,
+    )
     await screen.findByRole('switch', { name: 'commit-message' })
     expect(
       screen.getByRole('switch', { name: 'release-checklist' }).getAttribute('aria-checked'),
@@ -86,7 +143,9 @@ describe('Settings > Skills', () => {
     fireEvent.click(screen.getByRole('switch', { name: 'release-checklist' }))
     fireEvent.click(screen.getByText('Save'))
     expect(onSave).toHaveBeenCalledWith(
-      expect.objectContaining({ skills: { disabled: ['commit-message'] } }),
+      expect.objectContaining({
+        skills: { disabled: ['commit-message'], trustedProjects: ['p1'] },
+      }),
     )
   })
 
@@ -148,6 +207,15 @@ describe('Settings > Skills folder button', () => {
     await screen.findByRole('switch', { name: 'commit-message' })
     fireEvent.click(screen.getByRole('button', { name: 'Open skills folder' }))
     expect(await screen.findByText(/could not open the skills folder/)).toBeTruthy()
+  })
+
+  it('is there on a fresh install with no skills, and opens the folder the core named', async () => {
+    const revealFolder = vi.fn().mockResolvedValue(undefined)
+    window.__SIRUS__ = { revealFolder }
+    await open(base, api([], []))
+    await screen.findByText(/No skills yet/)
+    fireEvent.click(screen.getByRole('button', { name: 'Open skills folder' }))
+    expect(revealFolder).toHaveBeenCalledWith('/Users/sam/SIRUS/Skills')
   })
 
   it('is hidden without the shell hook', async () => {

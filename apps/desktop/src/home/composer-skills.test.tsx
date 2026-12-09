@@ -14,6 +14,7 @@ const skill = (name: string, extra: Partial<SkillInfo> = {}): SkillInfo => ({
   source: 'global',
   folder: `/Users/sam/SIRUS/Skills/${name}`,
   enabled: true,
+  trusted: true,
   ...extra,
 })
 
@@ -27,27 +28,35 @@ const LIST = [
 
 async function draw(overrides: Partial<Parameters<typeof Composer>[0]> = {}) {
   const onSend = vi.fn().mockResolvedValue(true)
-  const loadSkills = vi.fn().mockResolvedValue(LIST)
-  render(
-    h(Composer, {
-      running: false,
-      models: SEED_MODELS,
-      defaultModel: 'qwen3:32b',
-      defaultOrchestrator: false,
-      onSend,
-      onStop: vi.fn(),
-      loadSkills,
-      projectId: 'general',
-      ...overrides,
-    }),
-  )
+  const loadSkills = vi
+    .fn()
+    .mockResolvedValue({ globalDir: '/Users/sam/SIRUS/Skills', skills: LIST })
+  const props = {
+    running: false,
+    models: SEED_MODELS,
+    defaultModel: 'qwen3:32b',
+    defaultOrchestrator: false,
+    onSend,
+    onStop: vi.fn(),
+    loadSkills,
+    projectId: 'general',
+    ...overrides,
+  }
+  const view = render(h(Composer, props))
   await waitFor(() => {
-    expect(loadSkills).toHaveBeenCalled()
+    expect(props.loadSkills).toHaveBeenCalled()
   })
   // Let the list land in state.
   await Promise.resolve()
   await Promise.resolve()
-  return { onSend, loadSkills, box: screen.getByLabelText<HTMLTextAreaElement>('Message') }
+  return {
+    onSend,
+    loadSkills: props.loadSkills as ReturnType<typeof vi.fn>,
+    box: screen.getByLabelText<HTMLTextAreaElement>('Message'),
+    rerender: (next: Partial<Parameters<typeof Composer>[0]>) => {
+      view.rerender(h(Composer, { ...props, ...next }))
+    },
+  }
 }
 
 const type = (box: HTMLTextAreaElement, text: string): void => {
@@ -170,23 +179,60 @@ describe('Composer slash suggestions', () => {
     expect(box.getAttribute('aria-controls')).toBeNull()
   })
 
-  it('a plain /name and Enter sends it as that skill', async () => {
+  it('sends a plain /name untouched: the core takes it off and names the skill', async () => {
     const { onSend, box } = await draw()
     type(box, '/commit-message')
     fireEvent.keyDown(box, { key: 'Enter' })
+    expect(onSend.mock.calls[0]?.[0]).toMatchObject({ text: '/commit-message' })
+    expect(onSend.mock.calls[0]?.[0]).not.toHaveProperty('userSkill')
+  })
+
+  it('sends /name with words untouched too', async () => {
+    const { onSend, box } = await draw()
+    type(box, '/code-review the last change')
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(onSend.mock.calls[0]?.[0]).toMatchObject({ text: '/code-review the last change' })
+    expect(onSend.mock.calls[0]?.[0]).not.toHaveProperty('userSkill')
+  })
+
+  it('keeps a chip and a typed /same-name as they are: the core strips it', async () => {
+    const { onSend, box } = await draw()
+    fireEvent.click(screen.getByRole('button', { name: 'Mode and options' }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /commit-message/ }))
+    type(box, '/commit-message now')
+    fireEvent.keyDown(box, { key: 'Enter' })
     expect(onSend.mock.calls[0]?.[0]).toMatchObject({
-      text: 'Use the commit-message skill.',
+      text: '/commit-message now',
       userSkill: 'commit-message',
     })
   })
 
-  it('/name with words sends the words and the skill', async () => {
-    const { onSend, box } = await draw()
-    type(box, '/code-review the last change')
-    fireEvent.keyDown(box, { key: 'Enter' })
-    expect(onSend.mock.calls[0]?.[0]).toMatchObject({
-      text: 'the last change',
-      userSkill: 'code-review',
+  it('drops the chip when the chat or project changes', async () => {
+    const { rerender } = await draw({ sessionId: 's1', projectId: 'p1' })
+    fireEvent.click(screen.getByRole('button', { name: 'Mode and options' }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /commit-message/ }))
+    expect(screen.getByRole('group', { name: 'Skill: commit-message' })).toBeTruthy()
+    rerender({ sessionId: 's2', projectId: 'p1' })
+    await waitFor(() => {
+      expect(screen.queryByRole('group', { name: 'Skill: commit-message' })).toBeNull()
+    })
+  })
+
+  it('drops the chip when the skill is no longer in the list', async () => {
+    const loadSkills = vi
+      .fn()
+      .mockResolvedValueOnce({ globalDir: '/g', skills: LIST })
+      .mockResolvedValue({
+        globalDir: '/g',
+        skills: LIST.filter((s) => s.name !== 'commit-message'),
+      })
+    await draw({ loadSkills })
+    fireEvent.click(screen.getByRole('button', { name: 'Mode and options' }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /commit-message/ }))
+    expect(screen.getByRole('group', { name: 'Skill: commit-message' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Mode and options' }))
+    await waitFor(() => {
+      expect(screen.queryByRole('group', { name: 'Skill: commit-message' })).toBeNull()
     })
   })
 

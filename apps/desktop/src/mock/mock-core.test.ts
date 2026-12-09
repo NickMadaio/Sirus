@@ -262,13 +262,16 @@ describe('mock unloadModel', () => {
 describe('skills in the mock core', () => {
   it('lists, creates and follows the disabled setting', async () => {
     const core = createMockCore({ speed: Infinity, empty: true })
-    expect((await core.skills()).map((s) => s.name)).toContain('weekly-review')
+    expect((await core.skills()).skills.map((s) => s.name)).toContain('weekly-review')
     await core.createSkill({ name: 'mine', description: 'Mine.' })
-    expect((await core.skills()).map((s) => s.name)).toContain('mine')
+    expect((await core.skills()).skills.map((s) => s.name)).toContain('mine')
     await expect(core.createSkill({ name: 'mine', description: 'again' })).rejects.toMatchObject({
       status: 409,
     })
-    await core.putSettings({ ...(await core.settings()), skills: { disabled: ['mine'] } })
-    expect((await core.skills()).find((s) => s.name === 'mine')?.enabled).toBe(false)
+    await core.putSettings({
+      ...(await core.settings()),
+      skills: { disabled: ['mine'], trustedProjects: [] },
+    })
+    expect((await core.skills()).skills.find((s) => s.name === 'mine')?.enabled).toBe(false)
   })
 })

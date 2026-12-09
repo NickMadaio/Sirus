@@ -157,7 +157,8 @@ export function createHandlers(deps: HandlerDeps): Record<RouteName, Handler> {
     },
     skills: async (input) => {
       const { projectId } = input.query as { projectId?: string }
-      return (await core.skills.list(projectId)).map(toApiSkill)
+      const { globalDir, skills } = await core.skills.list(projectId)
+      return { globalDir, skills: skills.map(toApiSkill) }
     },
     createSkill: async (input) =>
       toApiSkill(await core.skills.create(input.body as CreateSkillBody)),

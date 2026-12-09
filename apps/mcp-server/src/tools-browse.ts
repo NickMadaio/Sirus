@@ -113,12 +113,13 @@ function registerSkills(server: McpServer, core: SirusCore): void {
       description:
         "List the user's SIRUS skills (instruction folders with a SKILL.md): name, description, " +
         "where it came from ('global' or 'project'), whether it is on, and what is wrong with a " +
-        "skill that cannot be used. Pass projectId to include that project's own skills.",
+        "skill that cannot be used, and a project skill that is not trusted yet. Pass projectId to include that project's own skills.",
       inputSchema: z.strictObject({ projectId: z.string().min(1).optional() }),
     },
     async ({ projectId }) => {
       try {
-        return okResult({ skills: await core.skills.list(projectId) })
+        const { globalDir, skills } = await core.skills.list(projectId)
+        return okResult({ globalDir, skills })
       } catch (error) {
         return errorResult(error)
       }

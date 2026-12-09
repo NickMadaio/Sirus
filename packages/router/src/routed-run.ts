@@ -196,6 +196,7 @@ function* opening(ctx: Ctx): Generator<TurnEvent> {
     model: input.model,
     text: input.text,
     ...(input.projectId === undefined ? {} : { projectId: input.projectId }),
+    ...(input.userSkill === undefined ? {} : { userSkill: input.userSkill }),
   })
   yield ctx.stamp({ type: 'turn.state', state: 'working' })
   for (const text of ctx.plan.notes ?? []) yield note(ctx, text)

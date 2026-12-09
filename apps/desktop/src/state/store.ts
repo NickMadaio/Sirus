@@ -54,8 +54,6 @@ export interface Store {
   newSession(projectId?: string): Promise<SessionSummary | null>
   /** Resolves true when the turn started; false (with `error` set) when it did not. */
   send(sessionId: string, body: StartTurnBody): Promise<boolean>
-  /** The user skill each turn started here was sent with, by turn id (for the prompt's chip). */
-  readonly turnSkills: Signal<ReadonlyMap<string, string>>
   answer(turnId: string, body: AnswerBody): Promise<void>
   cancel(turnId: string): Promise<void>
   moveSession(id: string, projectId: string): Promise<void>
@@ -136,7 +134,6 @@ export function createStore(client: AppClient, options: StoreOptions = {}): Stor
   const draftProjectId = signal<string | null>(null)
   const connection = signal<StreamStatus>('connecting')
   const error = signal<string | null>(null)
-  const turnSkills = signal<ReadonlyMap<string, string>>(new Map())
   /** Chats deleted here: a late update for one must not bring it back. */
   const deleted = new Set<string>()
   /** Live events that arrive while a session's history is still loading. */
@@ -271,7 +268,6 @@ export function createStore(client: AppClient, options: StoreOptions = {}): Stor
     draftProjectId,
     connection,
     error,
-    turnSkills,
     projectRows,
     needsYouSessions,
 
@@ -340,11 +336,7 @@ export function createStore(client: AppClient, options: StoreOptions = {}): Stor
 
     send: (sessionId, body) =>
       guardOk(async () => {
-        const started = await client.startTurn(sessionId, body)
-        const skill = body.userSkill
-        if (skill !== undefined) {
-          turnSkills.value = new Map([...turnSkills.value, [started.turnId, skill]])
-        }
+        await client.startTurn(sessionId, body)
       }),
 
     answer: (turnId, body) =>

@@ -2,7 +2,7 @@
 //
 // The page names a folder, but this opens it only if the core lists it: as a project's folder
 // (GET /api/projects), as a skill's folder, or as the folder the user's own skills live in
-// (GET /api/skills), and it is a real directory, so a compromised page cannot use the command
+// (GET /api/skills), and it is a real directory (a skills folder: not a link), so a compromised page cannot use the command
 // to open arbitrary files or programs.
 use std::path::Path;
 use std::time::Duration;
@@ -27,31 +27,25 @@ pub fn parse_project_folders(body: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// The parent of a path, in either separator style, or None when there is no parent.
-fn parent_of(path: &str) -> Option<&str> {
-    let cut = path.rfind(['/', '\\'])?;
-    (cut > 0).then(|| &path[..cut])
-}
-
-/// Every folder in the body of `GET /api/skills`: each skill's own folder, and the folder that
-/// holds the user's own (global) skills, so "Open skills folder" can show it.
+/// Every folder in the body of `GET /api/skills` (`{ globalDir, skills: [...] }`): the folder the
+/// user's own skills live in, and each listed skill's own folder. Nothing is inferred from them.
 pub fn parse_skill_folders(body: &str) -> Vec<String> {
     let Ok(json) = serde_json::from_str::<Value>(body) else { return Vec::new() };
-    let Some(skills) = json.as_array() else { return Vec::new() };
-    let mut folders: Vec<String> = Vec::new();
-    for skill in skills {
-        let Some(folder) = skill.get("folder").and_then(Value::as_str).filter(|f| !f.is_empty())
-        else {
-            continue;
-        };
-        folders.push(folder.to_owned());
-        if skill.get("source").and_then(Value::as_str) == Some("global") {
-            if let Some(parent) = parent_of(folder) {
-                folders.push(parent.to_owned());
-            }
-        }
-    }
-    folders
+    let global = json.get("globalDir").and_then(Value::as_str);
+    let skills = json.get("skills").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]);
+    global
+        .into_iter()
+        .chain(skills.iter().filter_map(|skill| skill.get("folder").and_then(Value::as_str)))
+        .filter(|folder| !folder.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The folders the core lists, by kind: a skill folder may not be (or sit behind) a link.
+#[derive(Default)]
+pub struct Listed {
+    pub projects: Vec<String>,
+    pub skills: Vec<String>,
 }
 
 fn fetch_listed(
@@ -71,25 +65,29 @@ fn fetch_listed(
 
 /// The project folders and the skills folders the core lists. A skills list that cannot be read
 /// does not stop a project folder from opening.
-fn fetch_revealable(info: &CoreInfo) -> Result<Vec<String>, String> {
-    let mut listed = fetch_listed(info, "/api/projects", parse_project_folders)?;
-    if let Ok(skills) = fetch_listed(info, "/api/skills", parse_skill_folders) {
-        listed.extend(skills);
-    }
-    Ok(listed)
+fn fetch_revealable(info: &CoreInfo) -> Result<Listed, String> {
+    let projects = fetch_listed(info, "/api/projects", parse_project_folders)?;
+    let skills = fetch_listed(info, "/api/skills", parse_skill_folders).unwrap_or_default();
+    Ok(Listed { projects, skills })
 }
 
-/// The folder to reveal, or why not.
-pub fn checked_project_folder<'a>(path: &'a str, listed: &[String]) -> Result<&'a Path, String> {
-    if !listed.iter().any(|folder| folder == path) {
-        return Err("That folder is not one of your projects.".to_string());
-    }
+/// The folder to reveal, or why not. A project folder must be listed and a directory. A skills
+/// folder must be exactly one the core listed, a directory, and its real path must be the listed
+/// one, so a link (or a link in its path) is refused.
+pub fn checked_folder<'a>(path: &'a str, listed: &Listed) -> Result<&'a Path, String> {
     let folder = Path::new(path);
-    if folder.is_dir() {
-        Ok(folder)
-    } else {
-        Err(format!("The folder {path} is not available (is the drive connected?)."))
+    let is_project = listed.projects.iter().any(|entry| entry == path);
+    let is_skills = listed.skills.iter().any(|entry| entry == path);
+    if !is_project && !is_skills {
+        return Err("That folder is not one of your projects or skills.".to_string());
     }
+    if !folder.is_dir() {
+        return Err(format!("The folder {path} is not available (is the drive connected?)."));
+    }
+    if !is_project && std::fs::canonicalize(folder).ok().as_deref() != Some(folder) {
+        return Err("That skills folder is a link, so it was not opened.".to_string());
+    }
+    Ok(folder)
 }
 
 #[tauri::command]
@@ -103,7 +101,7 @@ pub async fn reveal_folder(
     let listed = tauri::async_runtime::spawn_blocking(move || fetch_revealable(&info))
         .await
         .map_err(|e| e.to_string())??;
-    checked_project_folder(&path, &listed)?;
+    checked_folder(&path, &listed)?;
     app.shell().open(path, None).map_err(|e| e.to_string())
 }
 
@@ -118,29 +116,24 @@ mod tests {
     }
 
     #[test]
-    fn reads_skill_folders_and_the_folder_that_holds_the_users_own() {
-        let body = r#"[
+    fn reads_the_global_folder_and_each_skill_folder_and_nothing_else() {
+        let body = r#"{"globalDir":"/Users/x/SIRUS/Skills","skills":[
             {"name":"a","source":"global","folder":"/Users/x/SIRUS/Skills/a"},
             {"name":"b","source":"project","folder":"/code/app/.sirus/skills/b"},
             {"name":"c","source":"global","folder":""},
             {"name":"d"}
-        ]"#;
+        ]}"#;
         assert_eq!(
             parse_skill_folders(body),
-            [
-                "/Users/x/SIRUS/Skills/a",
-                "/Users/x/SIRUS/Skills",
-                "/code/app/.sirus/skills/b"
-            ]
+            ["/Users/x/SIRUS/Skills", "/Users/x/SIRUS/Skills/a", "/code/app/.sirus/skills/b"]
         );
     }
 
     #[test]
-    fn a_windows_skill_folder_has_its_parent_too() {
-        let body = r#"[{"source":"global","folder":"C:\\Users\\x\\SIRUS\\Skills\\a"}]"#;
+    fn a_fresh_install_still_lists_the_global_folder() {
         assert_eq!(
-            parse_skill_folders(body),
-            ["C:\\Users\\x\\SIRUS\\Skills\\a", "C:\\Users\\x\\SIRUS\\Skills"]
+            parse_skill_folders(r#"{"globalDir":"/Users/x/SIRUS/Skills","skills":[]}"#),
+            ["/Users/x/SIRUS/Skills"]
         );
     }
 
@@ -148,7 +141,8 @@ mod tests {
     fn an_odd_skills_reply_lists_nothing() {
         assert!(parse_skill_folders("nope").is_empty());
         assert!(parse_skill_folders("{}").is_empty());
-        assert!(parse_skill_folders(r#"[{"source":"global","folder":"/"}]"#).len() == 1);
+        assert!(parse_skill_folders(r#"[{"source":"global","folder":"/x/Skills/a"}]"#).is_empty());
+        assert!(parse_skill_folders(r#"{"globalDir":""}"#).is_empty());
     }
 
     #[test]
@@ -158,18 +152,59 @@ mod tests {
         assert!(parse_project_folders(r#"[{"folder":""}]"#).is_empty());
     }
 
+    fn real_temp() -> std::path::PathBuf {
+        std::fs::canonicalize(std::env::temp_dir()).unwrap()
+    }
+
     #[test]
     fn only_a_listed_real_directory_may_be_revealed() {
-        let here = std::env::temp_dir();
+        let here = real_temp();
         let text = here.to_str().unwrap().to_string();
-        assert!(checked_project_folder(&text, &[text.clone()]).is_ok());
-        assert!(checked_project_folder(&text, &["/elsewhere".to_string()]).is_err());
+        let projects = Listed { projects: vec![text.clone()], skills: vec![] };
+        assert!(checked_folder(&text, &projects).is_ok());
+        let elsewhere = Listed { projects: vec!["/elsewhere".to_string()], skills: vec![] };
+        assert!(checked_folder(&text, &elsewhere).is_err());
         let gone = "/definitely/not/here".to_string();
-        assert!(checked_project_folder(&gone, &[gone.clone()]).is_err());
+        let listed_gone = Listed { projects: vec![gone.clone()], skills: vec![] };
+        assert!(checked_folder(&gone, &listed_gone).is_err());
         let file = here.join("sirus-reveal-test-file");
         std::fs::write(&file, "x").unwrap();
         let file_text = file.to_str().unwrap().to_string();
-        assert!(checked_project_folder(&file_text, &[file_text.clone()]).is_err());
+        let listed_file = Listed { projects: vec![file_text.clone()], skills: vec![] };
+        assert!(checked_folder(&file_text, &listed_file).is_err());
         let _ = std::fs::remove_file(file);
+    }
+
+    #[test]
+    fn a_skills_folder_is_opened_only_when_listed_exactly() {
+        let dir = real_temp().join("sirus-reveal-skills-exact");
+        std::fs::create_dir_all(dir.join("a")).unwrap();
+        let text = dir.to_str().unwrap().to_string();
+        let child = dir.join("a").to_str().unwrap().to_string();
+        let listed = Listed { projects: vec![], skills: vec![text.clone()] };
+        assert!(checked_folder(&text, &listed).is_ok());
+        // A folder inside a listed one, or the parent of a listed one, is not listed.
+        assert!(checked_folder(&child, &listed).is_err());
+        let parent = real_temp().to_str().unwrap().to_string();
+        assert!(checked_folder(&parent, &listed).is_err());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_skills_folder_is_refused() {
+        let base = real_temp().join("sirus-reveal-skills-link");
+        let real = base.join("real");
+        let link = base.join("link");
+        std::fs::create_dir_all(&real).unwrap();
+        let _ = std::fs::remove_file(&link);
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        let text = link.to_str().unwrap().to_string();
+        let listed = Listed { projects: vec![], skills: vec![text.clone()] };
+        assert!(checked_folder(&text, &listed).is_err());
+        let real_text = real.to_str().unwrap().to_string();
+        let listed_real = Listed { projects: vec![], skills: vec![real_text.clone()] };
+        assert!(checked_folder(&real_text, &listed_real).is_ok());
+        let _ = std::fs::remove_dir_all(base);
     }
 }

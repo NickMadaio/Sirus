@@ -154,15 +154,6 @@ describe('store', () => {
     expect(saveErrorMessage('odd')).toBe('Something went wrong')
   })
 
-  it('remembers which skill a turn was sent with', async () => {
-    const store = make()
-    await store.refresh()
-    const created = await store.newSession()
-    await store.send(created!.id, { text: 'hi', userSkill: 'commit-message' })
-    await store.send('s_seed_3', { text: 'no skill' })
-    expect([...store.turnSkills.value.values()]).toEqual(['commit-message'])
-  })
-
   it('surfaces errors and clears them on the next success', async () => {
     const store = make({
       startTurn: () => Promise.reject(new AppApiError('turn_running', 'Busy', 409)),

@@ -235,17 +235,35 @@ describe('createAppClient skills', () => {
     source: 'global' as const,
     folder: '/h/SIRUS/Skills/weekly-review',
     enabled: true,
+    trusted: true,
   }
 
   it('lists skills, with the project filter when given', async () => {
-    const { fetch, calls } = fakeFetch(200, [info, { ...info, name: 'bad', problems: ['no'] }])
+    const body = {
+      globalDir: '/h/SIRUS/Skills',
+      skills: [info, { ...info, name: 'bad', problems: ['no'] }],
+    }
+    const { fetch, calls } = fakeFetch(200, body)
     const client = createAppClient({ ...base, fetch })
-    expect(await client.skills()).toHaveLength(2)
+    const listed = await client.skills()
+    expect(listed.globalDir).toBe('/h/SIRUS/Skills')
+    expect(listed.skills).toHaveLength(2)
     await client.skills('proj 1')
     expect(calls.map((c) => c.url.replace(base.baseUrl, ''))).toEqual([
       '/api/skills',
       '/api/skills?projectId=proj+1',
     ])
+  })
+
+  it('refuses the old bare-list reply and a skill without trusted', async () => {
+    const old = createAppClient({ ...base, fetch: fakeFetch(200, [info]).fetch })
+    await expect(old.skills()).rejects.toThrow()
+    const untyped = { ...info, trusted: undefined }
+    const missing = createAppClient({
+      ...base,
+      fetch: fakeFetch(200, { globalDir: '/g', skills: [untyped] }).fetch,
+    })
+    await expect(missing.skills()).rejects.toThrow()
   })
 
   it('creates a skill and refuses a bad name before sending', async () => {

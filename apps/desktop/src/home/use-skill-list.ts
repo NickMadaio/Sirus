@@ -1,7 +1,7 @@
-import type { SkillInfo } from '@sirus/app-api'
+import type { SkillInfo, SkillsResponse } from '@sirus/app-api'
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
 
-export type LoadSkills = (projectId?: string) => Promise<readonly SkillInfo[]>
+export type LoadSkills = (projectId?: string) => Promise<SkillsResponse>
 
 /**
  * The skills for a chat's project. Loaded when the project changes and again on `refresh` (the
@@ -21,7 +21,7 @@ export function useSkillList(load: LoadSkills | undefined, projectId: string | u
     const mine = latest.current
     run(projectId).then(
       (next) => {
-        if (mine === latest.current) setSkills(next)
+        if (mine === latest.current) setSkills(next.skills)
       },
       () => undefined,
     )

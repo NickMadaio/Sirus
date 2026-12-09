@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { tempDir } from '../testing/harness.js'
@@ -28,6 +28,44 @@ describe('creating a skill', () => {
       details: { conflict: true },
     })
     expect(existsSync(join(dir, 'b', 'SKILL.md'))).toBe(false)
+  })
+
+  it('leaves no temporary folder behind, and the skill appears whole', async () => {
+    const dir = tempDir('new-skill-clean')
+    await writeNewSkill(dir, { name: 'a', description: 'one' })
+    expect(readdirSync(dir)).toEqual(['a'])
+  })
+
+  it.runIf(process.getuid?.() !== 0)(
+    'cleans up and gives a plain message when the folder cannot be written',
+    async () => {
+      const dir = tempDir('new-skill-readonly')
+      chmodSync(dir, 0o500)
+      try {
+        const failure = await writeNewSkill(dir, { name: 'a', description: 'one' }).catch(
+          (error: unknown) => error,
+        )
+        expect(failure).toMatchObject({ code: 'internal' })
+        const { message } = failure as Error
+        expect(message).toMatch(/isn't allowed to write/)
+        expect(message).not.toContain(dir)
+        expect(message).not.toContain('EACCES')
+      } finally {
+        chmodSync(dir, 0o700)
+      }
+      expect(readdirSync(dir)).toEqual([])
+    },
+  )
+
+  it('names a skills path that is a file, without the raw error', async () => {
+    const parent = tempDir('new-skill-file')
+    const file = join(parent, 'Skills')
+    writeFileSync(file, 'x')
+    const failure = await writeNewSkill(file, { name: 'a', description: 'one' }).catch(
+      (error: unknown) => error as Error,
+    )
+    expect(failure).toBeInstanceOf(Error)
+    expect((failure as Error).message).not.toContain(parent)
   })
 
   it('validates the name and description', () => {

@@ -6,7 +6,7 @@ import { ModelPicker } from './ModelPicker.js'
 import { PlusMenu } from './plus-menu.js'
 import { SKILL_META, SkillIcon } from './skill-meta.js'
 import { fitHeight, watchWidth } from './composer-grow.js'
-import { readSlash, usableSkills } from './skill-rules.js'
+import { usableSkills } from './skill-rules.js'
 import { optionId, SlashPopover } from './slash-popover.js'
 import { useSkillList, type LoadSkills } from './use-skill-list.js'
 import { useSlash } from './use-slash.js'
@@ -28,6 +28,8 @@ interface Props {
   readonly loadSkills?: LoadSkills
   /** The project the chat belongs to, for its own skills. */
   readonly projectId?: string
+  /** The open chat: a skill picked for one chat is not carried to another. */
+  readonly sessionId?: string | null
 }
 
 /** Pure: the request body the composer sends. */
@@ -57,6 +59,7 @@ export function Composer({
   onStop,
   loadSkills,
   projectId,
+  sessionId,
 }: Props) {
   const [text, setText] = useState('')
   const [skill, setSkill] = useState<Skill>('auto')
@@ -69,6 +72,17 @@ export function Composer({
   const field = useRef<HTMLTextAreaElement>(null)
   const sending = useRef(false)
   const canSend = text.trim() !== '' && !running
+
+  // A skill picked for one chat or project is dropped when the chat or project changes, and when
+  // the skill is no longer in the list (it was removed, switched off, or lost its trust).
+  useEffect(() => {
+    setUserSkill(undefined)
+  }, [projectId, sessionId])
+  useEffect(() => {
+    setUserSkill((now) =>
+      now === undefined || usable.some((s) => s.name === now) ? now : undefined,
+    )
+  }, [skills])
 
   useEffect(() => {
     if (field.current !== null) fitHeight(field.current, MAX_FIELD_HEIGHT)
@@ -86,20 +100,18 @@ export function Composer({
     if (!canSend || sending.current) return
     const sent = text
     const sentSkill = userSkill
-    // A typed `/name more words` is sent as the skill plus the words.
-    const slashed = sentSkill === undefined ? readSlash(sent, usable) : { text: sent }
-    const named = sentSkill ?? slashed.userSkill
+    // The text goes as typed: the core takes a leading `/name` off, and the chip is the userSkill.
     sending.current = true
     setText('')
     setUserSkill(undefined)
     void Promise.resolve(
       onSend(
         buildTurnBody(
-          slashed.text,
+          sent,
           skill,
           model ?? defaultModel,
           orchestrator ?? defaultOrchestrator,
-          named,
+          sentSkill,
         ),
       ),
     )

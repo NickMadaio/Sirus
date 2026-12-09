@@ -380,6 +380,7 @@ export function assemble(config: SirusCoreConfig, deps: SirusCoreDeps = {}): Ass
       globalDir:
         config.skills?.globalDir ?? globalSkillsDir(platform.env.HOME ?? platform.os.homeDir),
       disabled: config.skills?.disabled ?? [],
+      trustedProjects: config.skills?.trustedProjects ?? [],
       now: () => clock.now(),
     }),
     memory: createMemoryKit({

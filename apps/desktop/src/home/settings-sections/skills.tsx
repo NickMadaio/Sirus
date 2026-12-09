@@ -6,7 +6,8 @@ import { NewSkillCard } from '../new-skill-card.js'
 import { abbreviateHome } from '../project-paths.js'
 import { disabledSkills, withSkillOn } from '../settings-edit.js'
 import { BrokenRow, SkillRow } from '../skill-rows.js'
-import { skillsDirLabel, skillsDirOf } from '../skill-rules.js'
+import { ProjectSkillsGroup } from '../skill-project-group.js'
+import { skillsDirLabel } from '../skill-rules.js'
 import { useSkillsSource } from '../use-skills-source.js'
 import { PrivacyNote, SettingsCard } from '../settings-parts.js'
 import type { SectionProps } from './types.js'
@@ -72,8 +73,9 @@ export function SkillsSection({ draft, onChange, skillsApi }: SectionProps) {
     )
   }
   const skills = state.status === 'ready' ? state.skills : []
+  const projects = state.status === 'ready' ? state.projects : []
   const reveal = bridge().revealFolder
-  const dir = skillsDirOf(skills)
+  const dir = state.status === 'ready' ? state.globalDir : null
   return (
     <SettingsCard
       title="Your skills"
@@ -92,11 +94,13 @@ export function SkillsSection({ draft, onChange, skillsApi }: SectionProps) {
           <PlusIcon size={13} />
           New skill…
         </button>
-        {reveal !== undefined && dir !== null && (
+        {reveal !== undefined && (
           <button
             type="button"
             class="pill pill-quiet"
+            disabled={dir === null}
             onClick={() => {
+              if (dir === null) return
               reveal(dir).catch(() => {
                 setNote('SIRUS could not open the skills folder.')
               })
@@ -137,10 +141,13 @@ export function SkillsSection({ draft, onChange, skillsApi }: SectionProps) {
       )}
       {state.status === 'ready' &&
         (skills.length === 0 ? (
-          <Empty dir={skillsDirLabel(skills)} />
+          <Empty dir={skillsDirLabel(dir)} />
         ) : (
           <SkillList skills={skills} draft={draft} onChange={onChange} />
         ))}
+      {projects.map((project) => (
+        <ProjectSkillsGroup key={project.id} project={project} draft={draft} onChange={onChange} />
+      ))}
       <PrivacyNote>
         Skills are plain text on your Mac. SIRUS never runs a script in one without asking.
       </PrivacyNote>

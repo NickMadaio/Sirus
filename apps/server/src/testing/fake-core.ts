@@ -183,7 +183,7 @@ export function createFakeCore(): FakeCore {
   return {
     projects,
     skills: {
-      list: () => Promise.resolve(skills),
+      list: () => Promise.resolve({ globalDir: `${FAKE_HOME}/SIRUS/Skills`, skills }),
       create: (input) => {
         if (skills.some((skill) => skill.name === input.name)) {
           return Promise.reject(
@@ -198,6 +198,7 @@ export function createFakeCore(): FakeCore {
           source: 'global',
           folder: `${FAKE_HOME}/SIRUS/Skills/${input.name}`,
           enabled: true,
+          trusted: true,
         }
         skills = [...skills, made]
         calls = [...calls, { method: 'createSkill', args: [input] }]

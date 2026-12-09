@@ -137,6 +137,7 @@ describe('PlusMenu skills', () => {
       source: 'global' as const,
       folder: '/x/commit-message',
       enabled: true,
+      trusted: true,
     },
   ]
 

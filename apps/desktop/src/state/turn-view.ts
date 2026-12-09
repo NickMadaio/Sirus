@@ -67,6 +67,8 @@ export interface TurnView {
   /** Seq of the last event applied; later duplicates are ignored. */
   readonly seq: number
   readonly prompt: string
+  /** The user skill the turn followed (from `turn.started`), if any. */
+  readonly userSkill?: string | undefined
   readonly mode: 'chat' | 'work'
   readonly model: string
   readonly startedAt: string

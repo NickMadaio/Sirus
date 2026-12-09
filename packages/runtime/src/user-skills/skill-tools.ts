@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { defineTool, toolError, toolOk, type ToolDefinition } from '@sirus/contracts'
 import type { LoadedSkill } from './skill-format.js'
+import { refusalFor, type SkillSnapshot } from './skill-store.js'
 import { listSkillFiles, readSkillFile } from './skill-files.js'
 
 const MAX_NAMES_SHOWN = 30
@@ -8,8 +9,8 @@ const MAX_NAMES_SHOWN = 30
 export interface SkillToolsInput {
   /** The skills the model may use this turn (enabled ones). */
   readonly skills: readonly LoadedSkill[]
-  /** Names that exist but are switched off. */
-  readonly disabled: ReadonlySet<string>
+  /** Everything found, to say why a skill that is not usable is not. */
+  readonly snapshot: SkillSnapshot
 }
 
 type Found =
@@ -19,10 +20,11 @@ type Found =
 function find(input: SkillToolsInput, name: string): Found {
   const skill = input.skills.find((candidate) => candidate.name === name)
   if (skill !== undefined) return { skill }
-  if (input.disabled.has(name)) return { message: `The skill "${name}" is switched off.` }
+  const refusal = refusalFor(input.snapshot, name) ?? `No skill named ${name}.`
+  if (!refusal.startsWith('No skill named')) return { message: refusal }
   const names = input.skills.slice(0, MAX_NAMES_SHOWN).map((entry) => entry.name)
   const known = names.length === 0 ? 'There are no skills.' : `Skills: ${names.join(', ')}.`
-  return { message: `No skill named "${name}". ${known}` }
+  return { message: `${refusal} ${known}` }
 }
 
 const NameInput = z.strictObject({ name: z.string().min(1).describe('The skill name') })

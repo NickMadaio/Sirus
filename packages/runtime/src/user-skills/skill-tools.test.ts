@@ -3,7 +3,8 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { ToolDefinition } from '@sirus/contracts'
 import { tempDir } from '../testing/harness.js'
-import type { LoadedSkill } from './skill-format.js'
+import { UNTRUSTED_PROJECT_MESSAGE, type LoadedSkill } from './skill-format.js'
+import type { SkillSnapshot } from './skill-store.js'
 import { refusePath } from './skill-files.js'
 import { createSkillTools } from './skill-tools.js'
 
@@ -40,8 +41,21 @@ async function run(tool: ToolDefinition | undefined, input: unknown) {
   return tool.run(input, ctx)
 }
 
-function tools(disabled: string[] = []) {
-  const list = createSkillTools({ skills: [makeSkill()], disabled: new Set(disabled) })
+const snapshot = (skills: LoadedSkill[], extra: Partial<SkillSnapshot> = {}): SkillSnapshot => ({
+  skills,
+  broken: [],
+  untrusted: [],
+  disabled: new Set(),
+  ...extra,
+})
+
+function tools(extra: Partial<SkillSnapshot> = {}) {
+  const demo = makeSkill()
+  const off = { ...demo, name: 'off' }
+  const list = createSkillTools({
+    skills: [demo],
+    snapshot: snapshot([demo, off], { disabled: new Set(['off']), ...extra }),
+  })
   return {
     use: list.find((t) => t.spec.name === 'use_skill'),
     read: list.find((t) => t.spec.name === 'read_skill_file'),
@@ -50,7 +64,7 @@ function tools(disabled: string[] = []) {
 
 describe('skill tools', () => {
   it('offers nothing without skills', () => {
-    expect(createSkillTools({ skills: [], disabled: new Set() })).toEqual([])
+    expect(createSkillTools({ skills: [], snapshot: snapshot([]) })).toEqual([])
   })
 
   it('are read-only and low risk', () => {
@@ -75,13 +89,38 @@ describe('skill tools', () => {
   })
 
   it('use_skill refuses unknown and disabled skills', async () => {
-    const { use } = tools(['off'])
+    const { use } = tools()
     const unknown = await run(use, { name: 'nope' })
     expect(unknown.ok).toBe(false)
+    expect(unknown.content).toContain('No skill named nope.')
     expect(unknown.content).toContain('demo')
     const off = await run(use, { name: 'off' })
     expect(off.ok).toBe(false)
-    expect(off.content).toContain('switched off')
+    expect(off.content).toContain('The skill off is switched off in Settings.')
+  })
+
+  it('says why a broken or untrusted skill is refused, each in its own words', async () => {
+    const { use, read } = tools({
+      broken: [
+        {
+          valid: false,
+          name: 'bad',
+          source: 'global',
+          folder: '/x/bad',
+          problems: ['no frontmatter.'],
+        },
+      ],
+      untrusted: [
+        { valid: false, name: 'theirs', source: 'project', folder: '/p/theirs', problems: [] },
+      ],
+    })
+    expect((await run(use, { name: 'bad' })).content).toContain(
+      "The skill bad couldn't be loaded: no frontmatter.",
+    )
+    expect((await run(use, { name: 'theirs' })).content).toContain(UNTRUSTED_PROJECT_MESSAGE)
+    expect((await run(read, { name: 'theirs', path: 'a' })).content).toContain(
+      UNTRUSTED_PROJECT_MESSAGE,
+    )
   })
 
   it('read_skill_file reads a text file inside the folder, untrusted', async () => {
@@ -121,7 +160,7 @@ describe('skill tools', () => {
 
   it('use_skill says when a skill has no body or files', async () => {
     const empty = { ...makeSkill(), body: '', realFolder: tempDir('empty-skill') }
-    const [use] = createSkillTools({ skills: [empty], disabled: new Set() })
+    const [use] = createSkillTools({ skills: [empty], snapshot: snapshot([empty]) })
     const result = await run(use, { name: 'demo' })
     expect(result.content).toContain('no instructions')
     expect(result.content).toContain('no other files')

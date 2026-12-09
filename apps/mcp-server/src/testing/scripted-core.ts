@@ -362,7 +362,7 @@ export function createScriptedCore(options: ScriptedCoreOptions = {}): ScriptedC
     sessions,
     projects,
     skills: {
-      list: () => Promise.resolve([]),
+      list: () => Promise.resolve({ globalDir: '/h/SIRUS/Skills', skills: [] }),
       create: () => Promise.reject(new SirusError('unsupported', 'Not in this fake core.')),
     },
     startTurn,

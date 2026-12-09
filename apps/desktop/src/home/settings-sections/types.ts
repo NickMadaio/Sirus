@@ -1,9 +1,18 @@
-import type { CreateSkillBody, ModelSummary, Settings, SkillInfo } from '@sirus/app-api'
+import type {
+  CreateSkillBody,
+  ModelSummary,
+  Settings,
+  SkillInfo,
+  SkillsResponse,
+} from '@sirus/app-api'
 
 /** What the Skills page needs from the core. */
 export interface SkillsApi {
-  readonly list: () => Promise<readonly SkillInfo[]>
+  /** The global skills; with a project id, that project's own skills too. */
+  readonly list: (projectId?: string) => Promise<SkillsResponse>
   readonly create: (body: CreateSkillBody) => Promise<SkillInfo>
+  /** The projects that may have skills of their own. */
+  readonly projects: readonly { readonly id: string; readonly name: string }[]
 }
 
 /** What every settings page gets: the draft, how to change it, and what the app can do. */

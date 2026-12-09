@@ -6,8 +6,10 @@ import {
   isLocalUrl,
   optionalText,
   withRole,
+  withProjectTrusted,
   withRoots,
   withSkillOn,
+  trustedProjects,
 } from './settings-edit.js'
 
 const base: Settings = {
@@ -65,6 +67,28 @@ describe('skill switches', () => {
     const two = withSkillOn(withSkillOn(one, 'alpha', false), 'alpha', false)
     expect(disabledSkills(two)).toEqual(['alpha', 'zeta'])
     expect(disabledSkills(one)).toEqual(['zeta'])
+    expect(base.skills).toBeUndefined()
+  })
+})
+
+describe('project trust', () => {
+  it('trusts and untrusts a project without leaving a trace, and keeps the switched-off names', () => {
+    const on = withProjectTrusted(base, 'p1', true)
+    expect(trustedProjects(on)).toEqual(['p1'])
+    expect(on.skills).toEqual({ disabled: [], trustedProjects: ['p1'] })
+    const both = withSkillOn(on, 'a', false)
+    expect(both.skills).toEqual({ disabled: ['a'], trustedProjects: ['p1'] })
+    expect(withProjectTrusted(both, 'p1', false).skills).toEqual({
+      disabled: ['a'],
+      trustedProjects: [],
+    })
+    expect(withProjectTrusted(on, 'p1', false)).toEqual(base)
+    expect(isDirty(base, withProjectTrusted(on, 'p1', false), '')).toBe(false)
+  })
+
+  it('sorts, drops duplicates, and never changes its input', () => {
+    const two = withProjectTrusted(withProjectTrusted(base, 'b', true), 'a', true)
+    expect(trustedProjects(withProjectTrusted(two, 'a', true))).toEqual(['a', 'b'])
     expect(base.skills).toBeUndefined()
   })
 })

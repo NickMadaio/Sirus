@@ -9,6 +9,7 @@ function openTurn(event: Extract<TurnEvent, { type: 'turn.started' }>): TurnView
     turnId: event.turnId,
     seq: event.seq,
     prompt: event.text,
+    ...(event.userSkill === undefined ? {} : { userSkill: event.userSkill }),
     mode: event.mode,
     model: event.model.name,
     startedAt: event.ts,

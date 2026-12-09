@@ -6,6 +6,7 @@ import {
   expandSlash,
   invokedSkillPrompt,
   skillsBlock,
+  textForPickedSkill,
 } from './skill-prompt.js'
 
 const skill = (name: string, over: Partial<LoadedSkill> = {}): LoadedSkill => ({
@@ -47,6 +48,40 @@ describe('skillsBlock', () => {
     expect(lines.at(-1)).toContain('and 22 more')
     const exact = Array.from({ length: 39 }, (_, i) => skill(`t${String(i)}`))
     expect((skillsBlock(exact) ?? '').split('\n')).toHaveLength(40)
+  })
+})
+
+describe('skillsBlock with project skills', () => {
+  it('marks a project skill and says its description is data from the project folder', () => {
+    const block = skillsBlock([skill('a'), skill('p', { source: 'project' })]) ?? ''
+    const lines = block.split('\n')
+    expect(lines[1]).toContain('come from the open project')
+    expect(lines).toContain('- a: Does a.')
+    expect(lines).toContain("- p (project): [from this project's folder] Does p.")
+  })
+
+  it('adds no note when every skill is global', () => {
+    expect(skillsBlock([skill('a')]) ?? '').not.toContain('project')
+  })
+
+  it('still fits 40 lines with the note', () => {
+    const many = Array.from({ length: 60 }, (_, i) =>
+      skill(`s${String(i).padStart(2, '0')}`, { source: 'project' }),
+    )
+    expect((skillsBlock(many) ?? '').split('\n')).toHaveLength(MAX_BLOCK_LINES)
+  })
+})
+
+describe('textForPickedSkill', () => {
+  it('takes a leading /same-name off, and asks for the skill when nothing is left', () => {
+    expect(textForPickedSkill('/a do it', 'a')).toBe('do it')
+    expect(textForPickedSkill('/a', 'a')).toBe('Use the a skill.')
+  })
+
+  it('leaves a different /other, and plain text, as it is', () => {
+    expect(textForPickedSkill('/other do it', 'a')).toBe('/other do it')
+    expect(textForPickedSkill('/ab do it', 'a')).toBe('/ab do it')
+    expect(textForPickedSkill('hello', 'a')).toBe('hello')
   })
 })
 

@@ -2,10 +2,8 @@ import type { SkillInfo } from '@sirus/app-api'
 import { describe, expect, it } from 'vitest'
 import {
   matchSkills,
-  readSlash,
   skillNameProblem,
   skillsDirLabel,
-  skillsDirOf,
   slashQuery,
   stepActive,
   usableSkills,
@@ -17,6 +15,7 @@ const skill = (name: string, extra: Partial<SkillInfo> = {}): SkillInfo => ({
   source: 'global',
   folder: `/Users/sam/SIRUS/Skills/${name}`,
   enabled: true,
+  trusted: true,
   ...extra,
 })
 
@@ -70,44 +69,25 @@ describe('skill lists', () => {
   })
 })
 
-describe('readSlash', () => {
-  const list = [skill('commit-message')]
-
-  it('turns /name and the words after it into a skill and a message', () => {
-    expect(readSlash('/commit-message for the diff', list)).toEqual({
-      text: 'for the diff',
-      userSkill: 'commit-message',
-    })
+describe('skills folder', () => {
+  it('is the folder the core names, written with ~', () => {
+    expect(skillsDirLabel('/Users/sam/SIRUS/Skills')).toBe('~/SIRUS/Skills')
   })
 
-  it('gives a bare /name a short request', () => {
-    expect(readSlash(' /commit-message ', list)).toEqual({
-      text: 'Use the commit-message skill.',
-      userSkill: 'commit-message',
-    })
-  })
-
-  it('leaves everything else alone', () => {
-    expect(readSlash('/unknown hello', list)).toEqual({ text: '/unknown hello' })
-    expect(readSlash('hello /commit-message', list)).toEqual({ text: 'hello /commit-message' })
+  it('falls back to the default until the core has said', () => {
+    expect(skillsDirLabel(null)).toBe('~/SIRUS/Skills')
+    expect(skillsDirLabel('')).toBe('~/SIRUS/Skills')
   })
 })
 
-describe('skills folder', () => {
-  it('is the parent of a user skill, written with ~', () => {
-    const list = [skill('a')]
-    expect(skillsDirOf(list)).toBe('/Users/sam/SIRUS/Skills')
-    expect(skillsDirLabel(list)).toBe('~/SIRUS/Skills')
-  })
-
-  it('ignores project skills, and falls back to the default', () => {
-    const project = skill('p', { source: 'project', folder: '/code/app/.sirus/skills/p' })
-    expect(skillsDirOf([project])).toBeNull()
-    expect(skillsDirLabel([])).toBe('~/SIRUS/Skills')
-  })
-
-  it('reads a Windows folder too', () => {
-    const win = skill('a', { folder: 'C:\\Users\\sam\\SIRUS\\Skills\\a' })
-    expect(skillsDirOf([win])).toBe('C:\\Users\\sam\\SIRUS\\Skills')
+describe('usableSkills', () => {
+  it('leaves out skills that are off, broken or not trusted', () => {
+    const list = [
+      skill('a'),
+      skill('off', { enabled: false }),
+      skill('bad', { problems: ['x'] }),
+      skill('p', { source: 'project', trusted: false }),
+    ]
+    expect(usableSkills(list).map((s) => s.name)).toEqual(['a'])
   })
 })
