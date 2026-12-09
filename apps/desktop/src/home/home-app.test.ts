@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /* eslint-disable @typescript-eslint/no-non-null-assertion -- tests poke at partial doubles */
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
 import { h } from 'preact'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createMockCore } from '../mock/mock-core.js'
@@ -109,24 +109,38 @@ describe('HomeApp', () => {
     expect(await screen.findByRole('alert')).toBeTruthy()
   })
 
-  it('opens settings, edits them and saves', async () => {
-    const store = draw()
+  const openSettings = async () => {
     await screen.findByText('Compare local embedding models')
     fireEvent.click(screen.getByLabelText('Settings'))
+  }
+  const goTo = (name: string) => {
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name }))
+  }
+
+  it('opens settings, edits them and saves', async () => {
+    const store = draw()
+    await openSettings()
     expect(screen.getByRole('dialog')).toBeTruthy()
-    expect(screen.getByText(/Option\+Space clashes with ChatGPT/)).toBeTruthy()
-    expect(screen.getByText('Chosen in setup.')).toBeTruthy()
+    goTo('Models')
+    fireEvent.click(screen.getByRole('tab', { name: 'Runtime' }))
     fireEvent.input(screen.getByLabelText('Runtime URL', { exact: false }), {
       target: { value: 'http://127.0.0.1:9999' },
     })
-    fireEvent.input(screen.getByLabelText('Workspace roots', { exact: false }), {
+    fireEvent.click(screen.getByRole('tab', { name: 'Models' }))
+    fireEvent.change(screen.getByLabelText('Model for Default'), {
+      target: { value: 'gemma3:12b' },
+    })
+    goTo('Workspace folders')
+    fireEvent.input(screen.getByLabelText('Workspace folders', { selector: 'textarea' }), {
       target: { value: ' ~/a \n\n ~/b ' },
     })
+    goTo('Brain')
+    expect(screen.getByText('Chosen in setup.')).toBeTruthy()
+    goTo('Web search')
     fireEvent.click(screen.getByLabelText('Use DuckDuckGo as a fallback'))
     fireEvent.input(screen.getByLabelText('SearXNG URL', { exact: false }), {
       target: { value: 'http://localhost:8080' },
     })
-    fireEvent.change(screen.getByLabelText('Default model'), { target: { value: 'gemma3:12b' } })
     fireEvent.click(screen.getByText('Save'))
     await waitFor(() => {
       expect(store.settings.value?.runtime.baseUrl).toBe('http://127.0.0.1:9999')
@@ -136,26 +150,20 @@ describe('HomeApp', () => {
       defaultModel: 'gemma3:12b',
       search: { ddgs: false, searxngUrl: 'http://localhost:8080' },
     })
-    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
-  it('turns computer use on and off from the settings sheet, off by default', async () => {
+  it('turns computer use on and off from the settings page, off by default', async () => {
     const store = draw()
-    await screen.findByText('Compare local embedding models')
-    fireEvent.click(screen.getByLabelText('Settings'))
-    const box = screen.getByLabelText<HTMLInputElement>(
-      'Let SIRUS use apps on this Mac (asks per app)',
-    )
+    await openSettings()
+    goTo('Computer use')
+    const box = screen.getByLabelText<HTMLInputElement>(/Let SIRUS use apps on this Mac/)
     expect(box.checked).toBe(false)
     fireEvent.click(box)
     fireEvent.click(screen.getByText('Save'))
     await waitFor(() => {
       expect(store.settings.value?.computerUse).toBe(true)
     })
-    fireEvent.click(screen.getByLabelText('Settings'))
-    const again = screen.getByLabelText<HTMLInputElement>(
-      'Let SIRUS use apps on this Mac (asks per app)',
-    )
+    const again = screen.getByLabelText<HTMLInputElement>(/Let SIRUS use apps on this Mac/)
     expect(again.checked).toBe(true)
     fireEvent.click(again)
     fireEvent.click(screen.getByText('Save'))
@@ -166,50 +174,54 @@ describe('HomeApp', () => {
 
   it('picks a model per router role, toggles X, and clears a role', async () => {
     const store = draw()
-    await screen.findByText('Compare local embedding models')
-    fireEvent.click(screen.getByLabelText('Settings'))
-    fireEvent.change(screen.getByLabelText('Model for Coder', { exact: false }), {
-      target: { value: 'gemma3:12b' },
-    })
+    await openSettings()
+    goTo('Models')
+    fireEvent.click(screen.getByRole('tab', { name: 'Coder' }))
+    fireEvent.change(screen.getByLabelText('Model for Coder'), { target: { value: 'gemma3:12b' } })
+    goTo('Web search')
     fireEvent.click(screen.getByLabelText('Include X (Twitter) in social search'))
     fireEvent.click(screen.getByText('Save'))
     await waitFor(() => {
       expect(store.settings.value).toMatchObject({ socialX: true, roles: { coder: 'gemma3:12b' } })
     })
-    fireEvent.click(screen.getByLabelText('Settings'))
-    fireEvent.change(screen.getByLabelText('Model for Coder', { exact: false }), {
-      target: { value: '' },
-    })
+    goTo('Models')
+    fireEvent.click(screen.getByRole('tab', { name: /Coder/ }))
+    fireEvent.change(screen.getByLabelText('Model for Coder'), { target: { value: '' } })
     fireEvent.click(screen.getByText('Save'))
     await waitFor(() => {
       expect(store.settings.value?.roles).toBeUndefined()
     })
   })
 
-  it('settings close on Escape, the backdrop and Cancel without saving', async () => {
+  it('settings close on Escape and Home without saving', async () => {
     const store = draw()
-    await screen.findByText('Compare local embedding models')
+    await openSettings()
+    goTo('Computer use')
+    fireEvent.click(screen.getByLabelText(/Let SIRUS use apps on this Mac/))
     for (const close of [
-      () => fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' }),
-      () => fireEvent.pointerDown(document.querySelector('.scrim')!),
-      () => fireEvent.click(screen.getByText('Cancel')),
+      () => fireEvent.keyDown(document, { key: 'Escape' }),
+      () => {
+        goTo('Home')
+      },
     ]) {
-      fireEvent.click(screen.getByLabelText('Settings'))
+      if (screen.queryByRole('dialog') === null) fireEvent.click(screen.getByLabelText('Settings'))
       close()
-      expect(screen.queryByRole('dialog')).toBeNull()
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).toBeNull()
+      })
     }
-    fireEvent.click(screen.getByLabelText('Settings'))
-    fireEvent.pointerDown(screen.getByRole('dialog'))
-    expect(screen.getByRole('dialog')).toBeTruthy()
+    expect(store.settings.value?.computerUse).not.toBe(true)
     expect(store.settings.value?.runtime.baseUrl).toBe('http://127.0.0.1:11434')
   })
 
   it('clears optional settings when their fields are emptied', async () => {
     const store = draw()
-    await screen.findByText('Compare local embedding models')
-    fireEvent.click(screen.getByLabelText('Settings'))
-    fireEvent.change(screen.getByLabelText('Default model'), { target: { value: '' } })
-    fireEvent.input(screen.getByLabelText('Shortcut', { exact: false }), {
+    await openSettings()
+    goTo('Models')
+    fireEvent.change(screen.getByLabelText('Model for Default'), { target: { value: '' } })
+    goTo('Shortcut')
+    fireEvent.click(screen.getByText('Change shortcut'))
+    fireEvent.input(screen.getByLabelText('Shortcut', { exact: false, selector: 'input' }), {
       target: { value: 'Control+Option+K' },
     })
     fireEvent.click(screen.getByText('Save'))

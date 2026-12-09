@@ -18,7 +18,7 @@ interface Props {
   readonly onSelect: (id: string) => void
   readonly onNew: (projectId?: string) => void
   readonly onMove: (sessionId: string, projectId: string) => void
-  readonly onSettings: () => void
+  readonly onSettings: (event: { readonly currentTarget: Element }) => void
   /** The Brain view is showing instead of a chat. */
   readonly brainOpen: boolean
   readonly onBrain: () => void
