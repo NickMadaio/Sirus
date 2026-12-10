@@ -3,7 +3,6 @@ import {
   type AppClient,
   type ModelSummary,
   type PullInfo,
-  type SystemMemory,
 } from '@sirus/app-api'
 
 const GIB = 1024 ** 3
@@ -17,6 +16,7 @@ const PULL_STEPS = 8
 const PULL_STEP_MS = 350
 const MOCK_PULL_BYTES = Math.round(2.7 * GIB)
 
+type SystemMemory = Awaited<ReturnType<AppClient['systemMemory']>>
 type PullClient = Pick<AppClient, 'systemMemory' | 'loadModel' | 'pullInfo' | 'pullModel'>
 
 export interface MockModelsAccess {
@@ -55,7 +55,7 @@ export function createMockModels(access: MockModelsAccess, now: () => number): M
     marginBytes: MARGIN_BYTES,
     sirusBytes: sirusBytes(),
     otherBytes: otherBytes() - OTHER_APPS_BYTES,
-    loaded: [...loadedHere()].map((model) => ({
+    loaded: loadedHere().map((model) => ({
       name: model.name,
       sizeBytes: heldBytes(model),
       vramBytes: heldBytes(model),
