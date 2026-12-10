@@ -1,8 +1,10 @@
 import { type ModelSummary, type Skill, type StartTurnBody } from '@sirus/app-api'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { keyIntent } from '../ui/keys.js'
+import { BinaryMark } from '../ui/icons-brand.js'
 import { ArrowUpIcon, CrossIcon, SparkleIcon, StopIcon } from '../ui/icons.js'
 import type { PermissionMode } from '@sirus/contracts'
+import { ResumeGhost, RESUME_GHOST_ID, type Resume } from './ResumeGhost.js'
 import { ModePicker } from './ModePicker.js'
 import { ModelPicker } from './ModelPicker.js'
 import { nextMode } from './permission-modes.js'
@@ -47,6 +49,8 @@ interface Props {
   readonly onLoadModel?: (name: string) => Promise<string | null>
   /** Unload a model SIRUS loaded. Absent where there is no core to ask. */
   readonly onUnloadModel?: (name: string) => Promise<string | null>
+  /** The latest chat, offered on the empty home: Tab on an empty field opens it. */
+  readonly resume?: Resume | undefined
 }
 
 /** Pure: the request body the composer sends. */
@@ -84,6 +88,7 @@ export function Composer({
   sessionId,
   onLoadModel,
   onUnloadModel,
+  resume,
 }: Props) {
   const [text, setText] = useState('')
   const [skill, setSkill] = useState<Skill>('auto')
@@ -104,6 +109,7 @@ export function Composer({
   const chosen = model ?? defaultModel
   // A model picked from the list loads at once; the send waits until it is loaded or has failed.
   const waitingOnLoad = modelLoad.loading !== null && modelLoad.loading === chosen
+  const ghost = resume !== undefined && text === '' && !running
   const canSend = text.trim() !== '' && !running && !waitingOnLoad
 
   const chooseModel = (name: string): void => {
@@ -179,6 +185,11 @@ export function Composer({
         />
       )}
       <div class="composer" data-skill={skill}>
+        {running ? (
+          <span class="composer-orbit" aria-hidden="true" />
+        ) : (
+          <BinaryMark size={20} class="composer-mark" />
+        )}
         <PlusMenu
           skill={skill}
           orchestrator={orchestrator ?? defaultOrchestrator}
@@ -231,6 +242,7 @@ export function Composer({
           value={text}
           placeholder={SKILL_META[skill].placeholder}
           aria-label="Message"
+          aria-describedby={ghost ? RESUME_GHOST_ID : undefined}
           aria-controls={slash.open ? SLASH_LIST_ID : undefined}
           aria-autocomplete={slash.open ? 'list' : undefined}
           aria-activedescendant={slash.open ? optionId(SLASH_LIST_ID, slash.active) : undefined}
@@ -250,12 +262,18 @@ export function Composer({
               onMode(nextMode(mode))
               return
             }
+            if (event.key === 'Tab' && !event.shiftKey && ghost) {
+              event.preventDefault()
+              resume.onResume()
+              return
+            }
             if (keyIntent(event) === 'send') {
               event.preventDefault()
               send()
             }
           }}
         />
+        {ghost && <ResumeGhost label={resume.label} />}
         {running ? (
           <button type="button" class="round round-stop" onClick={onStop} aria-label="Stop">
             <StopIcon size={14} />

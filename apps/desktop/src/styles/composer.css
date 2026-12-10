@@ -23,60 +23,85 @@
   --skill-rgb: var(--skill-computer-rgb);
 }
 
-/* The star glow sits under the composer: still, tinted by the skill. */
-.composer-wrap::before {
-  content: '';
-  position: absolute;
-  left: 50%;
-  bottom: 6px;
-  z-index: -1;
-  width: 420px;
-  max-width: 90%;
-  height: 120px;
-  transform: translateX(-50%);
-  background: radial-gradient(ellipse at center, rgb(var(--skill-rgb) / 0.4), transparent 70%);
-  pointer-events: none;
-  opacity: 0.2;
-  animation: breathe 6s ease-in-out infinite;
-  transition: background var(--t-med) var(--ease);
-}
-@keyframes breathe {
-  0%,
-  100% {
-    opacity: 0.16;
-  }
-  50% {
-    opacity: 0.24;
-  }
-}
-
 .composer {
+  position: relative;
   display: flex;
   align-items: flex-end;
   gap: 12px;
-  padding: 10px 12px 10px 16px;
-  border-radius: var(--r-palette);
-  background: var(--plate);
-  border: 1px solid rgb(var(--skill-rgb) / 0.22);
-  box-shadow:
-    var(--shadow-float),
-    0 10px 28px -14px rgb(var(--skill-rgb) / 0.35);
-  backdrop-filter: var(--blur-glass);
+  padding: 10px 10px 10px 14px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--rule);
   transition:
     border-color var(--t-med) var(--ease),
     box-shadow var(--t-med) var(--ease);
 }
-.composer:focus-within {
-  border-color: rgb(var(--skill-rgb) / 0.5);
+/* The horizon: a hairline along the bottom edge that brightens on focus, in the skill's tint. */
+.composer::after {
+  content: '';
+  position: absolute;
+  right: 14px;
+  bottom: -1px;
+  left: 14px;
+  height: 1px;
+  background: rgb(var(--skill-rgb));
+  opacity: 0;
+  transform: scaleX(0.15);
+  pointer-events: none;
+  transition:
+    transform 300ms var(--ease-out-expo),
+    opacity 200ms var(--ease);
 }
-/* A chosen skill is plainly visible: a stronger rim, a brighter underglow, a chip. */
+.composer:focus-within {
+  border-color: var(--rule-hi);
+  box-shadow: 0 10px 24px -14px rgb(var(--skill-rgb) / 0.35);
+}
+.composer:focus-within::after {
+  opacity: 1;
+  transform: scaleX(1);
+}
+/* A chosen skill is plainly visible: a tinted rim and a chip. */
 .composer[data-skill='code'],
 .composer[data-skill='research'],
 .composer[data-skill='computer'] {
   border-color: rgb(var(--skill-rgb) / 0.45);
-  box-shadow:
-    var(--shadow-float),
-    0 12px 32px -10px rgb(var(--skill-rgb) / 0.55);
+}
+/* The gutter: the mark at rest, a two-body orbit while a turn runs. */
+.composer-mark {
+  flex: none;
+  align-self: flex-end;
+  margin-bottom: 5px;
+}
+.composer-orbit {
+  position: relative;
+  flex: none;
+  align-self: flex-end;
+  width: 20px;
+  height: 20px;
+  margin-bottom: 5px;
+}
+.composer-orbit::before,
+.composer-orbit::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  border-radius: 50%;
+}
+.composer-orbit::before {
+  left: 8px;
+  width: 4px;
+  height: 4px;
+  background: var(--sirius);
+  transform-origin: 2px 10px;
+  animation: orbit 4.8s linear infinite;
+}
+.composer-orbit::after {
+  left: 8.5px;
+  width: 3px;
+  height: 3px;
+  background: var(--dwarf);
+  transform-origin: 1.5px 10px;
+  animation: orbit 1.6s linear infinite;
 }
 .composer textarea {
   flex: 1;
@@ -124,6 +149,71 @@
   background: rgb(var(--red-rgb) / 0.1);
   border: 1px solid rgb(var(--red-rgb) / 0.6);
   box-shadow: 0 0 14px rgb(var(--red-rgb) / 0.2);
+}
+/* In the composer the send button is a rounded square in the star's colour (the chat bar keeps
+   the round one). The arrow lifts on hover. */
+.composer .round {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--sirius);
+  box-shadow: none;
+  transition:
+    transform 90ms var(--ease),
+    background var(--t-med) var(--ease);
+}
+.composer .round svg {
+  transition: transform 150ms var(--ease);
+}
+.composer .round:hover:not(:disabled) {
+  transform: none;
+}
+.composer .round:hover:not(:disabled) svg {
+  transform: translateY(-2px);
+}
+.composer .round:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.composer .round:disabled {
+  background: transparent;
+  border: 1px solid var(--rule-hi);
+}
+.composer .round-stop {
+  color: var(--red);
+  background: rgb(var(--red-rgb) / 0.1);
+  border: 1px solid rgb(var(--red-rgb) / 0.6);
+}
+
+/* Tab on an empty field resumes the latest chat; typing hides the hint. */
+.resume-ghost {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  align-self: flex-end;
+  gap: 8px;
+  min-width: 0;
+  max-width: 46%;
+  margin-bottom: 5px;
+  font: 11px/20px var(--font-mono);
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+.resume-ghost kbd {
+  flex: none;
+  padding: 0 6px;
+  font: 10.5px/18px var(--font-mono);
+  color: var(--text-soft);
+  border: 1px solid var(--rule-hi);
+  border-radius: 5px;
+}
+.resume-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 720px) {
+  .resume-text {
+    display: none;
+  }
 }
 
 /* Below the field: the model as a quiet text button on the right, then a dim note. */
@@ -242,10 +332,15 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .composer-wrap::before {
+  .composer-orbit::before,
+  .composer-orbit::after {
     animation: none;
   }
+  .composer-orbit::after {
+    transform: rotate(180deg);
+  }
   .composer,
+  .composer::after,
   .round,
   .plus-btn,
   .switch,

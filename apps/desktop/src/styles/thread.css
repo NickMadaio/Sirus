@@ -35,37 +35,6 @@
   text-align: center;
   animation: rise var(--t-hero) var(--ease);
 }
-.star-big {
-  width: 64px;
-  height: 64px;
-  margin-bottom: 26px;
-  border-radius: 50%;
-  background: radial-gradient(
-    circle at 50% 45%,
-    #ffffff 0%,
-    var(--accent) 16%,
-    rgb(var(--star-rgb) / 0.5) 44%,
-    rgb(var(--star-rgb) / 0.12) 66%,
-    transparent 72%
-  );
-  box-shadow:
-    0 0 40px rgb(var(--star-rgb) / 0.3),
-    0 0 100px rgb(var(--accent-rgb) / 0.12);
-  animation: star-breathe 6s ease-in-out infinite;
-}
-@keyframes star-breathe {
-  50% {
-    transform: scale(1.06);
-    box-shadow:
-      0 0 56px rgb(var(--star-rgb) / 0.4),
-      0 0 120px rgb(var(--accent-rgb) / 0.18);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .star-big {
-    animation: none;
-  }
-}
 .empty h1 {
   margin: 0 0 10px;
   font: 500 31px/1.15 var(--font-display);

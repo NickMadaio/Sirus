@@ -37,7 +37,7 @@ describe('HomeApp', () => {
     draw()
     expect(await screen.findByText('Compare local embedding models')).toBeTruthy()
     expect(screen.getByText('Fix the flaky retry test', { selector: '.row-title' })).toBeTruthy()
-    expect(screen.getByText('What should we work on?')).toBeTruthy()
+    expect(screen.getByRole('group', { name: 'Project constellation' })).toBeTruthy()
   })
 
   it('opens a finished chat and shows plan, tool cards, answer, sources and stats', async () => {
@@ -61,7 +61,7 @@ describe('HomeApp', () => {
 
   it('runs a turn from a suggestion, asks for approval, and finishes after the answer', async () => {
     const store = draw()
-    fireEvent.click(await screen.findByText('Compare local embedding models for my notes'))
+    fireEvent.click(await screen.findByText('Research a topic, sourced'))
     expect(await screen.findByText('Needs your OK', {}, { timeout: 3000 })).toBeTruthy()
     expect(store.needsYouSessions.value).toHaveLength(1)
     expect(screen.getByLabelText('Stop')).toBeTruthy()
@@ -277,7 +277,10 @@ describe('HomeApp', () => {
     const row = (await screen.findByText('Summarize the paper stack')).closest(
       'button',
     ) as HTMLElement
-    const group = screen.getByText('Code').closest('section')!
+    const group = screen
+      .getAllByText('Code')
+      .find((el) => el.closest('section') !== null)!
+      .closest('section')!
     const transfer = { getData: () => 's_seed_3', setData: () => undefined, effectAllowed: '' }
     fireEvent.dragStart(row, { dataTransfer: transfer })
     fireEvent.drop(group, { dataTransfer: transfer })
@@ -295,7 +298,7 @@ describe('HomeApp', () => {
     fireEvent.click(screen.getByLabelText('New chat in Research'))
     expect(store.selectedId.value).toBeNull()
     expect(store.sessions.value).toHaveLength(before)
-    expect(screen.getByText('What should we work on?')).toBeTruthy()
+    expect(screen.getByRole('group', { name: 'Project constellation' })).toBeTruthy()
     fireEvent.input(screen.getByLabelText('Message'), { target: { value: 'hello there' } })
     fireEvent.click(screen.getByLabelText('Send'))
     await waitFor(() => {
@@ -304,18 +307,19 @@ describe('HomeApp', () => {
     })
   })
 
-  it('greets by time of day and offers to continue the latest chat', async () => {
+  it('states the sky and resumes the latest chat with Tab', async () => {
     const store = draw()
     await screen.findByText('Compare local embedding models')
-    expect(
-      screen.getByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening)\.$/ }),
-    ).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toMatch(/lit\.|clear\./)
     expect(store.selectedId.value).toBeNull()
-    fireEvent.click(screen.getByText('Continue the conversation'))
+    expect(screen.queryByText('Continue the conversation')).toBeNull()
+    const box = screen.getByLabelText('Message')
+    expect(screen.getByText(/^resume /)).toBeTruthy()
+    fireEvent.keyDown(box, { key: 'Tab' })
     await waitFor(() => {
       expect(store.selectedId.value).not.toBeNull()
     })
-    expect(screen.queryByText('Continue the conversation')).toBeNull()
+    expect(screen.queryByText(/^resume /)).toBeNull()
   })
 
   it('the Needs you view replaces the main area and leaves when a chat is picked', async () => {

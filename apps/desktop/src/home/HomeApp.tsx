@@ -11,7 +11,8 @@ import { StatusChip } from '../ui/StatusChip.js'
 import { HeaderChatActions } from './chat-actions-menu.js'
 import { Composer } from './Composer.js'
 import { PlanStart, planAwaitsStart } from './plan-start.js'
-import { ContinueCard, mostRecentSession } from './continue-card.js'
+import { latestSessionOf, mostRecentSession, resumeLabel } from './recent-session.js'
+import { folderAdder } from './add-first-folder.js'
 import { FolderChip } from './folder-chip.js'
 import { NeedsView } from './NeedsView.js'
 import { originOf, type SettingsOrigin } from './settings-motion.js'
@@ -109,6 +110,32 @@ export function HomeApp({
     })
     return store.connect()
   }, [store, initialSession])
+
+  const startIn = (id?: string): void => {
+    setBrainOpen(false)
+    setView('projects')
+    store.startDraft(id)
+    focusComposer()
+  }
+  const openProject = (id: string, newChat: boolean): void => {
+    const latest = newChat ? null : latestSessionOf(store.sessions.value, id)
+    if (latest === null) startIn(id)
+    else void store.openSession(latest.id)
+  }
+  const addFolder = folderAdder(
+    (body) => store.createProject(body),
+    (id) => {
+      startIn(id)
+    },
+  )
+  const recent = selectedId === null ? mostRecentSession(store.sessions.value) : null
+  const resume =
+    recent === null
+      ? undefined
+      : {
+          label: resumeLabel(recent, Date.now()),
+          onResume: () => void store.openSession(recent.id),
+        }
 
   const send = async (body: StartTurnBody): Promise<boolean> => {
     const projectId = store.draftProjectId.value ?? undefined
@@ -226,6 +253,12 @@ export function HomeApp({
                 onAnswer={(turnId, body) => void store.answer(turnId, body)}
                 onSuggest={(text) => void send({ text, skill: 'auto' })}
                 modeHint={{ current: mode, onSwitch: (next) => void store.setMode(next) }}
+                sky={{
+                  projects: store.projectRows.value,
+                  sessions: store.sessions.value,
+                  onOpenProject: openProject,
+                  onAddFolder: addFolder,
+                }}
                 footer={
                   planFor !== null ? (
                     <PlanStart onStart={() => void store.startPlan(planFor)} />
@@ -237,13 +270,8 @@ export function HomeApp({
                   {store.error.value}
                 </p>
               )}
-              {selectedId === null && (
-                <ContinueCard
-                  session={mostRecentSession(store.sessions.value)}
-                  onOpen={(id) => void store.openSession(id)}
-                />
-              )}
               <Composer
+                resume={resume}
                 running={running}
                 models={store.models.value}
                 defaultModel={settings?.defaultModel}
