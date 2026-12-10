@@ -15,6 +15,9 @@ const Count = z.number().int().nonnegative()
 export const SessionStateSchema = z.union([TurnStateSchema, z.literal('idle')])
 export type SessionState = z.infer<typeof SessionStateSchema>
 
+/** The most names `skills.disabled` and `skills.trustedProjects` hold. */
+export const MAX_SKILL_SETTING_ENTRIES = 500
+
 export const SKILLS = ['auto', 'chat', 'research', 'code', 'computer'] as const
 export const SkillSchema = z.enum(SKILLS)
 export type Skill = z.infer<typeof SkillSchema>
@@ -122,6 +125,16 @@ export const SettingsSchema = z.object({
   computerUse: z.boolean().optional(),
   /** Let SIRUS read the front window as text when asked (macOS only; read-only). Off unless true. */
   screen: z.object({ enabled: z.boolean() }).optional(),
+  /**
+   * Skills the user switched off by name: left out of the prompt and refused by `use_skill`.
+   * `trustedProjects` are the ids of projects whose own `.sirus/skills` may be used (none by default).
+   */
+  skills: z
+    .object({
+      disabled: z.array(z.string().min(1)).max(MAX_SKILL_SETTING_ENTRIES),
+      trustedProjects: z.array(z.string().min(1)).max(MAX_SKILL_SETTING_ENTRIES).default([]),
+    })
+    .optional(),
   /** Native notifications when a chat needs the user or ends. On unless false. */
   notifications: z.boolean().optional(),
   /** Put the chat's title in a notification. Off unless true: a title can be private. */
@@ -182,9 +195,45 @@ export const StartTurnBodySchema = z.object({
   numCtx: z.number().int().positive().optional(),
   callMode: CallModeSchema.optional(),
   skill: SkillSchema.optional(),
+  /** A user skill to follow this turn (the "+" menu). A leading `/name` in `text` does the same. */
+  userSkill: z.string().min(1).max(64).optional(),
   orchestrator: z.boolean().optional(),
 })
 export type StartTurnBody = z.infer<typeof StartTurnBodySchema>
+
+/** A user skill as the app lists it. A skill that cannot be used has `problems` and is off. */
+export const SkillInfoSchema = z.object({
+  name: z.string(),
+  description: z.string(),
+  source: z.enum(['global', 'project']),
+  folder: z.string(),
+  enabled: z.boolean(),
+  /** False for a project's skill until the project is trusted for skills. */
+  trusted: z.boolean(),
+  problems: z.array(z.string()).optional(),
+})
+export type SkillInfo = z.infer<typeof SkillInfoSchema>
+
+/** The skills, and the folder the global ones live in (made when it is not there). */
+export const SkillsResponseSchema = z.object({
+  globalDir: z.string(),
+  skills: z.array(SkillInfoSchema),
+})
+export type SkillsResponse = z.infer<typeof SkillsResponseSchema>
+
+export const SkillsQuerySchema = z.object({ projectId: z.string().min(1).optional() })
+export type SkillsQuery = z.infer<typeof SkillsQuerySchema>
+
+/** Make `<home>/SIRUS/Skills/<name>/SKILL.md`. The name mirrors the core's own rule. */
+export const CreateSkillBodySchema = z.object({
+  name: z
+    .string()
+    .min(1)
+    .max(64)
+    .regex(/^[a-z0-9][a-z0-9-]*$/, 'lowercase letters, digits and hyphens only'),
+  description: z.string().min(1).max(1024),
+})
+export type CreateSkillBody = z.infer<typeof CreateSkillBodySchema>
 
 export const StartTurnResponseSchema = z.object({ turnId: Id })
 export type StartTurnResponse = z.infer<typeof StartTurnResponseSchema>

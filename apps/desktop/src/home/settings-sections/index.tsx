@@ -7,6 +7,7 @@ import { ModelsSection } from './models.js'
 import { NotificationsSection } from './notifications.js'
 import { QuitSection } from './quit.js'
 import { SearchSection } from './search.js'
+import { SkillsSection } from './skills.js'
 import { SetupSection } from './setup.js'
 import { ShortcutSection } from './shortcut.js'
 import type { SectionProps } from './types.js'
@@ -24,6 +25,8 @@ export function SectionFor({ page, ...props }: SectionProps & { readonly page: P
       return <FoldersSection {...props} />
     case 'brain':
       return <BrainSection {...props} />
+    case 'skills':
+      return <SkillsSection {...props} />
     case 'computer':
       return <ComputerSection {...props} />
     case 'search':

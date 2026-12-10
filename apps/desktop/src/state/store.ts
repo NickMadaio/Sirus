@@ -68,7 +68,8 @@ export interface Store {
    * `error` set) when it is not.
    */
   deleteSession(id: string, options?: { readonly stop?: boolean }): Promise<boolean>
-  saveSettings(next: Settings): Promise<void>
+  /** Saves settings. Resolves null when saved, else a message to show next to the Save button. */
+  saveSettings(next: Settings): Promise<string | null>
   refreshSetup(): Promise<void>
   connect(): () => void
 }
@@ -76,6 +77,14 @@ export interface Store {
 function messageOf(error: unknown): string {
   if (error instanceof AppApiError) return error.message
   return error instanceof Error ? error.message : 'Something went wrong'
+}
+
+/** What to tell someone whose settings could not be saved. */
+export function saveErrorMessage(error: unknown): string {
+  if (error instanceof AppApiError && error.status === 409) {
+    return 'A reply is still running. Wait for it to finish, or stop it, then save again.'
+  }
+  return messageOf(error)
 }
 
 /** Newest first. */
@@ -379,10 +388,14 @@ export function createStore(client: AppClient, options: StoreOptions = {}): Stor
         forget(id)
       }),
 
-    saveSettings: (next) =>
-      guard(async () => {
+    saveSettings: async (next) => {
+      try {
         settings.value = await client.putSettings(next)
-      }),
+        return null
+      } catch (caught) {
+        return saveErrorMessage(caught)
+      }
+    },
 
     refreshSetup: async () => {
       setup.value = await client.setup.status().catch(() => setup.value)

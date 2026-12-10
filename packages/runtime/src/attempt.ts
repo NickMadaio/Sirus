@@ -21,7 +21,12 @@ export interface AttemptSpec {
   /** The policy gate and coding tools for this turn's project folder. */
   readonly scoped: ScopedTools
   readonly history: readonly ChatMessage[]
+  /** The text the model reads. */
   readonly text: string
+  /** The user's own words, when `text` is not them (a `/name` was taken off). */
+  readonly shownText?: string | undefined
+  /** The user skill the turn follows, for the `turn.started` event. */
+  readonly userSkill?: string | undefined
   readonly skill: ConcreteSkill
   readonly callMode: StartTurnOptions['callMode']
   readonly systemPrompt: string | undefined
@@ -42,7 +47,11 @@ export function buildAttempt(spec: AttemptSpec, target: TurnTarget): Attempt {
     cwd: spec.cwd,
     model,
     history: spec.history,
-    text: spec.text,
+    text: spec.shownText ?? spec.text,
+    ...(spec.shownText === undefined || spec.shownText === spec.text
+      ? {}
+      : { modelText: spec.text }),
+    ...(spec.userSkill === undefined ? {} : { userSkill: spec.userSkill }),
     ...(spec.systemPrompt === undefined ? {} : { systemPrompt: spec.systemPrompt }),
     options: {
       numCtx: target.numCtx,

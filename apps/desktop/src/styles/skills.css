@@ -1,0 +1,218 @@
+/* User skills: the + menu group, the /name popover, the chips, and Settings > Skills. */
+
+.plus-icon-gold {
+  color: rgb(var(--accent-rgb));
+}
+.plus-clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  white-space: normal;
+}
+
+/* The chip in the composer: the gold of the accent, not a mode colour. */
+.skill-chip {
+  --skill-rgb: var(--accent-rgb);
+  animation: rise var(--t-fast) var(--ease);
+}
+.skill-chip-name {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The /name suggestions sit above the composer, on the same plate as the other menus. */
+.slash-anchor {
+  position: absolute;
+  top: 0;
+  left: 24px;
+  right: 24px;
+  height: 0;
+}
+.slash-menu {
+  width: auto;
+  max-width: 100%;
+}
+.slash-opt {
+  cursor: pointer;
+}
+.slash-opt.is-active {
+  background: rgba(235, 240, 255, 0.06);
+  color: var(--text);
+  box-shadow: inset 2px 0 0 rgb(var(--accent-rgb) / 0.8);
+}
+
+/* "Skill: name" above a prompt that was sent with one. */
+.prompt-skill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  margin: 0 0 5px;
+  padding: 2px 9px 2px 7px;
+  border-radius: var(--r-pill);
+  font: 500 11px/1.4 var(--font-sans);
+  color: rgb(var(--accent-rgb));
+  background: rgb(var(--accent-rgb) / 0.1);
+  box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / 0.3);
+}
+.prompt-skill span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Save bar: a note about a failed save sits above the bar. */
+.s-savedock {
+  position: sticky;
+  bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin: 0 auto 16px;
+}
+.s-saveerror {
+  max-width: min(460px, 100%);
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: var(--r-l);
+  border: 1px solid rgb(var(--red-rgb) / 0.4);
+  background: rgba(16, 17, 23, 0.97);
+  color: var(--red);
+  font-size: var(--fs-small);
+  text-align: center;
+  animation: rise var(--t-med) var(--ease);
+}
+
+/* Settings > Skills */
+.sk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sk-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--hairline);
+}
+.sk-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 2px;
+  border-bottom: 1px solid var(--hairline);
+}
+.sk-tile {
+  color: rgb(var(--accent-rgb));
+}
+.sk-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  gap: 3px;
+}
+.sk-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.sk-name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sk-badge {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: var(--r-pill);
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--text-dim);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.sk-badge-global {
+  color: rgb(var(--accent-rgb));
+  box-shadow: inset 0 0 0 1px rgb(var(--accent-rgb) / 0.35);
+}
+.sk-desc {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  margin: 0;
+  color: var(--text-dim);
+  font-size: var(--fs-small);
+  line-height: 1.45;
+}
+.sk-switch {
+  cursor: pointer;
+}
+.sk-switch:focus-visible {
+  outline: 2px solid rgb(var(--accent-rgb) / 0.7);
+  outline-offset: 3px;
+}
+.sk-broken h4 {
+  margin: 4px 0 8px;
+  color: var(--text-dim);
+  font: 600 12px var(--font-sans);
+}
+.sk-row-broken {
+  opacity: 0.85;
+}
+.sk-problems {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-dim);
+  font-size: var(--fs-small);
+}
+.sk-empty,
+.sk-note {
+  line-height: 1.5;
+}
+.sk-path {
+  color: var(--text-soft);
+  font-weight: 500;
+}
+.sk-new {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: var(--r-card);
+  border: 1px solid var(--glass-border);
+  background: rgba(16, 17, 23, 0.97);
+  animation: rise var(--t-med) var(--ease);
+}
+.sk-new-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.sk-problem {
+  margin: 0;
+  color: var(--red);
+  font-size: 11.5px;
+}
+.s-field small.sk-problem {
+  color: var(--red);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skill-chip,
+  .s-saveerror,
+  .sk-new {
+    animation: none;
+  }
+}

@@ -54,6 +54,8 @@ describe('ToolCard for awareness and memory tools', () => {
       'read_note',
       'remember',
       'update_note',
+      'use_skill',
+      'read_skill_file',
     ]
     expect(names.every((name) => iconForTool(name) !== ToolIcon)).toBe(true)
   })

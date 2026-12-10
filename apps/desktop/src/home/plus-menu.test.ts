@@ -128,3 +128,49 @@ describe('PlusMenu', () => {
     expect(screen.getByRole('menu', { name: 'Composer options' })).toBeTruthy()
   })
 })
+
+describe('PlusMenu skills', () => {
+  const mine = [
+    {
+      name: 'commit-message',
+      description: 'Write a commit message',
+      source: 'global' as const,
+      folder: '/x/commit-message',
+      enabled: true,
+      trusted: true,
+    },
+  ]
+
+  it('has no Skills group without skills', () => {
+    const { trigger } = draw({ onUserSkill: vi.fn() })
+    fireEvent.click(trigger)
+    expect(screen.queryByText('Skills')).toBeNull()
+  })
+
+  it('asks for a fresh list each time it opens', () => {
+    const onOpen = vi.fn()
+    const { trigger } = draw({ onOpen })
+    fireEvent.click(trigger)
+    fireEvent.click(trigger)
+    fireEvent.click(trigger)
+    expect(onOpen).toHaveBeenCalledTimes(2)
+  })
+
+  it('picks a skill, closes, and picking it again clears it', () => {
+    const onUserSkill = vi.fn()
+    const { trigger } = draw({ userSkills: mine, onUserSkill })
+    fireEvent.click(trigger)
+    expect(screen.getByText('Skills')).toBeTruthy()
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /commit-message/ }))
+    expect(onUserSkill).toHaveBeenCalledWith('commit-message')
+    expect(screen.queryByRole('menu')).toBeNull()
+    cleanup()
+    const again = vi.fn()
+    const next = draw({ userSkills: mine, userSkill: 'commit-message', onUserSkill: again })
+    fireEvent.click(next.trigger)
+    const row = screen.getByRole('menuitemradio', { name: /commit-message/ })
+    expect(row.getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(row)
+    expect(again).toHaveBeenCalledWith(undefined)
+  })
+})

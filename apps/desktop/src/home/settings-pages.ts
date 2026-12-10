@@ -4,6 +4,7 @@ export type PageId =
   | 'quit'
   | 'folders'
   | 'brain'
+  | 'skills'
   | 'computer'
   | 'search'
   | 'notifications'
@@ -65,6 +66,12 @@ export const PAGE_GROUPS: readonly PageGroup[] = [
         label: 'Brain',
         title: 'Brain',
         blurb: 'The notes SIRUS remembers between chats.',
+      },
+      {
+        id: 'skills',
+        label: 'Skills',
+        title: 'Skills',
+        blurb: 'Instructions you write once and SIRUS follows when they fit.',
       },
       {
         id: 'computer',

@@ -2,6 +2,7 @@ import { z } from 'zod'
 import {
   AcceptedSchema,
   AnswerBodySchema,
+  CreateSkillBodySchema,
   CreateProjectBodySchema,
   CreateSessionBodySchema,
   HealthSchema,
@@ -12,6 +13,9 @@ import {
   SessionDetailSchema,
   SessionSummarySchema,
   SettingsSchema,
+  SkillInfoSchema,
+  SkillsResponseSchema,
+  SkillsQuerySchema,
   StartTurnBodySchema,
   StartTurnResponseSchema,
   SteerBodySchema,
@@ -106,6 +110,20 @@ export const ROUTES = {
     path: '/api/turns/:turnId/steer',
     body: SteerBodySchema,
     response: AcceptedSchema,
+  },
+  /** The user's skills, invalid ones included (with `problems`); `?projectId=` adds that project's. */
+  skills: {
+    method: 'GET',
+    path: '/api/skills',
+    query: SkillsQuerySchema,
+    response: SkillsResponseSchema,
+  },
+  /** Make a global skill from a short template. 409 when the name is taken. */
+  createSkill: {
+    method: 'POST',
+    path: '/api/skills',
+    body: CreateSkillBodySchema,
+    response: SkillInfoSchema,
   },
   settings: { method: 'GET', path: '/api/settings', response: SettingsSchema },
   putSettings: {

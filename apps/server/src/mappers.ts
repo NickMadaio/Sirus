@@ -3,6 +3,7 @@ import type {
   ModelSummary,
   ProjectSummary,
   SessionSummary as ApiSession,
+  SkillInfo,
 } from '@sirus/app-api'
 import { CallModeSchema, ModelTierSchema } from '@sirus/contracts'
 import type {
@@ -10,6 +11,7 @@ import type {
   ModelsReport,
   ProjectWithCount as CoreProject,
   SessionSummary as CoreSession,
+  SkillListing,
 } from '@sirus/runtime'
 
 /** The core's session summary as the app sees it (no history, no turn ids). */
@@ -81,4 +83,18 @@ export function toApiProjects(
   sessions: readonly CoreSession[],
 ): ProjectSummary[] {
   return projects.map((project) => toApiProject(project, sessions))
+}
+
+/** A skill as the app lists it; `problems` is there only for a skill that cannot be used. */
+export function toApiSkill(skill: SkillListing): SkillInfo {
+  const { name, description, source, folder, enabled, trusted } = skill
+  return {
+    name,
+    description,
+    source,
+    folder,
+    enabled,
+    trusted,
+    ...(skill.problems === undefined ? {} : { problems: [...skill.problems] }),
+  }
 }

@@ -15,10 +15,12 @@ import { sessionRunning } from '../state/selectors.js'
 import { awarenessScript } from './awareness-script.js'
 import { codeScript } from './code-script.js'
 import { memoryScript } from './memory-script.js'
+import { skillScript } from './skill-script.js'
 import { researchScript } from './research-script.js'
 import { GENERAL_ID, SEED_MODELS, SEED_SETTINGS } from './seed.js'
 import { createMockProjects } from './mock-projects.js'
 import { createMockBrain } from './mock-brain.js'
+import { createMockSkills } from './mock-skills.js'
 import { createMockSetup, type MockSetupMode } from './mock-setup.js'
 import type { AskReply, Script } from './script-kit.js'
 
@@ -65,6 +67,7 @@ const MEMORY_HINT = /\b(remember|memory)\b/i
 const AWARE_HINT = /\b(my mac|battery|disk space|find (my )?files?)\b/i
 
 export function pickScript(body: StartTurnBody): Script {
+  if (body.userSkill !== undefined) return skillScript
   if (body.skill === 'code') return codeScript
   if (body.skill === 'research') return researchScript
   if (body.skill === undefined || body.skill === 'auto') {
@@ -109,6 +112,17 @@ export function createMockCore(options: MockOptions = {}): AppClient {
   let sessions: ReadonlyMap<string, MockSession> = new Map()
   let turns: ReadonlyMap<string, RunningTurn> = new Map()
   let settings: Settings = SEED_SETTINGS
+  /** What the real core does with a leading `/name`: the turn follows that skill. */
+  const slashSkill = (body: StartTurnBody): string | undefined => {
+    if (body.userSkill !== undefined) return body.userSkill
+    const lead = /^\/([a-z0-9][a-z0-9-]*)(\s|$)/.exec(body.text)?.[1]
+    const usable = mockSkills.list().skills.some((s) => s.name === lead && s.problems === undefined)
+    return usable ? lead : undefined
+  }
+  const mockSkills = createMockSkills(
+    () => settings.skills?.disabled ?? [],
+    () => settings.skills?.trustedProjects ?? [],
+  )
   let models: readonly ModelSummary[] = SEED_MODELS
   let counter = 0
   const turnListeners = new Set<(envelope: TurnEnvelope) => void>()
@@ -168,6 +182,7 @@ export function createMockCore(options: MockOptions = {}): AppClient {
       text: body.text,
       model: body.model ?? settings.defaultModel ?? 'qwen3:32b',
       projectId: session?.summary.projectId ?? GENERAL_ID,
+      ...(body.userSkill === undefined ? {} : { userSkill: body.userSkill }),
       pause: (ms: number) => (live ? sleep(ms) : Promise.resolve()),
       // Seeded history has no one to ask, so it approves everything.
       awaitAnswer: () =>
@@ -366,7 +381,9 @@ export function createMockCore(options: MockOptions = {}): AppClient {
         ])
         if (session.summary.title === 'New chat')
           patchSummary(sessionId, { title: body.text.slice(0, 48) }, false)
-        void play(pickScript(body), sessionId, turnId, body, 0, true)
+        const named = slashSkill(body)
+        const resolved = named === undefined ? body : { ...body, userSkill: named }
+        void play(pickScript(resolved), sessionId, turnId, resolved, 0, true)
         return { turnId }
       }),
     answer: (turnId, body) =>
@@ -394,6 +411,8 @@ export function createMockCore(options: MockOptions = {}): AppClient {
       }),
     setup: createMockSetup(options.setup ?? 'done', now),
     brain: createMockBrain(now),
+    skills: (projectId) => run(() => mockSkills.list(projectId)),
+    createSkill: (body) => run(() => mockSkills.create(body)),
     settings: () => run(() => settings),
     putSettings: (next) =>
       run(() => {

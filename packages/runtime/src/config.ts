@@ -1,6 +1,7 @@
 import { isAbsolute } from 'node:path'
 import { z } from 'zod'
 import { RoleAssignmentsSchema } from '@sirus/router'
+import { MAX_SKILL_SETTING_ENTRIES } from './user-skills/skill-format.js'
 
 export const RUNTIME_KINDS = ['ollama', 'openai-compatible'] as const
 
@@ -86,6 +87,22 @@ export const SirusCoreConfigSchema = z.strictObject({
    * unless the user turns it on. It is separate from `computer`: viewing never needs control.
    */
   screen: z.strictObject({ enabled: z.boolean().default(false) }).optional(),
+  /**
+   * The user's skills (folders with a SKILL.md). `disabled` lists names left out of the prompt and
+   * refused by `use_skill`. `globalDir` replaces `<home>/SIRUS/Skills` (tests).
+   */
+  skills: z
+    .strictObject({
+      disabled: z.array(z.string().min(1)).max(MAX_SKILL_SETTING_ENTRIES).default([]),
+      /** Ids of the projects whose own `.sirus/skills` the user trusts. */
+      trustedProjects: z.array(z.string().min(1)).max(MAX_SKILL_SETTING_ENTRIES).default([]),
+      globalDir: z
+        .string()
+        .min(1)
+        .refine(isAbsolute, { error: 'must be an absolute path' })
+        .optional(),
+    })
+    .optional(),
 })
 
 export type SirusCoreConfig = z.output<typeof SirusCoreConfigSchema>

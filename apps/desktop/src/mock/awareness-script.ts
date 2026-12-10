@@ -43,6 +43,7 @@ export function* opening(ctx: ScriptContext): Generator<TurnEventPayload, void> 
     model: modelRef(ctx.model),
     text: ctx.text,
     projectId: ctx.projectId,
+    ...(ctx.userSkill === undefined ? {} : { userSkill: ctx.userSkill }),
   }
   yield { type: 'turn.state', state: 'working' }
 }

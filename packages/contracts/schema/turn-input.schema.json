@@ -183,6 +183,15 @@
       "type": "string",
       "minLength": 1
     },
+    "modelText": {
+      "type": "string",
+      "minLength": 1
+    },
+    "userSkill": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
     "systemPrompt": {
       "type": "string",
       "minLength": 1

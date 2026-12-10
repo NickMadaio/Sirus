@@ -47,6 +47,8 @@ import {
   type TurnHistory,
 } from './turn-compaction.js'
 import { StartTurnOptionsSchema, type StartTurnOptions, type StartedTurn } from './turn-types.js'
+import type { SkillProject } from './user-skills/skill-store.js'
+import { resolveTurnSkills, type TurnSkills } from './user-skills/turn-skills.js'
 
 /** What a turn start needs from the core. */
 export interface StartContext {
@@ -87,11 +89,12 @@ function systemPrompt(
   skill: Parameters<typeof promptForSkill>[0],
   on: boolean,
   withMemory: boolean,
+  extra: readonly string[],
 ) {
   if (ctx.deps.tools !== undefined) return undefined
-  const prompt = promptForSkill(skill, withMemory)
-  if (!on) return prompt
-  return prompt === undefined ? ORCHESTRATOR_PROMPT : `${prompt}\n${ORCHESTRATOR_PROMPT}`
+  const parts = [promptForSkill(skill, withMemory), on ? ORCHESTRATOR_PROMPT : undefined, ...extra]
+  const present = parts.filter((part): part is string => part !== undefined)
+  return present.length === 0 ? undefined : present.join('\n')
 }
 
 /** The tools a turn's skill picks from: the shared kit, with the coding tools made for its folder. */
@@ -429,16 +432,35 @@ function compactJob(ctx: StartContext, job: CompactJob, withNotes: boolean) {
   })
 }
 
+/** The turn's user skills: none when the caller fixed the tool list (demos and tests). */
+function skillsFor(
+  ctx: StartContext,
+  options: ParsedOptions,
+  project: SkillProject,
+): Promise<TurnSkills> {
+  if (ctx.deps.tools !== undefined) {
+    return Promise.resolve({ text: options.text, userSkill: undefined, tools: [], prompt: [] })
+  }
+  return resolveTurnSkills(ctx.assembly.skills, {
+    text: options.text,
+    userSkill: options.userSkill,
+    project,
+  })
+}
+
 /** Route the request and set up the turn; the turn is already registered, so cancel works. */
 async function prepare(
   ctx: StartContext,
-  options: ParsedOptions,
+  given: ParsedOptions,
   turnId: string,
   session: SessionRecord,
   extra: { readonly ask: Ask | undefined; readonly signal: AbortSignal },
 ) {
-  const orchestrator = options.orchestrator === true
+  const orchestrator = given.orchestrator === true
   const scope = await turnScope(ctx, session.projectId)
+  // The user's skills: a leading `/name` is taken off the text before the turn is routed.
+  const skills = await skillsFor(ctx, given, { id: session.projectId, folder: scope.cwd })
+  const options = { ...given, text: skills.text }
   const chosen = await choose(ctx, options, extra.signal, orchestrator, scope.cwd)
   if (extra.signal.aborted) throw new SirusError('cancelled', 'Cancelled')
   const { skill } = chosen.routed.decision
@@ -455,9 +477,11 @@ async function prepare(
     scoped: ctx.assembly.scoped(scope),
     history: session.history,
     text: options.text,
+    shownText: given.text,
+    userSkill: skills.userSkill,
     skill,
     callMode: options.callMode,
-    systemPrompt: systemPrompt(ctx, skill, orchestrator, memory.length > 0),
+    systemPrompt: systemPrompt(ctx, skill, orchestrator, memory.length > 0, skills.prompt),
     ask: extra.ask === undefined ? ctx.pending.askFor(turnId) : settled(extra.ask),
     signal: extra.signal,
     drain: { drain: () => ctx.active.drain(turnId) },
@@ -475,7 +499,7 @@ async function prepare(
     session,
     text: options.text,
     target: chosen.selection.target,
-    pinnedText: pinnedText(ctx, spec, computerTools, memory),
+    pinnedText: pinnedText(ctx, spec, computerTools, [...memory, ...skills.tools]),
     side,
     signal: extra.signal,
   }
@@ -495,10 +519,10 @@ async function prepare(
     chosen.select,
     chosen.selection,
     orchestrator,
-    { tools: [...lookupTools(ctx, session, compacted), ...memory], refit },
+    { tools: [...lookupTools(ctx, session, compacted), ...memory, ...skills.tools], refit },
   )
   traceRoute(ctx, turnId, chosen, orchestrator)
-  return { chosen, skill, orchestrator, side, compacted, ...setup }
+  return { chosen, skill, orchestrator, side, compacted, text: options.text, ...setup }
 }
 
 /** Start one turn: register it, route it, pick its model, and run it into the session. */
@@ -534,10 +558,10 @@ export async function beginTurn(
     active.remove(turnId)
     throw error
   }
-  const { chosen, skill, orchestrator, plan, first, side, compacted } = prepared
+  const { chosen, skill, orchestrator, plan, first, side, compacted, text } = prepared
   const { target } = chosen.selection
   const { feed, done } = launch(ctx, {
-    sessionId, session, compacted, first, plan, controller, skill, target, text: options.text, release, side,
+    sessionId, session, compacted, first, plan, controller, skill, target, text, release, side,
   }) // prettier-ignore
   ctx.emitSession(sessionId)
   const { decision } = chosen.routed

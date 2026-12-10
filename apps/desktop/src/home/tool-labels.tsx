@@ -11,6 +11,7 @@ const FIXED: Readonly<Record<string, string>> = {
   read_note: 'Read a note',
   remember: 'Saved to memory',
   update_note: 'Edited a note',
+  read_skill_file: 'Read a skill file',
 }
 
 const SEARCHES: Readonly<Record<string, { readonly verb: string; readonly bare: string }>> = {
@@ -25,6 +26,13 @@ function queryOf(args: Readonly<Record<string, unknown>>): string | null {
   return text.length > MAX_QUERY ? `${text.slice(0, MAX_QUERY)}…` : text
 }
 
+function skillTitle(args: Readonly<Record<string, unknown>>): string {
+  const name = args.name
+  return typeof name === 'string' && name.trim() !== ''
+    ? `Used the “${name.trim()}” skill`
+    : 'Used a skill'
+}
+
 /**
  * The finished-call title for the awareness and memory tools ("Checked the front app"), or null
  * for any other tool or a call that is still running or did not succeed (those keep the loop's
@@ -32,6 +40,7 @@ function queryOf(args: Readonly<Record<string, unknown>>): string | null {
  */
 export function doneTitle(card: ToolCardView): string | null {
   if (card.status !== 'ok') return null
+  if (card.name === 'use_skill') return skillTitle(card.args)
   const fixed = FIXED[card.name]
   if (fixed !== undefined) return fixed
   const search = SEARCHES[card.name]

@@ -1,6 +1,7 @@
 import type {
   AnswerBody,
   CreateProjectBody,
+  CreateSkillBody,
   RenameProjectBody,
   RouteName,
   Settings,
@@ -9,7 +10,14 @@ import type {
 import type { AnswerPayload, SirusCore, StartTurnOptions } from '@sirus/runtime'
 import type { SetupService } from '@sirus/setup'
 import { HttpError } from './errors.js'
-import { toApiHealth, toApiModels, toApiProject, toApiProjects, toApiSession } from './mappers.js'
+import {
+  toApiHealth,
+  toApiModels,
+  toApiProject,
+  toApiProjects,
+  toApiSession,
+  toApiSkill,
+} from './mappers.js'
 import type { BrainService } from './brain-service.js'
 import { createBrainHandlers } from './brain-handlers.js'
 import { createSetupHandlers } from './setup-handlers.js'
@@ -47,6 +55,7 @@ export function toTurnOptions(body: StartTurnBody, orchestrator: boolean): Start
     ...(body.numCtx === undefined ? {} : { numCtx: body.numCtx }),
     ...(body.callMode === undefined ? {} : { callMode: body.callMode }),
     ...(body.skill === undefined ? {} : { skill: body.skill }),
+    ...(body.userSkill === undefined ? {} : { userSkill: body.userSkill }),
   }
 }
 
@@ -146,6 +155,13 @@ export function createHandlers(deps: HandlerDeps): Record<RouteName, Handler> {
       core.steer(param(input, 'turnId'), (input.body as { text: string }).text)
       return Promise.resolve({ accepted: true })
     },
+    skills: async (input) => {
+      const { projectId } = input.query as { projectId?: string }
+      const { globalDir, skills } = await core.skills.list(projectId)
+      return { globalDir, skills: skills.map(toApiSkill) }
+    },
+    createSkill: async (input) =>
+      toApiSkill(await core.skills.create(input.body as CreateSkillBody)),
     settings: () => settingsStore.load(),
     putSettings: (input) => settingsStore.save(input.body as Settings),
   }

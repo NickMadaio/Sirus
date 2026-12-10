@@ -6,6 +6,8 @@ export interface ScriptContext {
   readonly text: string
   readonly model: string
   readonly projectId: string
+  /** The user skill the message was sent with, if any. */
+  readonly userSkill?: string
   readonly pause: (ms: number) => Promise<void>
   /** Resolves with the user's answer to the card just shown. */
   readonly awaitAnswer: () => Promise<AskReply>

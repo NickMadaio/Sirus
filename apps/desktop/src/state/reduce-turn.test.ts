@@ -124,6 +124,14 @@ describe('reduceTurn', () => {
     })
   })
 
+  it('keeps the skill a turn followed, from turn.started, so a reload shows it too', () => {
+    const [started] = fullTurn()
+    if (started?.type !== 'turn.started') throw new Error('expected turn.started first')
+    const view = replayTurn([{ ...started, userSkill: 'commit-message' }])
+    expect(view?.userSkill).toBe('commit-message')
+    expect(replayTurn(fullTurn().slice(0, 1))?.userSkill).toBeUndefined()
+  })
+
   it('opens a turn from turn.started', () => {
     const view = replayTurn(fullTurn().slice(0, 1))
     expect(view).toMatchObject({

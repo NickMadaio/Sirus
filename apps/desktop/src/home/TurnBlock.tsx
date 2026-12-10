@@ -88,7 +88,7 @@ export function TurnBlock({ view, onAnswer }: Props) {
   const running = isRunning(view) && view.pending === null
   return (
     <section class="turn" aria-label="Turn">
-      <PromptBubble text={view.prompt} />
+      <PromptBubble text={view.prompt} skill={view.userSkill} />
       <div class="reply">
         <p class="reply-head">
           <span class="reply-mark" aria-hidden="true">

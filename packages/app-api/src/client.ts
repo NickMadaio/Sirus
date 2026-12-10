@@ -4,6 +4,9 @@ import type {
   AnswerBody,
   CreateProjectBody,
   CreateSessionBody,
+  CreateSkillBody,
+  SkillInfo,
+  SkillsResponse,
   PatchSessionBody,
   ProjectSummary,
   SessionSummary,
@@ -100,6 +103,10 @@ export interface AppClient {
   answer(turnId: string, body: AnswerBody): Promise<Out<'answer'>>
   cancel(turnId: string): Promise<Out<'cancel'>>
   steer(turnId: string, text: string): Promise<Out<'steer'>>
+  /** The user's skills (invalid ones carry `problems`); a project's too when its id is given. */
+  skills(projectId?: string): Promise<SkillsResponse>
+  /** Make a global skill from a template. Rejects with 409 when the name is taken. */
+  createSkill(body: CreateSkillBody): Promise<SkillInfo>
   settings(): Promise<Settings>
   putSettings(settings: Settings): Promise<Settings>
   readonly setup: SetupClient
@@ -207,6 +214,8 @@ export function createAppClient(options: AppClientOptions): AppClient {
     answer: (turnId, body) => call('answer', { params: { turnId }, body }),
     cancel: (turnId) => call('cancel', { params: { turnId } }),
     steer: (turnId, text) => call('steer', { params: { turnId }, body: { text } }),
+    skills: (projectId) => call('skills', { query: { projectId } }),
+    createSkill: (body) => call('createSkill', { body }),
     settings: () => call('settings'),
     putSettings: (settings) => call('putSettings', { body: settings }),
     setup: {

@@ -67,6 +67,8 @@ import { createMemoryKit, type MemoryKit } from './memory-kit.js'
 import type { BrainAccess } from './session-memory.js'
 import { confineWrites, type ScopeRoots } from './project-scope.js'
 import type { ToolKit } from './skills.js'
+import { globalSkillsDir } from './user-skills/skill-format.js'
+import { createSkillStore, type SkillStore } from './user-skills/skill-store.js'
 
 /**
  * What tests and surfaces may replace. Everything is optional: the defaults are the real
@@ -142,6 +144,8 @@ export interface Assembly {
   readonly kit: ToolKit
   /** The brain's tools, made per turn when a brain exists. */
   readonly memory: MemoryKit
+  /** The user's skills (folders with a SKILL.md), scanned on demand. */
+  readonly skills: SkillStore
   /** The coding tools and policy gate for one turn's folders (made once per distinct scope). */
   readonly scoped: (scope: ScopeRoots) => ScopedTools
   readonly reader: PageReader
@@ -372,6 +376,13 @@ export function assemble(config: SirusCoreConfig, deps: SirusCoreDeps = {}): Ass
       awareness: scoped(defaultScope).awareness,
       screen: computer.screenTools(),
     },
+    skills: createSkillStore({
+      globalDir:
+        config.skills?.globalDir ?? globalSkillsDir(platform.env.HOME ?? platform.os.homeDir),
+      disabled: config.skills?.disabled ?? [],
+      trustedProjects: config.skills?.trustedProjects ?? [],
+      now: () => clock.now(),
+    }),
     memory: createMemoryKit({
       brain: deps.brain,
       brainSource: deps.brainSource,

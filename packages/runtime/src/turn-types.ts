@@ -21,6 +21,11 @@ export const StartTurnOptionsSchema = z.strictObject({
   callMode: CallModeSchema.optional(),
   skill: SkillSchema.optional(),
   /**
+   * A user skill (a folder with a SKILL.md) to follow this turn: its text goes into the system
+   * prompt. The turn still routes through its mode. A leading `/skill-name` in `text` does the same.
+   */
+  userSkill: z.string().min(1).max(64).optional(),
+  /**
    * Orchestrator mode. Off (the default): the chosen model runs the whole turn and no model is
    * called to route. On: the router picks the skill and the model per turn and offers `delegate`.
    */

@@ -118,6 +118,19 @@ describe('TurnEventEnvelopeSchema', () => {
   })
 })
 
+describe('turn.started userSkill', () => {
+  const started = { ...envelope, type: 'turn.started', ...payloads['turn.started'] }
+
+  it('is optional and bounded', () => {
+    expect(TurnEventSchema.safeParse(started).success).toBe(true)
+    expect(TurnEventSchema.parse({ ...started, userSkill: 'commit-message' })).toMatchObject({
+      userSkill: 'commit-message',
+    })
+    expect(TurnEventSchema.safeParse({ ...started, userSkill: '' }).success).toBe(false)
+    expect(TurnEventSchema.safeParse({ ...started, userSkill: 'x'.repeat(65) }).success).toBe(false)
+  })
+})
+
 describe('TurnEventSchema', () => {
   it('rejects an empty answer.delta', () => {
     const event = { ...envelope, type: 'answer.delta', text: '' }

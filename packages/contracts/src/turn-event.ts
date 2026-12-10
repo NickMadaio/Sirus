@@ -41,6 +41,8 @@ export const TurnEventSchema = z.discriminatedUnion('type', [
     /** The user's message that started the turn. */
     text: z.string(),
     projectId: IdSchema.optional(),
+    /** The user skill this turn followed (the chip or a leading `/name`), if any. */
+    userSkill: z.string().min(1).max(64).optional(),
   }),
   /** A checklist, always the whole list. */
   event('plan.proposed', { plan: PlanSchema }),

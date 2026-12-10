@@ -58,6 +58,7 @@ describe('input validation', () => {
       'sirus_get_session',
       'sirus_list_projects',
       'sirus_list_sessions',
+      'sirus_list_skills',
       'sirus_models',
       'sirus_run_task',
       'sirus_steer',
@@ -112,6 +113,13 @@ describe('input validation', () => {
     expect(await failure(client, 'sirus_run_task', { prompt: 'x', mode: 'tasks' })).toMatch(
       /declares/,
     )
+  })
+
+  it('lists skills read-only and refuses a stray field', async () => {
+    const client = await rawClient()
+    const result = await client.callTool({ name: 'sirus_list_skills', arguments: {} })
+    expect(result.isError).not.toBe(true)
+    expect(await failure(client, 'sirus_list_skills', { extra: 1 })).toMatch(/./)
   })
 
   it('names only the floors the server was started with', async () => {

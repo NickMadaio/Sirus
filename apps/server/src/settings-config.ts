@@ -52,6 +52,10 @@ export function toCoreConfig(
     social: { x: settings.socialX === true },
     computer: { enabled: settings.computerUse === true },
     screen: { enabled: settings.screen?.enabled === true },
+    skills: {
+      disabled: settings.skills?.disabled ?? [],
+      trustedProjects: settings.skills?.trustedProjects ?? [],
+    },
     ...(settings.roles === undefined ? {} : { roles: settings.roles }),
     ...(settings.routerPolicy === undefined ? {} : { routerPolicy: settings.routerPolicy }),
   }

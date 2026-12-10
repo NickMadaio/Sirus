@@ -13,13 +13,15 @@ import {
 import { SettingsNav } from './settings-nav.js'
 import { pageInfo, type PageId } from './settings-pages.js'
 import { SectionFor } from './settings-sections/index.js'
+import type { SkillsApi } from './settings-sections/types.js'
 import { SettingsSaveBar } from './settings-savebar.js'
 import { useEscape, useInertSiblings } from './settings-shell.js'
 
 interface Props {
   readonly settings: Settings
   readonly models: readonly ModelSummary[]
-  readonly onSave: (next: Settings) => void
+  /** Resolves null when saved, else why not (shown by the Save button). */
+  readonly onSave: (next: Settings) => Promise<string | null> | undefined
   /** Called once the page has finished closing. */
   readonly onClose: () => void
   /** The settings button, so the page can grow from it and give focus back. */
@@ -28,6 +30,8 @@ interface Props {
   readonly onRunSetup?: () => void
   /** Show the Brain view. */
   readonly onOpenBrain?: () => void
+  /** The user's skills, from the core. */
+  readonly skillsApi?: SkillsApi
 }
 
 type Phase = 'enter' | 'open' | 'exit'
@@ -92,6 +96,8 @@ export function SettingsPage(props: Props) {
   const inShell = bridge().core !== undefined
   const dirty = isDirty(settings, draft, roots)
   const info = pageInfo(page)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
 
   useEffect(() => root.current?.focus(), [])
   useInertSiblings(root)
@@ -105,6 +111,22 @@ export function SettingsPage(props: Props) {
     }
     after.current = next
     setAsking(true)
+  }
+  const save = (): void => {
+    setSaveError(null)
+    const result = onSave(withRoots(draft, roots))
+    if (result === undefined) return
+    setSaving(true)
+    result.then(
+      (message) => {
+        setSaving(false)
+        setSaveError(message)
+      },
+      () => {
+        setSaving(false)
+        setSaveError('Could not save your settings.')
+      },
+    )
   }
   useEscape(() => {
     requestClose()
@@ -153,6 +175,7 @@ export function SettingsPage(props: Props) {
                       requestClose(onRunSetup)
                     }
               }
+              skillsApi={props.skillsApi}
               onOpenBrain={
                 onOpenBrain === undefined
                   ? undefined
@@ -173,9 +196,9 @@ export function SettingsPage(props: Props) {
               setDraft(settings)
               setRoots(settings.workspaceRoots.join('\n'))
             }}
-            onSave={() => {
-              onSave(withRoots(draft, roots))
-            }}
+            error={saveError}
+            saving={saving}
+            onSave={save}
             onDiscardAndClose={() => {
               close(after.current)
             }}

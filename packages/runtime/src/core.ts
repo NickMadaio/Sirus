@@ -7,6 +7,7 @@ import { assemble, type Assembly, type SirusCoreDeps } from './assemble.js'
 import { SirusCoreConfigSchema, type SirusCoreConfig, type SirusCoreConfigInput } from './config.js'
 import { summarizeModels, type ModelsReport } from './models-summary.js'
 import { createPendingAsks } from './pending-asks.js'
+import { createCoreSkills, type SirusCoreSkills } from './user-skills/core-skills.js'
 import { createCoreProjects, listProjectsWithCounts, requireProject } from './core-projects.js'
 import {
   createProjectStore,
@@ -70,6 +71,8 @@ export interface SirusCoreProjects {
 export interface SirusCore {
   readonly sessions: SirusCoreSessions
   readonly projects: SirusCoreProjects
+  /** The user's skills: list them, make a new one. */
+  readonly skills: SirusCoreSkills
   /** Start a turn. Fails with `validation` if the session already has one running. */
   startTurn(sessionId: string, options: StartTurnOptions): Promise<StartedTurn>
   /**
@@ -221,6 +224,7 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
   }
   return {
     projects,
+    skills: createCoreSkills({ store: assembly.skills, projects: projectStore }),
     sessions: {
       create: async (options) => {
         await listedProject(options?.projectId)

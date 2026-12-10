@@ -55,7 +55,11 @@ export const EMPTY_STATS: TurnStats = Object.freeze({
 /** Messages the model starts from: the mode's system prompt, earlier history, then the new text. */
 function openingMessages(input: TurnInput, system: string): readonly ChatMessage[] {
   const history = input.history.filter((message) => message.role !== 'system')
-  return [{ role: 'system', content: system }, ...history, { role: 'user', content: input.text }]
+  return [
+    { role: 'system', content: system },
+    ...history,
+    { role: 'user', content: input.modelText ?? input.text },
+  ]
 }
 
 export function createContext(input: TurnInput, deps: TurnDeps): TurnContext {
