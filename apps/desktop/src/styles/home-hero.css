@@ -1,0 +1,418 @@
+/* The empty home: eyebrow, serif status, the sky map, the Rise list. Left-aligned inside the
+   same 760px column as the composer, so both share an edge. */
+.thread.thread-home {
+  max-width: 760px;
+  padding: 6vh 24px 24px;
+}
+.home-hero .eyebrow {
+  margin: 0;
+}
+.hero-title {
+  margin: 10px 0 0;
+  font: 400 var(--fs-hero) / 1.1 var(--font-display);
+  letter-spacing: -0.012em;
+  color: var(--text);
+}
+.hero-sub {
+  display: block;
+  font-style: normal;
+  color: var(--text-dim);
+}
+.hero-sub-gold {
+  color: var(--dwarf);
+}
+@media (max-width: 760px) {
+  .hero-title {
+    font-size: 32px;
+  }
+}
+.hero-rise {
+  animation: rise-in 600ms var(--ease-out-expo) both;
+  animation-delay: calc(var(--d, 0) * 70ms);
+}
+
+/* ── The sky map ─────────────────────────────────────── */
+.sky-box {
+  container: sky / inline-size;
+  margin: 12px 0 8px;
+}
+.sky {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 760 / 182;
+}
+.sky svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.sky-edge {
+  fill: none;
+  stroke: var(--rule-hi);
+  stroke-width: 1;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  transition: stroke 200ms var(--ease);
+  animation: draw 1.4s var(--ease) both;
+  animation-delay: calc(0.3s + var(--d, 0) * 0.18s);
+}
+.sky-edge-hot {
+  stroke: var(--sirius);
+}
+.sky-star {
+  color: var(--sirius);
+}
+.sky-star:first-of-type {
+  color: var(--sirius-hot);
+}
+.sky-needs {
+  color: var(--dwarf);
+}
+.sky-error {
+  color: var(--bad);
+}
+.sky-spk {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 160ms var(--ease);
+}
+.sky-spk path,
+.sky-core {
+  fill: currentColor;
+}
+.sky-on .sky-spk {
+  transform: scale(1.55);
+}
+.sky-core {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.sky-idle .sky-core,
+.sky-error .sky-core {
+  opacity: 0.8;
+}
+.sky-live .sky-core {
+  animation: twinkle 3.6s ease-in-out infinite;
+  animation-play-state: var(--ambient-play, running);
+  animation-delay: calc(var(--i, 0) * -0.7s);
+}
+.sky-ring {
+  fill: none;
+  stroke: var(--dwarf);
+  stroke-width: 1.2;
+  vector-effect: non-scaling-stroke;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ring-pulse 2.4s ease-out infinite;
+  animation-play-state: var(--ambient-play, running);
+}
+.sky-orbit-path {
+  fill: none;
+  stroke: var(--sirius);
+  stroke-opacity: 0.18;
+  stroke-dasharray: 2 3;
+}
+.sky-orb {
+  animation: orbit 1.6s linear infinite;
+  animation-play-state: var(--ambient-play, running);
+}
+.sky-orb circle {
+  fill: var(--dwarf);
+}
+
+/* One real button per star, laid over its drawing. */
+.sky-stars {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sky-stars li {
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
+.sky-btn {
+  position: relative;
+  display: block;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  color: var(--text-dim);
+  background: none;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.sky-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.sky-text {
+  position: absolute;
+  top: 50%;
+  left: calc(50% + 14px);
+  display: flex;
+  gap: 8px;
+  transform: translateY(-50%);
+  font: 10.5px/1 var(--font-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.sky-left .sky-text {
+  right: calc(50% + 14px);
+  left: auto;
+}
+.sky-lab {
+  transition: color 160ms var(--ease);
+}
+.sky-btn:hover .sky-lab,
+.sky-btn:focus-visible .sky-lab {
+  color: var(--text);
+}
+.sky-st {
+  color: var(--azure);
+}
+.sky-st::before {
+  content: '· ';
+}
+.sky-btn-needs .sky-st {
+  color: var(--dwarf);
+}
+.sky-btn-error .sky-st {
+  color: var(--bad);
+}
+/* Running and failing say so on hover; waiting always does. */
+.sky-btn-running .sky-st,
+.sky-btn-error .sky-st {
+  display: none;
+}
+.sky-btn-running:hover .sky-st,
+.sky-btn-running:focus-visible .sky-st,
+.sky-btn-error:hover .sky-st,
+.sky-btn-error:focus-visible .sky-st {
+  display: inline;
+}
+.sky-more-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  margin-top: 4px;
+}
+.sky-more {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 4px;
+  font: 10.5px/1 var(--font-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: color 160ms var(--ease);
+}
+.sky-more:hover,
+.sky-more[aria-expanded='true'] {
+  color: var(--text);
+}
+.sky-more:focus-visible,
+.sky-rest-row:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.sky-rest {
+  width: 100%;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.sky-rest-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  height: 36px;
+  padding: 0 2px;
+  font: 10.5px/1 var(--font-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  text-align: left;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  cursor: pointer;
+}
+.sky-rest-row:hover,
+.sky-rest-row:focus-visible {
+  color: var(--text);
+}
+.sky-rest-row .sky-st {
+  color: var(--azure);
+}
+
+/* First run: one dim star on a dashed orbit that asks for a folder. */
+.sky-empty {
+  display: grid;
+  place-items: center;
+}
+.sky-first {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 16px;
+  color: var(--text-dim);
+  background: none;
+  border: 0;
+  border-radius: 12px;
+}
+button.sky-first {
+  cursor: pointer;
+}
+.sky-first:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.sky-first-ring {
+  width: 64px;
+  height: 64px;
+}
+.sky-first-ring circle {
+  fill: none;
+  stroke: var(--rule-hi);
+  stroke-dasharray: 3 5;
+}
+.sky-first-ring path {
+  fill: var(--sirius);
+  opacity: 0.45;
+  transition: opacity 160ms var(--ease);
+}
+button.sky-first:hover .sky-first-ring path,
+button.sky-first:focus-visible .sky-first-ring path {
+  opacity: 1;
+}
+.sky-first .sky-lab {
+  font: 10.5px/1 var(--font-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+/* Too narrow for a map: the same buttons as a plain list. */
+@container sky (max-width: 520px) {
+  .sky {
+    aspect-ratio: auto;
+  }
+  .sky svg {
+    display: none;
+  }
+  .sky-stars {
+    position: static;
+  }
+  .sky-stars li {
+    position: static;
+    transform: none;
+  }
+  .sky-btn {
+    width: 100%;
+    height: 40px;
+    border-bottom: 1px solid var(--rule);
+    border-radius: 6px;
+    text-align: left;
+  }
+  .sky-text,
+  .sky-left .sky-text {
+    position: static;
+    transform: none;
+    padding-left: 2px;
+    line-height: 40px;
+  }
+  .sky-btn-running .sky-st,
+  .sky-btn-error .sky-st {
+    display: inline;
+  }
+}
+
+/* Reduced motion: state stays, as static cues. */
+@media (prefers-reduced-motion: reduce) {
+  .sky-ring {
+    animation: none;
+    opacity: 0.9;
+    transform: scale(1.4);
+  }
+  .sky-running .sky-core {
+    fill: var(--azure);
+  }
+  .sky-btn-running .sky-st,
+  .sky-btn-error .sky-st {
+    display: inline;
+  }
+}
+/* ── Rise ────────────────────────────────────────────── */
+.rise-list {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.rise-row {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  height: 44px;
+  padding: 0 0 0 2px;
+  font: 14px var(--font-sans);
+  color: var(--text-soft);
+  text-align: left;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  cursor: pointer;
+  transition:
+    color 140ms var(--ease),
+    padding 140ms var(--ease);
+}
+.rise-row::before {
+  content: '';
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 0;
+  width: 2px;
+  background: var(--sirius);
+  transform: scaleY(0);
+  transition: transform 120ms var(--ease);
+}
+.rise-row:hover,
+.rise-row:focus-visible {
+  padding-left: 12px;
+  color: var(--text);
+}
+.rise-row:hover::before,
+.rise-row:focus-visible::before {
+  transform: scaleY(1);
+}
+.rise-row:focus-visible {
+  outline: none;
+}
+.rise-arrow {
+  color: var(--text-dim);
+  transition: color 140ms var(--ease);
+}
+.rise-row:hover .rise-arrow,
+.rise-row:focus-visible .rise-arrow {
+  color: var(--sirius);
+}
+.rise-key {
+  margin-left: auto;
+  font: 10.5px var(--font-mono);
+  color: var(--text-dim);
+}

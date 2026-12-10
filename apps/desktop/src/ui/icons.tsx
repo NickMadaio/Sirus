@@ -113,10 +113,10 @@ export const FolderIcon = (p: IconProps) => (
     <path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h2.8l1.4 1.6h4.8A1.5 1.5 0 0 1 14 6.1v5.4a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5z" />
   </Svg>
 )
-/** General: a small four-point star, apart from the folders. */
+/** General: a plain four-ray asterisk, apart from the folders (the star is the brand's alone). */
 export const GeneralIcon = (p: IconProps) => (
   <Svg {...p}>
-    <path d="M8 2.5c.5 3 2.5 5 5.5 5.5-3 .5-5 2.5-5.5 5.5-.5-3-2.5-5-5.5-5.5 3-.5 5-2.5 5.5-5.5z" />
+    <path d="M8 2.5v11M2.5 8h11M4.1 4.1l7.8 7.8M11.9 4.1l-7.8 7.8" />
   </Svg>
 )
 export const BookIcon = (p: IconProps) => (
@@ -166,10 +166,10 @@ export const NoteIcon = (p: IconProps) => (
   </Svg>
 )
 
-/** A four-point star: a user skill. */
+/** A tag: a user skill. */
 export const SparkleIcon = (p: IconProps) => (
   <Svg {...p}>
-    <path d="M8 1.8c.5 3.2 1.4 4.7 6.2 6.2-4.8 1.5-5.7 3-6.2 6.2-.5-3.2-1.4-4.7-6.2-6.2C6.6 6.5 7.5 5 8 1.8z" />
+    <path d="M2.5 2.5h5.1l6 6-5.1 5.1-6-6zM5.4 5.4h.01" />
   </Svg>
 )
 

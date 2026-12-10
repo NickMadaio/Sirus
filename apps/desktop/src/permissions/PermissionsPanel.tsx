@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact'
-import { BellIcon, CheckIcon, EyeIcon, PlusIcon } from '../ui/icons.js'
+import { BellIcon, EyeIcon } from '../ui/icons.js'
+import { StarLit, StarOutline } from '../ui/icons-brand.js'
 import { AccessibilityIcon, LockIcon } from '../ui/icons-settings.js'
 import {
   PERMISSION_ROWS,
@@ -81,7 +82,7 @@ function PermissionTile({
         )}
       </span>
       <span class="tile-mark" aria-hidden="true">
-        {on ? <CheckIcon size={16} /> : <PlusIcon size={16} />}
+        {on ? <StarLit size={16} /> : <StarOutline size={16} />}
       </span>
     </li>
   )

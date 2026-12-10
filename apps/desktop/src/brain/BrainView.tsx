@@ -1,6 +1,7 @@
 import type { BrainClient, BrainNoteItem, SetupClient } from '@sirus/app-api'
 import { useState } from 'preact/hooks'
 import { SearchIcon } from '../ui/icons.js'
+import { BinaryMark } from '../ui/icons-brand.js'
 import { bridge } from '../ui/bridge.js'
 import { Thinking } from '../ui/Thinking.js'
 import { folderOf, noteCountText } from './brain-model.js'
@@ -61,9 +62,7 @@ export function BrainView({ client, setup }: Props) {
   if (!info?.available) {
     return (
       <section class="brain-empty" aria-label="Brain">
-        <span class="star-ring star-ring-lg" aria-hidden="true">
-          <span class="star-dot" />
-        </span>
+        <BinaryMark size={44} />
         <h2>No brain yet</h2>
         <p>{info?.reason ?? brain.problem ?? 'The brain could not be read.'}</p>
         <p class="brain-empty-hint">

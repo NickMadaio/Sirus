@@ -1,0 +1,443 @@
+/* Settings: sections, fields, selects, segments, buttons, status marks and the search order.
+   Sections are not cards: a heading with a hairline running out of it, then ruled rows. */
+
+.s-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.s-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+.s-card-head::after {
+  content: '';
+  order: 1;
+  flex: 1;
+  height: 1px;
+  background: var(--rule);
+}
+.s-card-hint {
+  order: 2;
+  color: var(--text-dim);
+  font: 10.5px var(--font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.s-card h3 {
+  margin: 0;
+  font: 550 var(--ts-section) / 1.3 var(--font-sans);
+}
+.s-blurb,
+.s-dim {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: var(--ts-help);
+  line-height: 1.5;
+}
+.s-center {
+  text-align: center;
+}
+.s-privacy,
+.private-line {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  color: var(--text-dim);
+  font-size: var(--ts-help);
+}
+.s-screen {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+/* Panels that carry live state (status, hero) are the only surfaces left on the page. */
+.s-status,
+.s-hero {
+  display: flex;
+  gap: var(--sp-4);
+  padding: var(--sp-4) var(--sp-5);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-l);
+  background: var(--surface);
+}
+.s-status {
+  align-items: center;
+}
+.s-status-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.s-status-text small {
+  color: var(--text-dim);
+  font-size: var(--ts-help);
+}
+.s-hero {
+  flex-direction: column;
+  align-items: center;
+  padding: var(--sp-6) var(--sp-5);
+}
+.s-hero h3 {
+  margin: 0;
+  font: 400 24px var(--font-display);
+}
+.s-hero .s-blurb {
+  max-width: 420px;
+}
+.s-hero .s-select {
+  max-width: 340px;
+  text-align: center;
+}
+.s-state {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  color: var(--text-dim);
+  font: 10.5px var(--font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.s-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-dim);
+}
+.s-state.is-in-use {
+  color: var(--ok);
+}
+.s-state.is-in-use .s-dot {
+  background: var(--ok);
+  box-shadow: 0 0 6px rgb(var(--ok-rgb) / 0.7);
+}
+.s-how {
+  align-self: center;
+  max-width: 520px;
+  color: var(--text-dim);
+  font-size: var(--ts-help);
+}
+.s-how summary {
+  cursor: pointer;
+  list-style: none;
+  text-align: center;
+}
+.s-how summary::-webkit-details-marker {
+  display: none;
+}
+.s-how summary::before {
+  content: '\203A';
+  display: inline-block;
+  margin-right: 6px;
+  transition: transform var(--t-fast);
+}
+.s-how[open] summary::before {
+  transform: rotate(90deg);
+}
+.s-how p {
+  margin: 10px 0 0;
+  line-height: 1.55;
+  text-align: center;
+}
+
+/* Status marks: a 6px dot and mono text, never a filled tile. */
+.s-badge,
+.src-state {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 6px;
+  color: var(--text-dim);
+  font: 10.5px var(--font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.s-badge::before,
+.src-state::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentcolor;
+}
+.src-state.src-on {
+  color: var(--ok);
+}
+.src-state.src-setup {
+  color: var(--dwarf);
+}
+
+/* Fields. */
+.s-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.s-field-label {
+  color: var(--text-soft);
+  font: 550 var(--ts-help) var(--font-sans);
+}
+.s-field small {
+  color: var(--text-dim);
+  font-size: var(--ts-help);
+}
+.s-field input,
+.key-form input,
+.s-area,
+.s-select {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-s);
+  background: var(--ink);
+  font-size: var(--ts-row);
+  outline: none;
+  transition: border-color var(--t-fast) var(--ease);
+}
+.s-field input:focus,
+.key-form input:focus,
+.s-area:focus,
+.s-select:focus {
+  border-color: var(--sirius);
+}
+.s-area {
+  resize: vertical;
+  font: 400 12.5px/1.6 var(--font-mono);
+}
+.s-select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 34px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5' fill='none' stroke='%238893b0' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  cursor: pointer;
+}
+.s-select:hover {
+  border-color: var(--rule-hi);
+}
+.s-select option {
+  background: var(--ink-2);
+}
+.s-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+.s-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-soft);
+  font: 400 12px var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.s-tile,
+.sk-tile {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  color: var(--text-soft);
+}
+.s-act {
+  align-self: flex-start;
+}
+.s-link {
+  align-self: center;
+  color: var(--text-dim);
+  font-size: var(--fs-small);
+  text-decoration: underline;
+  text-decoration-color: var(--rule-hi);
+  text-underline-offset: 3px;
+}
+.s-link:hover {
+  color: var(--text);
+}
+
+/* Segmented controls: a hairline track, the chosen segment lit. */
+.s-segment,
+.s-tabs {
+  display: flex;
+  gap: 2px;
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 3px;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-m);
+  background: var(--ink);
+  overflow-x: auto;
+}
+.s-seg,
+.s-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 14px;
+  border-radius: var(--r-s);
+  color: var(--text-soft);
+  font: 500 var(--ts-row) / 1 var(--font-sans);
+  white-space: nowrap;
+  transition:
+    background-color var(--t-fast) var(--ease),
+    color var(--t-fast) var(--ease);
+}
+.s-seg:hover:not(.is-on),
+.s-tab:hover:not(.is-on) {
+  background: var(--surface);
+  color: var(--text);
+}
+.s-seg.is-on,
+.s-tab.is-on {
+  background: var(--surface-hi);
+  color: var(--sirius-hot);
+  box-shadow: inset 0 0 0 1px var(--rule-hi);
+}
+
+/* Buttons: the one filled action is Sirius; the rest are hairlines. */
+.settings-page .pill,
+.setup .pill {
+  min-height: 30px;
+  padding: 7px 14px;
+  border-radius: var(--r-s);
+  font-size: var(--ts-help);
+}
+.settings-page .pill-accent,
+.setup .pill-accent {
+  border-color: var(--sirius);
+  background: var(--sirius);
+  color: var(--ink);
+  box-shadow: none;
+}
+.settings-page .pill-accent:hover:not(:disabled),
+.setup .pill-accent:hover:not(:disabled) {
+  border-color: var(--sirius-hot);
+  background: var(--sirius-hot);
+  box-shadow: 0 0 14px rgb(var(--sirius-rgb) / 0.3);
+}
+.settings-page .pill-accent:disabled,
+.setup .pill-accent:disabled {
+  border-color: transparent;
+  background: rgb(var(--sirius-rgb) / 0.35);
+  color: var(--ink);
+}
+.settings-page .pill-quiet,
+.setup .pill-quiet {
+  background: transparent;
+  border-color: var(--rule-hi);
+  color: var(--text-soft);
+}
+.settings-page .pill-quiet:hover:not(:disabled),
+.setup .pill-quiet:hover:not(:disabled) {
+  background: var(--surface);
+  border-color: var(--sirius);
+  color: var(--text);
+}
+.settings-page .pill-red {
+  background: rgb(var(--bad-rgb) / 0.1);
+  border-color: rgb(var(--bad-rgb) / 0.5);
+  color: var(--bad);
+}
+
+/* The search order: ruled steps. */
+.src-list,
+.key-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.key-list {
+  gap: var(--sp-2);
+}
+.src {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: var(--sp-3) 0;
+  border-bottom: 1px solid var(--rule);
+}
+.src-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+.src-step {
+  width: 22px;
+  color: var(--text-dim);
+  font: 10.5px var(--font-mono);
+  letter-spacing: 0.1em;
+}
+.src-title {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--ts-row);
+  font-weight: 550;
+}
+.src-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-left: 34px;
+}
+.src-hint,
+.key-note {
+  color: var(--text-dim);
+  font-size: var(--ts-help);
+}
+.key-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.key-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.key-name {
+  min-width: 52px;
+  font-size: var(--ts-help);
+  font-weight: 550;
+}
+.key-note {
+  flex: 1;
+}
+.key-line > .pill,
+.key-saved {
+  margin-left: auto;
+}
+.key-saved {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.key-ok {
+  color: var(--ok);
+  font-size: var(--ts-help);
+}
+.key-form {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.key-form input {
+  flex: 1;
+  min-width: 0;
+}

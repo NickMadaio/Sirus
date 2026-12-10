@@ -3,13 +3,23 @@
 /* In a browser there is no desktop behind the window, so paint a stand-in wall. */
 body.win-chatbar:not(.in-shell) {
   background:
-    radial-gradient(700px 400px at 30% 20%, rgba(90, 96, 120, 0.35), transparent 60%),
-    radial-gradient(600px 400px at 80% 80%, rgba(60, 64, 84, 0.3), transparent 60%), #0a0b10;
+    radial-gradient(700px 400px at 30% 20%, rgb(var(--azure-rgb) / 0.3), transparent 60%),
+    radial-gradient(600px 400px at 80% 80%, rgb(var(--sirius-rgb) / 0.1), transparent 60%),
+    var(--ink);
 }
 /* The floating window is see-through: nothing but the card, its shadow and its glow paints. */
 body.win-chatbar.in-shell,
 body.win-chatbar.in-shell #app {
   background: transparent;
+}
+/* The ink (on <html>) and the star field (body pseudo-elements, sky.css) belong to the main
+   window only: in the floating bar they would paint a dark, starry box around the card. */
+html:has(body.win-chatbar.in-shell) {
+  background: transparent;
+}
+body.win-chatbar.in-shell::before,
+body.win-chatbar.in-shell::after {
+  content: none;
 }
 
 /* The shell's window is the card plus a transparent margin (32 top, 40 sides, 56 bottom) so the
@@ -51,8 +61,8 @@ body.win-chatbar #app {
   width: 100%;
   border-radius: 18px;
   /* Denser than the app's glass: this card floats over any desktop, a white one included. */
-  background: rgba(14, 15, 20, 0.86);
-  border: 1px solid rgba(235, 240, 255, 0.16);
+  background: rgb(var(--ink-2-rgb) / 0.88);
+  border: 1px solid var(--rule-hi);
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5);
   /* ORION's chat halo: a tight and a wide shadow so letters hold their edge on a bright wall. */
   text-shadow: var(--halo);
@@ -60,7 +70,7 @@ body.win-chatbar #app {
   transition: border-color var(--t-fast) var(--ease);
 }
 .cbar:focus-within {
-  border-color: rgba(235, 240, 255, 0.28);
+  border-color: rgb(var(--sirius-rgb) / 0.5);
 }
 
 .bar-input {
@@ -85,14 +95,14 @@ body.win-chatbar #app {
   color: var(--text);
 }
 .bar-input textarea::placeholder {
-  color: rgba(201, 205, 216, 0.72);
+  color: var(--text-dim);
 }
 .bar-input .composer-chip {
   align-self: flex-end;
   margin: 0 0 2px;
 }
 
-/* Answers are prose above the field, not a box: a hairline in pale gold fades down the left. A
+/* Answers are prose above the field, not a box: a Sirius hairline fades down the left. A
    feathered ink scrim (a solid core that fades out through its own shadow, so no hard edge and no
    filter blur) keeps the words readable over a white desktop or a busy wallpaper. */
 .bar-answer {
@@ -100,8 +110,8 @@ body.win-chatbar #app {
   z-index: 1;
   padding-left: 18px;
   /* Dim text is dimmer than the page needs; over a desktop it has to stay legible. */
-  --text-dim: #b4b9c6;
-  --text-soft: #dde1ec;
+  --text-dim: var(--lavender);
+  --text-soft: var(--chat);
   text-shadow: var(--halo-desktop);
 }
 .bar-answer::before {
@@ -119,8 +129,8 @@ body.win-chatbar #app {
   inset: -10px -14px -10px -2px;
   z-index: -1;
   border-radius: 18px;
-  background: rgba(10, 11, 16, 0.8);
-  box-shadow: 0 0 22px 10px rgba(10, 11, 16, 0.7);
+  background: rgb(var(--ink-rgb) / 0.8);
+  box-shadow: 0 0 22px 10px rgb(var(--ink-rgb) / 0.7);
   pointer-events: none;
 }
 .bar-answer-scroll {

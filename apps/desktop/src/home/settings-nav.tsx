@@ -11,6 +11,7 @@ import {
   RefreshIcon,
 } from '../ui/icons-settings.js'
 import { GuardIcon } from '../ui/icons-modes.js'
+import { Belt } from '../ui/icons-brand.js'
 import { APP_VERSION } from './settings-sections/about.js'
 import { visibleGroups, type PageId } from './settings-pages.js'
 import { pageTint } from './settings-tints.js'
@@ -71,6 +72,7 @@ export function SettingsNav({ current, inShell, onSelect, onHome }: Props) {
           </div>
         ))}
       </nav>
+      <Belt class="s-belt" size={22} />
       <div class="s-nav-foot">
         <span class="s-version">SIRUS {APP_VERSION}</span>
         <button

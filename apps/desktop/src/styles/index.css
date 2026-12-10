@@ -1,8 +1,11 @@
 @import './tokens.css';
 @import './base.css';
+@import './sky.css';
 @import './glass.css';
 @import './home.css';
+@import './home-hero.css';
 @import './setup.css';
+@import './setup-stepper.css';
 @import './brain.css';
 @import './thread.css';
 @import './turn.css';
@@ -12,10 +15,11 @@
 @import './chatbar.css';
 @import './chat-actions.css';
 @import './settings.css';
+@import './settings-forms.css';
 @import './settings-models.css';
+@import './settings-memory.css';
 @import './settings-web.css';
 @import './skills.css';
-@import './settings-polish.css';
-@import './settings-system.css';
-@import './setup-polish.css';
-@import './tiles.css';
+@import './instruments.css';
+@import './reticle.css';
+@import './star-toggle.css';

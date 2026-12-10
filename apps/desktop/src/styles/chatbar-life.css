@@ -1,30 +1,20 @@
-/* The chat bar's motion: a starlight rim, a breathing bloom, a twinkling star, rise and sink.
+/* The chat bar's motion: two comets on the rim, a breathing bloom, a twinkling mark, rise and sink.
    Everything is opacity, transform or a gradient: no filter blur on big elements (that paints a
    box on the transparent window), and every glow fades to nothing before its own edge. */
 
-@property --angle {
-  syntax: '<angle>';
-  inherits: false;
-  initial-value: 0deg;
-}
-
-/* The rim: a conic of white to pale gold to clear, turning once per 24s. A 1px bright stroke
-   and a 6px faint one, both cut out of the card's border with a mask. */
+/* The rim: two comets circling the card. A long Sirius arc and a short gold arc, half a turn
+   apart, at 5.2s and 3.1s, cut out of the card's 1px border with a mask. They only run while
+   SIRUS is working; at rest the border is a still hairline. The angle is the registered --a
+   (sky.css); the arc is a gradient, so no blur and no box paints on the transparent window. */
 .cbar::before,
 .cbar::after {
   content: '';
   position: absolute;
   inset: -1px;
+  padding: 1px;
   border-radius: inherit;
   pointer-events: none;
-  background: conic-gradient(
-    from var(--angle),
-    transparent 0deg,
-    rgb(var(--skill-rgb) / 0.95) 60deg,
-    rgb(var(--accent-rgb) / 0.8) 130deg,
-    transparent 210deg,
-    transparent 360deg
-  );
+  opacity: 0;
   -webkit-mask:
     linear-gradient(#000 0 0) content-box,
     linear-gradient(#000 0 0);
@@ -32,33 +22,35 @@
   mask:
     linear-gradient(#000 0 0) content-box exclude,
     linear-gradient(#000 0 0);
-  animation: bar-rim 24s linear infinite;
   transition: opacity var(--t-slow) var(--ease);
 }
 .cbar::before {
-  padding: 1px;
-  opacity: 0.55;
+  background: conic-gradient(from var(--a), transparent 0 55%, rgb(var(--skill-rgb) / 0.95) 100%);
 }
 .cbar::after {
-  padding: 6px;
-  opacity: 0.1;
+  background: conic-gradient(
+    from calc(var(--a) * -1 + 180deg),
+    transparent 0 88%,
+    var(--dwarf) 100%
+  );
 }
-.cbar:focus-within::before {
+.bar-stack[data-working] .cbar::before,
+.bar-stack[data-working] .cbar::after {
   opacity: 1;
 }
-.cbar:focus-within::after {
-  opacity: 0.2;
+.bar-stack[data-working] .cbar::before {
+  animation: rim 5.2s linear infinite;
+  animation-play-state: var(--ambient-play, running);
 }
-@keyframes bar-rim {
-  to {
-    --angle: 360deg;
-  }
+.bar-stack[data-working] .cbar::after {
+  animation: rim 3.1s linear infinite;
+  animation-play-state: var(--ambient-play, running);
 }
 
 /* The bloom: a warm-white glow under the card, offset down, breathing slowly; quicker while
    SIRUS is working. A radial gradient, so it fades out well inside the window's margin. */
 .bar-bloom {
-  --bloom-rgb: 255 244 220;
+  --bloom-rgb: var(--sirius-rgb);
   position: absolute;
   left: 50%;
   bottom: -40px;
@@ -67,9 +59,10 @@
   max-width: 100%;
   height: 150px;
   transform: translateX(-50%);
-  background: radial-gradient(closest-side, rgb(var(--bloom-rgb) / 0.32), transparent);
+  background: radial-gradient(closest-side, rgb(var(--bloom-rgb) / 0.2), transparent);
   pointer-events: none;
   animation: bar-breathe 6s ease-in-out infinite;
+  animation-play-state: var(--ambient-play, running);
 }
 .bar-stack:not([data-skill='auto']) .bar-bloom {
   --bloom-rgb: var(--skill-rgb);
@@ -87,21 +80,21 @@
   }
 }
 
-/* The star mark: steady when idle, twinkling while working. */
+/* The Binary mark: steady when idle, twinkling while working. */
 .bar-star {
+  display: grid;
+  place-items: center;
   align-self: flex-end;
   flex: none;
   width: 18px;
-  margin-bottom: 3px;
-  text-align: center;
-  font-size: 15px;
-  line-height: 24px;
-  color: rgb(var(--accent-rgb));
-  opacity: 0.85;
+  height: 24px;
+  margin-bottom: 2px;
+  opacity: 0.9;
   user-select: none;
 }
 .bar-stack[data-working] .bar-star {
   animation: bar-twinkle 1.6s ease-in-out infinite;
+  animation-play-state: var(--ambient-play, running);
 }
 @keyframes bar-twinkle {
   0%,

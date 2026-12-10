@@ -1,0 +1,82 @@
+/* The constellation stepper: stars joined by a hairline. Done is a lit star, current twinkles
+   with its name, upcoming (todo) is a hollow dot. The line to a step draws in (transform only) when the
+   step before it is done. */
+.setup-stepper {
+  padding: var(--sp-2) var(--sp-6) var(--sp-4);
+}
+.setup-dots {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.setup-dot {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-dim);
+}
+.setup-dot-mark {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+}
+.setup-dot-todo .setup-dot-mark::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border: 1px solid var(--text-dim);
+  border-radius: 50%;
+  background: var(--plate-solid);
+}
+.setup-dot-name {
+  font: 10.5px var(--font-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* The line from the previous star: a dim hairline, and a lit one drawn over it. */
+.setup-dot + .setup-dot::before,
+.setup-dot + .setup-dot::after {
+  content: '';
+  position: absolute;
+  top: 8px;
+  left: calc(-50% + 14px);
+  width: calc(100% - 28px);
+  height: 1px;
+  background: var(--rule-hi);
+}
+.setup-dot + .setup-dot::after {
+  background: var(--sirius);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 420ms var(--ease);
+}
+.setup-dot-done + .setup-dot::after {
+  transform: scaleX(1);
+}
+
+.setup-dot-done {
+  color: var(--text-soft);
+}
+.setup-dot-done .setup-dot-mark {
+  color: var(--sirius-hot);
+  filter: drop-shadow(0 0 5px rgb(var(--sirius-rgb) / 0.7));
+  animation: spike-in 260ms var(--ease-pop);
+}
+.setup-dot-current {
+  color: var(--text);
+}
+.setup-dot-current .setup-dot-mark {
+  color: var(--sirius-hot);
+  filter: drop-shadow(0 0 7px rgb(var(--sirius-rgb) / 0.8));
+  animation: twinkle 3.2s ease-in-out infinite;
+  animation-play-state: var(--ambient-play, running);
+}

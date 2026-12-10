@@ -1,0 +1,156 @@
+/* The sky: a two-layer star field behind everything, every keyframe, and the motion switches.
+   Cheap by design: only transform and opacity move, and only two layers are composited. */
+
+/* Star field. Two fixed layers; the far one is dimmer and slower. Masked away from the bottom,
+   where text and the composer live. */
+body::before,
+body::after {
+  content: '';
+  position: fixed;
+  inset: -6%;
+  z-index: -1;
+  pointer-events: none;
+  background-repeat: repeat;
+  -webkit-mask-image: linear-gradient(#000 0, transparent 62vh);
+  mask-image: linear-gradient(#000 0, transparent 62vh);
+  will-change: transform;
+  transition: translate 600ms var(--ease);
+}
+body::before {
+  opacity: 0.4;
+  background-image:
+    radial-gradient(1.2px 1.2px at 20px 30px, #eaf0ff 50%, transparent),
+    radial-gradient(1px 1px at 120px 90px, #bfd8ff 50%, transparent),
+    radial-gradient(1.2px 1.2px at 210px 40px, #eaf0ff 50%, transparent),
+    radial-gradient(1px 1px at 270px 150px, #bfd8ff 50%, transparent),
+    radial-gradient(1px 1px at 60px 170px, #eaf0ff 50%, transparent);
+  background-size: 300px 200px;
+  translate: calc(var(--px, 0) * 4px) calc(var(--py, 0) * 4px);
+  animation: field-drift 180s linear infinite alternate;
+  animation-play-state: var(--ambient-play, running);
+}
+body::after {
+  opacity: 0.6;
+  background-image:
+    radial-gradient(1.6px 1.6px at 80px 60px, #fff 50%, transparent),
+    radial-gradient(1.4px 1.4px at 300px 210px, #bfd8ff 50%, transparent),
+    radial-gradient(1.5px 1.5px at 400px 80px, #ffe3b0 50%, transparent),
+    radial-gradient(1.4px 1.4px at 190px 250px, #fff 50%, transparent);
+  background-size: 470px 310px;
+  translate: calc(var(--px, 0) * 9px) calc(var(--py, 0) * 9px);
+  animation: field-drift 260s linear infinite alternate;
+  animation-play-state: var(--ambient-play, running);
+}
+
+/* The composer's conic rim reads this angle; registered so it can be animated. */
+@property --a {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@keyframes field-drift {
+  from {
+    transform: translate3d(-3%, 2%, 0);
+  }
+  to {
+    transform: translate3d(3%, -2%, 0);
+  }
+}
+@keyframes twinkle {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: scale(0.94);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+@keyframes spike-in {
+  from {
+    opacity: 0.4;
+    transform: scale(0.5);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+/* Heliacal rise: content lifts out of its bottom edge, then settles. */
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    clip-path: inset(-24px);
+  }
+}
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes ring-pulse {
+  from {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(2.4);
+  }
+}
+@keyframes orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes rim {
+  to {
+    --a: 360deg;
+  }
+}
+@keyframes trail {
+  from {
+    opacity: 0.9;
+    transform: translateY(0) scaleY(0.2);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-100%) scaleY(1);
+  }
+}
+
+/* Paused: the window is hidden or unfocused (see ui/pause-motion.ts). */
+/* Only looping (ambient) animations read --ambient-play; one-shot entrances always finish, so
+   a window that opens unfocused never freezes its content at the first, invisible frame. */
+:root[data-paused] {
+  --ambient-play: paused;
+}
+
+/* Reduced motion, from the system: no drift, parallax, twinkle, orbit, rim or trail; state stays in static cues. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+  body::before,
+  body::after {
+    animation: none;
+    translate: none;
+    will-change: auto;
+  }
+}

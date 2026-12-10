@@ -14,7 +14,7 @@
   flex-direction: column;
   min-height: 0;
   padding: 18px 12px 12px;
-  background: linear-gradient(180deg, rgba(10, 11, 16, 0.5), rgba(10, 11, 16, 0.2));
+  background: linear-gradient(180deg, rgb(var(--ink-2-rgb) / 0.7), rgb(var(--ink-2-rgb) / 0.35));
 }
 
 .brand {
@@ -25,9 +25,9 @@
 }
 .wordmark {
   flex: 1;
-  font: 600 14px/1 var(--font-sans);
-  letter-spacing: 0.3em;
-  color: rgba(255, 255, 255, 0.92);
+  font: 400 15px/1 var(--font-display);
+  letter-spacing: 0.1em;
+  color: var(--text);
 }
 
 .new-chat,
@@ -276,54 +276,4 @@ body.win-home .main {
   background-image:
     radial-gradient(60% 50% at 100% 0%, rgb(var(--star-rgb) / 0.05), transparent 70%),
     radial-gradient(55% 45% at 0% 100%, rgb(150 180 255 / 0.035), transparent 70%);
-}
-
-/* "Continue the conversation": sits just above the composer on the empty state. */
-.continue-card {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  width: calc(100% - 64px);
-  max-width: 720px;
-  margin: 0 auto 10px;
-  padding: 10px 14px;
-  text-align: left;
-  border-radius: 14px;
-  background: rgba(235, 240, 255, 0.04);
-  border: 1px solid rgba(235, 240, 255, 0.1);
-  transition:
-    background var(--t-fast),
-    border-color var(--t-fast);
-}
-.continue-card:hover {
-  background: rgba(235, 240, 255, 0.08);
-  border-color: rgb(var(--accent-rgb) / 0.35);
-}
-.continue-icon {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  color: rgb(var(--accent-rgb));
-  background: rgb(var(--accent-rgb) / 0.12);
-  transform: rotate(45deg);
-}
-.continue-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.continue-title {
-  font-size: 13px;
-  font-weight: 600;
-}
-.continue-snippet {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-size: 12px;
-  color: var(--text-dim, #8a8f9c);
 }

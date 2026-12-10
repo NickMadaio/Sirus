@@ -11,7 +11,7 @@ import {
   type SettingsOrigin,
 } from './settings-motion.js'
 import { SettingsNav } from './settings-nav.js'
-import { pageInfo, type PageId } from './settings-pages.js'
+import { pageInfo, visibleGroups, type PageId } from './settings-pages.js'
 import { pageTint } from './settings-tints.js'
 import { SectionFor } from './settings-sections/index.js'
 import { SCREEN_REQUESTED_EVENT } from './screen-access-row.js'
@@ -134,6 +134,7 @@ export function SettingsPage(props: Props) {
   const inShell = bridge().core !== undefined
   const dirty = isDirty(settings, draft, roots)
   const info = pageInfo(page)
+  const eyebrow = eyebrowFor(inShell)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
@@ -195,6 +196,7 @@ export function SettingsPage(props: Props) {
       <main class="s-main">
         <div class="s-content" key={page} style={{ '--page-rgb': pageTint(page) }}>
           <header class="s-head sp-rise" style={{ '--i': 1 }}>
+            <p class="s-eyebrow">{eyebrow}</p>
             <h1>{info.title}</h1>
             <p>{info.blurb}</p>
           </header>
@@ -257,4 +259,10 @@ export function SettingsPage(props: Props) {
       </main>
     </div>
   )
+}
+
+/** The mono line above the page title: how many sections there are. */
+function eyebrowFor(inShell: boolean): string {
+  const count = visibleGroups(inShell).reduce((sum, group) => sum + group.pages.length, 0)
+  return `SETTINGS · ${String(count).padStart(2, '0')} SECTIONS`
 }

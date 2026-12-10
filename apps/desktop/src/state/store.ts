@@ -323,21 +323,28 @@ export function createStore(client: AppClient, options: StoreOptions = {}): Stor
 
     refresh: () =>
       guard(async () => {
-        const [nextProjects, nextSessions, nextModels, nextSettings, nextSetup] = await Promise.all(
-          [
+        // Models come from the runtime (Ollama), which may be down. That must never hide the
+        // chats and projects, which the core keeps on disk: load the rest, then report it.
+        const [nextProjects, nextSessions, modelsResult, nextSettings, nextSetup] =
+          await Promise.all([
             client.projects(),
             client.sessions(),
-            client.models(),
+            client.models().then(
+              (list) => ({ list, failure: null }),
+              (caught: unknown) => ({ list: [], failure: caught }),
+            ),
             client.settings(),
             // A core that cannot say leaves setup out of the way rather than blocking the app.
             client.setup.status().catch(() => null),
-          ],
-        )
+          ])
         setup.value = nextSetup
         projects.value = nextProjects
         sessions.value = [...nextSessions].sort(byRecent)
-        models.value = nextModels
+        models.value = modelsResult.list
         settings.value = nextSettings
+        const { failure } = modelsResult
+        if (failure !== null)
+          throw failure instanceof Error ? failure : new Error('Could not list the models.')
       }),
 
     openSession: (id) =>

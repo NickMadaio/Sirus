@@ -35,37 +35,6 @@
   text-align: center;
   animation: rise var(--t-hero) var(--ease);
 }
-.star-big {
-  width: 64px;
-  height: 64px;
-  margin-bottom: 26px;
-  border-radius: 50%;
-  background: radial-gradient(
-    circle at 50% 45%,
-    #ffffff 0%,
-    var(--accent) 16%,
-    rgb(var(--star-rgb) / 0.5) 44%,
-    rgb(var(--star-rgb) / 0.12) 66%,
-    transparent 72%
-  );
-  box-shadow:
-    0 0 40px rgb(var(--star-rgb) / 0.3),
-    0 0 100px rgb(var(--accent-rgb) / 0.12);
-  animation: star-breathe 6s ease-in-out infinite;
-}
-@keyframes star-breathe {
-  50% {
-    transform: scale(1.06);
-    box-shadow:
-      0 0 56px rgb(var(--star-rgb) / 0.4),
-      0 0 120px rgb(var(--accent-rgb) / 0.18);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .star-big {
-    animation: none;
-  }
-}
 .empty h1 {
   margin: 0 0 10px;
   font: 500 31px/1.15 var(--font-display);
@@ -90,27 +59,33 @@
 }
 /* Local starlight values, so this file does not depend on token tuning. */
 .turn {
-  --turn-bubble: rgba(235, 240, 255, 0.07);
-  --turn-bubble-line: rgba(235, 240, 255, 0.12);
   --star: rgb(var(--accent-rgb, 243 231 196));
   margin-bottom: 44px;
 }
 .prompt-row {
   display: flex;
   justify-content: flex-end;
-  margin: 22px 0 22px;
+  margin: 22px 0 30px;
+  animation: rise var(--t-med) var(--ease);
 }
+/* Your words: a right-aligned quote with a mono label and a 2px rule, no bubble. */
 .prompt {
-  max-width: 80%;
+  max-width: 100%;
   margin: 0;
-  padding: 10px 16px;
-  border-radius: 14px 14px 4px 14px;
+  padding: 2px 0 2px 16px;
+  border-left: 2px solid var(--rule-hi);
   font: 400 14px/1.55 var(--font-sans);
-  color: var(--text, #eef1f8);
+  color: var(--text);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  background: var(--turn-bubble);
-  border: 1px solid var(--turn-bubble-line);
+}
+.prompt::before {
+  content: 'YOU';
+  display: block;
+  margin-bottom: 6px;
+  color: var(--text-dim);
+  font: 10px/1 var(--font-mono);
+  letter-spacing: 0.16em;
 }
 .reply {
   position: relative;
@@ -126,13 +101,29 @@
 
 /* Who routed the turn and where it went: a small chip above the work. */
 .route-chip {
-  display: inline-block;
-  margin: 0 0 10px;
-  padding: 2px 8px;
-  border-radius: var(--r-m);
-  font: 500 11px/1.4 var(--font-mono);
-  color: var(--text-dim);
-  border: 1px solid var(--line);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 24px;
+  margin: 0 0 14px;
+  padding: 0 10px;
+  border-radius: var(--r-xs);
+  background: var(--surface);
+  font: 11px var(--font-mono);
+  letter-spacing: 0.04em;
+  color: var(--text-soft);
+}
+/* A small diamond: gold when the orchestrator chose, dim when plain rules did. */
+.route-chip::before {
+  content: '';
+  flex: none;
+  width: 5px;
+  height: 5px;
+  background: var(--text-dim);
+  transform: rotate(45deg);
+}
+.route-chip-orchestrator::before {
+  background: var(--dwarf);
 }
 
 /* Plan strip */
@@ -175,6 +166,7 @@
   background: linear-gradient(90deg, var(--accent), rgb(var(--accent-rgb) / 0.3), var(--accent)) 0
     0 / 200% 100%;
   animation: sweep 1.6s linear infinite reverse;
+  animation-play-state: var(--ambient-play, running);
 }
 .pbar-failed {
   background: var(--red);
@@ -267,23 +259,39 @@
   width: 100%;
   padding: 6px 8px;
 }
+/* The header glyph is a quiet icon with a 4px bearing dot; a running tool's dot orbits it. */
 .tool-icon {
+  position: relative;
   display: grid;
   place-items: center;
   width: 22px;
   height: 22px;
   flex: none;
-  border-radius: 7px;
-  color: var(--accent);
-  background: rgb(var(--accent-rgb) / 0.08);
+  color: var(--sirius);
+}
+.tool-icon::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--text-dim);
 }
 .tool-error .tool-icon,
 .tool-denied .tool-icon {
-  color: var(--red);
-  background: rgb(var(--red-rgb) / 0.08);
+  color: var(--bad);
 }
-.tool-running .tool-icon {
-  box-shadow: 0 0 10px rgb(var(--accent-rgb) / 0.35);
+.tool-error .tool-icon::after,
+.tool-denied .tool-icon::after {
+  background: var(--bad);
+}
+.tool-running .tool-icon::after {
+  background: var(--dwarf);
+  box-shadow: 0 0 6px rgb(var(--dwarf-rgb) / 0.8);
+  animation: ring-pulse 2.4s ease-out infinite;
+  animation-play-state: var(--ambient-play, running);
 }
 .tool-name {
   flex: none;
@@ -408,8 +416,9 @@
   width: 4px;
   height: 4px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--nebula);
   animation: dot-breathe 1.2s var(--ease) infinite;
+  animation-play-state: var(--ambient-play, running);
 }
 .thinking-dots i:nth-child(2) {
   animation-delay: 160ms;
@@ -457,8 +466,8 @@
     border-color var(--t-med);
 }
 .progress-done .progress-dot {
-  background: var(--green);
-  border-color: var(--green);
+  background: var(--ok);
+  border-color: var(--ok);
 }
 .progress-running {
   color: var(--text);
@@ -468,6 +477,7 @@
   background: var(--accent);
   box-shadow: 0 0 8px rgb(var(--accent-rgb) / 0.8);
   animation: pulse 1.4s ease-in-out infinite;
+  animation-play-state: var(--ambient-play, running);
 }
 .progress-failed {
   color: var(--text-soft);
@@ -728,6 +738,7 @@ a.source:hover {
   border-radius: 1px;
   background: rgb(var(--accent-rgb) / 0.75);
   animation: caret-blink 1.05s steps(1) infinite;
+  animation-play-state: var(--ambient-play, running);
 }
 
 @keyframes caret-blink {
