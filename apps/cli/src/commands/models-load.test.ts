@@ -1,0 +1,90 @@
+import { describe, expect, it } from 'vitest'
+import { run } from '../run.js'
+import {
+  captureIo,
+  createFakeEnv,
+  createFakeProvider,
+  loadedModel,
+  modelInfo,
+} from '../testing/fakes.js'
+import type { LoadRequest, PullProgress } from '@sirus/contracts'
+
+const GIB = 1024 ** 3
+
+function setup(opts: { loaded?: boolean; total?: number; free?: number } = {}) {
+  const loads: LoadRequest[] = []
+  const pulls: string[] = []
+  const base = createFakeProvider({
+    models: [modelInfo('small:1b', { sizeBytes: 1 * GIB })],
+    loaded: opts.loaded === true ? [loadedModel('small:1b', 8192)] : [],
+  })
+  const provider = {
+    ...base,
+    loadModel: (request: LoadRequest) => {
+      loads.push(request)
+      return Promise.resolve()
+    },
+    pullModel: async function* (name: string): AsyncGenerator<PullProgress> {
+      pulls.push(name)
+      yield { status: 'downloading', completedBytes: 50, totalBytes: 100 }
+      yield { status: 'success' }
+    },
+  }
+  const env = createFakeEnv({
+    provider,
+    totalMemBytes: opts.total ?? 32 * GIB,
+    ...(opts.free === undefined ? {} : { freeMemBytes: opts.free }),
+  })
+  return { env, loads, pulls }
+}
+
+async function exec(args: readonly string[], opts?: Parameters<typeof setup>[0]) {
+  const s = setup(opts)
+  const cap = captureIo()
+  const code = await run(args, cap.io, () => s.env)
+  return { code, out: cap.out(), err: cap.err(), ...s }
+}
+
+describe('sirus models load', () => {
+  it('loads an installed model with a finite keep-alive', async () => {
+    const r = await exec(['models', 'load', 'small:1b'])
+    expect(r.code).toBe(0)
+    expect(r.loads).toEqual([{ model: 'small:1b', numCtx: 8192, keepAliveSeconds: 300 }])
+    expect(r.out).toContain('Loaded small:1b')
+  })
+
+  it('does nothing when it is already loaded', async () => {
+    const r = await exec(['models', 'load', 'small:1b'], { loaded: true })
+    expect(r.loads).toHaveLength(0)
+    expect(r.out).toContain('already loaded')
+  })
+
+  it('refuses a load that will not fit, without loading', async () => {
+    const r = await exec(['models', 'load', 'small:1b'], { free: 2 * GIB })
+    expect(r.code).not.toBe(0)
+    expect(r.err).toContain("won't fit")
+    expect(r.loads).toHaveLength(0)
+  })
+
+  it('names the installed models when the model is unknown', async () => {
+    const r = await exec(['models', 'load', 'nope:1b'])
+    expect(r.code).not.toBe(0)
+    expect(r.err).toContain('not installed')
+  })
+})
+
+describe('sirus models pull', () => {
+  it('streams progress', async () => {
+    const r = await exec(['models', 'pull', 'llama3.2:3b'])
+    expect(r.code).toBe(0)
+    expect(r.pulls).toEqual(['llama3.2:3b'])
+    expect(r.out).toContain('downloading 50%')
+    expect(r.out).toContain('Pulled llama3.2:3b')
+  })
+
+  it('rejects names that are not name[:tag]', async () => {
+    const r = await exec(['models', 'pull', 'https://evil.example/x'])
+    expect(r.code).not.toBe(0)
+    expect(r.pulls).toHaveLength(0)
+  })
+})

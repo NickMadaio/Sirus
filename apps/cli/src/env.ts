@@ -15,6 +15,8 @@ export interface CliEnv {
   readonly cwd: string
   readonly isTty: boolean
   readonly totalMemBytes: number
+  /** Memory the OS could give a new process right now (`os.freemem`). */
+  readonly freeMemBytes: () => number
   readonly fetch: FetchLike
   readonly clock: Clock
   readonly idGen: IdGen

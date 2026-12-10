@@ -229,6 +229,7 @@ export interface FakeEnvOptions {
   readonly interrupts?: ManualInterrupts
   readonly probe?: CliEnv['probe']
   readonly totalMemBytes?: number
+  readonly freeMemBytes?: number
   readonly fetch?: CliEnv['fetch']
   readonly isTty?: boolean
   readonly createTools?: CliEnv['createTools']
@@ -248,6 +249,7 @@ export function createFakeEnv(options: FakeEnvOptions = {}): CliEnv {
     cwd: '/work',
     isTty: options.isTty ?? false,
     totalMemBytes: options.totalMemBytes ?? 32 * GIB,
+    freeMemBytes: () => options.freeMemBytes ?? 24 * GIB,
     fetch: options.fetch ?? (() => Promise.reject(new Error('no network in tests'))),
     clock: createFixedClock(FIXED_START, 10),
     idGen: createSequentialIdGen(),
