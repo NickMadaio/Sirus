@@ -30,11 +30,16 @@ function Progress({ info }: { readonly info: PullInfo | null }) {
           style={{ width: fraction === null ? '35%' : `${String(Math.round(fraction * 100))}%` }}
         />
       </div>
-      <small class="dl-text" role="status">
-        {fraction === null
-          ? (info?.step ?? 'Starting…')
-          : `${formatBytes(done)} of ${formatBytes(total)}`}
-      </small>
+      <div class="dl-line">
+        <small class="dl-text" role="status">
+          {fraction === null
+            ? (info?.step ?? 'Starting…')
+            : `${formatBytes(done)} of ${formatBytes(total)}`}
+        </small>
+        {fraction !== null && (
+          <small class="dl-pct">{`${String(Math.round(fraction * 100))}%`}</small>
+        )}
+      </div>
     </div>
   )
 }
