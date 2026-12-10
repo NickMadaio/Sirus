@@ -134,14 +134,24 @@ export async function extractTarGz(archive: string, destination: string): Promis
     }
   }
 
+  // Some Node versions settle the pipeline with an AbortError when the consumer throws, so the
+  // first failure of our own is kept and rethrown once the pipeline has settled.
+  let failure: unknown
   try {
     await pipeline(createReadStream(archive), createGunzip(), async (source) => {
-      for await (const chunk of source as AsyncIterable<Buffer>) {
-        pending = Buffer.concat([pending, chunk])
-        await feed()
+      try {
+        for await (const chunk of source as AsyncIterable<Buffer>) {
+          pending = Buffer.concat([pending, chunk])
+          await feed()
+        }
+      } catch (error) {
+        failure ??= error
+        throw error
       }
     })
     if (current !== undefined) throw unsafe('it ends in the middle of a file')
+  } catch (error) {
+    throw failure ?? error
   } finally {
     await current?.handle?.close().catch(() => undefined)
   }
