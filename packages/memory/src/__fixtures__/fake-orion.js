@@ -1,4 +1,4 @@
-// A stand-in for ORION: it follows the write rules of 06 section 7 on its own, with no SIRUS code.
+// A stand-in for ORION: it follows the shared-brain write rules on its own, with no SIRUS code.
 // Usage: node fake-orion.js <note-abs-path> <locks-dir> <count> <tag>
 import { createHash } from 'node:crypto'
 import { hostname } from 'node:os'
