@@ -81,6 +81,12 @@ function sourceOf(result: { readonly data?: unknown }): { readonly source?: stri
   return typeof provider === 'string' && SOURCE_ID.test(provider) ? { source: provider } : {}
 }
 
+const TRACE_ERROR_CHARS = 300
+
+/** An error message short enough for a trace line. */
+const truncated = (message: string): string =>
+  message.length > TRACE_ERROR_CHARS ? `${message.slice(0, TRACE_ERROR_CHARS)}…` : message
+
 function deniedReport(call: ResolvedCall, decision: CallDecision, durationMs: number): CallReport {
   const error = { code: 'policy_denied' as const, message: decision.reason }
   const result = {
@@ -117,7 +123,13 @@ async function runAllowed(
   })
   const { result } = run
   const durationMs = Math.max(0, ctx.deps.clock.now() - started)
-  ctx.trace('tool.result', { callId: call.id, name: call.name, status: run.status, ok: result.ok })
+  ctx.trace('tool.result', {
+    callId: call.id,
+    name: call.name,
+    status: run.status,
+    ok: result.ok,
+    ...(result.ok ? {} : { error: truncated(result.error.message) }),
+  })
   const base = {
     type: 'tool.result' as const,
     callId: call.id,
