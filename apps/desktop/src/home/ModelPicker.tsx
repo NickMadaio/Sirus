@@ -68,6 +68,7 @@ export function ModelPicker({ models, value, onChange }: Props) {
         aria-label={`Model: ${value ?? 'Default'}`}
         aria-haspopup="listbox"
         aria-expanded={open}
+        onMouseDown={menu.holdFocus}
         onClick={menu.toggle}
       >
         <span>{value ?? 'Default'}</span>
@@ -80,6 +81,7 @@ export function ModelPicker({ models, value, onChange }: Props) {
           style={menu.style}
           role="listbox"
           aria-label="Models"
+          onMouseDown={menu.holdFocus}
           onKeyDown={menu.onKeyDown}
         >
           {models.length === 0 && <li class="menu-empty">No models found yet</li>}

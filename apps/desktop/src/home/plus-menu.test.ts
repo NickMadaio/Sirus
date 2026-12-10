@@ -122,6 +122,25 @@ describe('PlusMenu', () => {
     expect(screen.queryByRole('menu')).toBeNull()
   })
 
+  it('keeps focus where it is on a mouse press, as WebKit would otherwise drop it', () => {
+    const { trigger } = draw()
+    const press = (el: Element): boolean =>
+      el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
+    expect(press(trigger)).toBe(false)
+    fireEvent.click(trigger)
+    expect(press(screen.getByRole('menu'))).toBe(false)
+  })
+
+  it('still opens when refreshing the list throws', () => {
+    const onOpen = vi.fn(() => {
+      throw new Error('offline')
+    })
+    const { trigger } = draw({ onOpen })
+    fireEvent.click(trigger)
+    expect(onOpen).toHaveBeenCalled()
+    expect(screen.getByRole('menu')).toBeTruthy()
+  })
+
   it('labels the menu', () => {
     const { trigger } = draw()
     fireEvent.click(trigger)

@@ -158,6 +158,32 @@ describe('tauri bridge', () => {
     vi.useRealTimers()
   })
 
+  it('does not pull focus out of a menu that is open in the chat bar', async () => {
+    vi.useFakeTimers()
+    ;(window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {}
+    document.body.className = 'win-chatbar'
+    document.body.innerHTML =
+      '<div id="app"><input id="q" /><ul role="menu"><li><button id="row">Row</button></li></ul></div>'
+    const handlers = new Map<string, (payload: unknown) => void>()
+    const deps = fakeDeps({
+      listen: vi.fn((name: string, handler: (payload: unknown) => void) => {
+        handlers.set(name, handler)
+        return Promise.resolve()
+      }),
+    })
+    await installTauriBridge(window, deps)
+    handlers.get('sirus://chatbar-shown')?.(null)
+    vi.runAllTimers()
+    const row = document.querySelector<HTMLElement>('#row')
+    if (row === null) throw new Error('missing row')
+    row.focus()
+    document.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
+    window.dispatchEvent(new Event('blur'))
+    vi.runAllTimers()
+    expect(document.activeElement).toBe(row)
+    vi.useRealTimers()
+  })
+
   it('shows a shortcut registration failure in home', async () => {
     ;(window as unknown as Record<string, unknown>).__TAURI_INTERNALS__ = {}
     document.body.className = 'win-home'

@@ -116,6 +116,12 @@ function focusInput(doc: Document): void {
   doc.querySelector<HTMLElement>('input, textarea')?.focus()
 }
 
+/** True while a menu or list popover is open: focus then belongs to it, not to the field. */
+function menuHasFocus(doc: Document): boolean {
+  const active = doc.activeElement
+  return active !== null && active.closest('[role="menu"], [role="listbox"]') !== null
+}
+
 /**
  * The chat bar is a non-activating panel: focus can arrive late or be lost right after it
  * appears (about 1 show in 3 in the spike). Focus on show, and re-focus on blur while shown.
@@ -125,7 +131,7 @@ function keepChatbarFocused(deps: TauriDeps, target: Window): void {
   const refocus = (): void => {
     if (visible) {
       target.setTimeout(() => {
-        focusInput(target.document)
+        if (!menuHasFocus(target.document)) focusInput(target.document)
       }, 0)
     }
   }
@@ -135,7 +141,7 @@ function keepChatbarFocused(deps: TauriDeps, target: Window): void {
       target.dispatchEvent(new Event(CHATBAR_SHOWN_EVENT))
       focusInput(target.document)
       target.setTimeout(() => {
-        focusInput(target.document)
+        if (!menuHasFocus(target.document)) focusInput(target.document)
       }, 60)
     }),
   )

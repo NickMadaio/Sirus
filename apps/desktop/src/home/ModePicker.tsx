@@ -29,6 +29,7 @@ export function ModePicker({ mode, onChange }: Props) {
         aria-haspopup="menu"
         aria-expanded={open}
         title="How much SIRUS asks first (Shift+Tab to change)"
+        onMouseDown={menu.holdFocus}
         onClick={menu.toggle}
       >
         <ModeIcon mode={mode} size={13} />
@@ -42,6 +43,7 @@ export function ModePicker({ mode, onChange }: Props) {
           style={menu.style}
           role="menu"
           aria-label="Permissions"
+          onMouseDown={menu.holdFocus}
           onKeyDown={menu.onKeyDown}
         >
           {MODES.map((entry) => (

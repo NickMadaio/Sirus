@@ -80,6 +80,15 @@ function UserSkillRow({ skill, selected, onPick }: UserSkillRowProps) {
   )
 }
 
+/** Runs the open hook; a throw is swallowed so the menu still shows. */
+function tryOpen(hook: (() => void) | undefined): void {
+  try {
+    hook?.()
+  } catch {
+    // The list stays as it was.
+  }
+}
+
 /** The + button inside the field: a popover with the modes, your skills and the orchestrator switch. */
 export function PlusMenu({
   skill,
@@ -107,9 +116,12 @@ export function PlusMenu({
         aria-label="Mode and options"
         aria-haspopup="menu"
         aria-expanded={menu.open}
+        onMouseDown={menu.holdFocus}
         onClick={() => {
-          if (!menu.open) onOpen?.()
+          const opening = !menu.open
           menu.toggle()
+          // A failing refresh must never keep the menu from opening.
+          if (opening) tryOpen(onOpen)
         }}
       >
         <PlusIcon size={16} />
@@ -121,6 +133,7 @@ export function PlusMenu({
           style={menu.style}
           role="menu"
           aria-label="Composer options"
+          onMouseDown={menu.holdFocus}
           onKeyDown={menu.onKeyDown}
         >
           <li role="presentation" class="menu-heading">
