@@ -66,7 +66,7 @@ describe('askDecision', () => {
       backend: none.backend,
       model: 'm',
       state: 's',
-      questions: { clarify: questions.clarify! },
+      questions: { clarify: { type: 'noul', instructions: 'Clear?' } },
     })
     expect(none.seen).toHaveLength(1)
   })
