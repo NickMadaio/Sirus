@@ -47,6 +47,11 @@ export function memorySummary(memory: SystemMemory): string {
   )
 }
 
+/** The headline over the memory bar: room for models against the model budget. */
+export function memoryHeadline(memory: SystemMemory): string {
+  return `${formatBytes(modelRoomBytes(memory))} free for models of ${formatBytes(memory.gpuBudgetBytes)}`
+}
+
 /** How a model stands for loading, for a picker row: size and whether it would fit now. */
 export interface FitHint {
   readonly text: string

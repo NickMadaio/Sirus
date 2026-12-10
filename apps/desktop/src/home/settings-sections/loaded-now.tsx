@@ -32,17 +32,16 @@ function LoadedRow({
       <span class="led led-on" aria-hidden="true" />
       <span class="ld-main">
         <strong>{model.name}</strong>
-        <small>
-          {formatContext(model.contextLength)} · {formatBytes(model.sizeBytes)} ·{' '}
-          {ownerLabel(model.owner)}
-        </small>
+        <span class="ld-meta">
+          <span class="ld-chip">{formatContext(model.contextLength)}</span>
+          <span class="ld-chip">{formatBytes(model.sizeBytes)}</span>
+          <span class={`ld-owner ld-owner-${model.owner}`}>{ownerLabel(model.owner)}</span>
+        </span>
       </span>
-      {canUnload(model.owner) ? (
+      {canUnload(model.owner) && (
         <button type="button" class="pill pill-quiet" disabled={busy} onClick={onUnload}>
           {busy ? 'Unloading…' : 'Unload'}
         </button>
-      ) : (
-        <span class="ld-note">Loaded by another app</span>
       )}
     </li>
   )

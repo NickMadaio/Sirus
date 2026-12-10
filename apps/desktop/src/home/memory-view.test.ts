@@ -4,6 +4,7 @@ import {
   canUnload,
   fitHint,
   memoryBar,
+  memoryHeadline,
   memorySummary,
   modelRoomBytes,
   ownerLabel,
@@ -56,6 +57,15 @@ describe('memorySummary', () => {
     const over = { ...memory, sirusBytes: 23 * GIB, otherBytes: 3.2 * GIB, availableBytes: 0 }
     expect(memorySummary(over)).toBe(
       'Room for models: 0 MB of 21.0 GB · SIRUS 23.0 GB · other apps 3.2 GB · 32.0 GB RAM',
+    )
+  })
+})
+
+describe('memoryHeadline', () => {
+  it('says the room for models against the model budget', () => {
+    expect(memoryHeadline(memory)).toBe('0 MB free for models of 21.0 GB')
+    expect(memoryHeadline({ ...memory, otherBytes: 2 * GIB })).toBe(
+      '6.5 GB free for models of 21.0 GB',
     )
   })
 })

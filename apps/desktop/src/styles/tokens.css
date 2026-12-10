@@ -58,6 +58,28 @@
   --sp-s: 8px;
   --sp-m: 14px;
 
+  /* Settings and setup design scale: a 4-pt spacing ladder and four text roles. */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --ts-page: 26px; /* page title */
+  --ts-section: 15px; /* section (card) title */
+  --ts-row: 13px; /* row label */
+  --ts-help: 12px; /* help text */
+  --focus-ring: 0 0 0 2px #0a0b10, 0 0 0 4px rgb(var(--accent-rgb) / 0.8);
+  --surface:
+    linear-gradient(180deg, rgb(var(--star-rgb) / 0.05), rgb(var(--star-rgb) / 0.015)),
+    rgba(20, 21, 28, 0.94);
+  --surface-line: rgb(var(--star-rgb) / 0.14);
+  --surface-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.05), 0 1px 2px rgba(0, 0, 0, 0.3),
+    0 10px 28px rgba(0, 0, 0, 0.26);
+  /* The on-colour of switches and chosen items: the accent, a little warmer. */
+  --vivid-rgb: 247 211 120;
+
   /* Corner radii. */
   --r-xs: 6px;
   --r-s: 8px;
