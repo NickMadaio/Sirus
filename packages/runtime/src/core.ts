@@ -17,6 +17,7 @@ import {
 } from './project-store.js'
 import { trackOwnership } from './owned-provider.js'
 import { createRosterCache, forgetMissing } from './roster-cache.js'
+import { appFolders, createInstalledApps } from './installed-apps.js'
 import { createRouting } from './routing.js'
 import { createSessionNotes } from './session-memory.js'
 import {
@@ -178,6 +179,10 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
     policy: config.routerPolicy,
     computerAvailable: assembly.kit.computer.availability.available,
     screenAvailable: assembly.kit.computer.screenAvailability.available,
+    installedApps: createInstalledApps({
+      folders: appFolders(assembly.platform.os.homeDir),
+      now: () => assembly.clock.now(),
+    }),
   })
   const emitSession = (id: string): void => {
     void summaryOf(id).then(

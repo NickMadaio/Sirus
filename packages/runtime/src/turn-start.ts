@@ -23,6 +23,7 @@ import { modeForTurn, modePrompt, scopedForMode } from './turn-mode.js'
 import { buildAttempt, type AttemptSpec } from './attempt.js'
 import type { Assembly, ScopedTools, SirusCoreDeps } from './assemble.js'
 import type { ConcreteSkill, SirusCoreConfig } from './config.js'
+import { computerHint } from './computer-hints.js'
 import { createDelegation } from './delegation.js'
 import { createEventFeed } from './feed.js'
 import { escalationOffer, selectTarget, type ColdOffer, type SelectInput } from './orchestration.js'
@@ -35,6 +36,7 @@ import { pumpTurn } from './pump.js'
 import type { RosterCache } from './roster-cache.js'
 import type { Routed, Routing } from './routing.js'
 import type { SessionNotes } from './session-memory.js'
+import { createUseComputerTool } from './use-computer.js'
 import { createSessionLookupTool } from './session-lookup-tool.js'
 import type { SessionRecord, SessionStore } from './session-store.js'
 import { createSideChannel, type SideChannel } from './side-channel.js'
@@ -96,6 +98,7 @@ function systemPrompt(
   const withBrowser = (ctx.assembly.kit.browser?.().length ?? 0) > 0
   const parts = [
     promptForSkill(skill, withMemory, withBrowser),
+    computerHint(skill, ctx.assembly.kit.computer.availability),
     on ? ORCHESTRATOR_PROMPT : undefined,
     ...extra,
   ]
@@ -151,6 +154,8 @@ function offerFrom(
 
 /** What a turn adds to its tools, and how it refits its history to a model with a smaller window. */
 interface SetupExtras {
+  /** The turn's side channel: cards a tool draws itself go through it. */
+  readonly side: SideChannel
   readonly tools: readonly ToolDefinition[]
   readonly refit: (target: TurnTarget) => Promise<readonly ChatMessage[]>
 }
@@ -199,7 +204,8 @@ function setupAttempts(
           }),
         ]
       : []
-  const tools = createToolRegistry([...base, ...extra.tools, ...delegate])
+  const handOff = handOffTools(ctx, spec, select, extra.side, () => current)
+  const tools = createToolRegistry([...base, ...extra.tools, ...delegate, ...handOff])
   const first = buildAttempt({ ...spec, tools }, selection.target)
   // A model with a smaller window than the one the history was fitted to gets it fitted again.
   const attemptFor = async (target: TurnTarget): Promise<Attempt> =>
@@ -239,6 +245,32 @@ function setupAttempts(
     },
   }
   return { plan, first }
+}
+
+/** `use_computer` for a chat or research turn, when the computer skill can run. */
+function handOffTools(
+  ctx: StartContext,
+  spec: Omit<AttemptSpec, 'tools'>,
+  select: SelectInput,
+  side: SideChannel,
+  parentTarget: () => TurnTarget,
+): readonly ToolDefinition[] {
+  const eligible = spec.skill === 'chat' || spec.skill === 'research'
+  if (!eligible || ctx.deps.tools !== undefined) return []
+  if (!ctx.assembly.kit.computer.availability.available) return []
+  return [
+    createUseComputerTool({
+      assembly: ctx.assembly,
+      scoped: spec.scoped,
+      permissionMode: spec.permissionMode,
+      ask: announcingAsk(spec.ask, side),
+      targetInput: select.targetInput,
+      view: select.routed.view,
+      roles: ctx.routing.roles,
+      parent: { turnId: spec.turnId, cwd: spec.cwd, text: spec.text },
+      parentTarget,
+    }),
+  ]
 }
 
 interface Chosen {
@@ -534,7 +566,11 @@ async function prepare(
     chosen.select,
     chosen.selection,
     orchestrator,
-    { tools: [...lookupTools(ctx, session, compacted), ...memory, ...skills.tools], refit },
+    {
+      side,
+      tools: [...lookupTools(ctx, session, compacted), ...memory, ...skills.tools],
+      refit,
+    },
   )
   traceRoute(ctx, turnId, chosen, orchestrator)
   return { chosen, skill, orchestrator, side, compacted, text: options.text, ...setup }
