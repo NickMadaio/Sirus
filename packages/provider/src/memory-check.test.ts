@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { LoadedModel } from '@sirus/contracts'
 import {
   DEFAULT_KV_BYTES_PER_TOKEN,
+  checkFit,
   LOAD_OVERHEAD_BYTES,
   checkMemoryForLoad,
   estimateLoadBytes,
