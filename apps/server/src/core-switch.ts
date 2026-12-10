@@ -80,6 +80,7 @@ export function createCoreSwitch(initial: SirusCore): CoreSwitch {
     },
     health: () => current.health(),
     screenAccess: () => current.screenAccess(),
+    requestScreenAccess: () => current.requestScreenAccess(),
     subscribe(listener) {
       listeners = [...listeners, listener]
       return () => {

@@ -411,6 +411,7 @@ export function createScriptedCore(options: ScriptedCoreOptions = {}): ScriptedC
     unloadModel: () =>
       Promise.reject(new SirusError('unsupported', 'No unload in the scripted core.')),
     screenAccess: () => Promise.resolve({ status: 'unavailable' as const }),
+    requestScreenAccess: () => Promise.resolve({ status: 'unavailable' as const }),
     health: () =>
       Promise.resolve({
         ok: true,

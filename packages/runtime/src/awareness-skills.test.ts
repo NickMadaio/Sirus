@@ -24,6 +24,7 @@ const kit = (screen: readonly ToolDefinition[]): ToolKit => ({
     takeNotice: () => undefined,
     helperRunning: false,
     screenAccess: () => Promise.resolve({ status: 'unavailable' as const }),
+    requestScreenAccess: () => Promise.resolve({ status: 'unavailable' as const }),
     screenAvailability: { available: screen.length > 0 },
     screenTools: () => screen,
     windowTitle: undefined,

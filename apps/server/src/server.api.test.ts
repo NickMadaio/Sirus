@@ -36,6 +36,13 @@ describe('read routes', () => {
     expect(await t.client.screenAccess()).toEqual({ status: 'not_granted' })
   })
 
+  it('raises the Screen Recording prompt only through the request route', async () => {
+    await t.client.screenAccess()
+    expect(t.core.screenRequestCount()).toBe(0)
+    expect(await t.client.requestScreenAccess()).toEqual({ status: 'not_granted' })
+    expect(t.core.screenRequestCount()).toBe(1)
+  })
+
   it('maps models to the app shape', async () => {
     t.core.setModels({
       errors: [],

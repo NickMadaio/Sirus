@@ -6,6 +6,9 @@ import { useRefreshOnFocus } from './use-refresh-on-focus.js'
 /** How often the open page asks again, so the status flips soon after the switch is turned on. */
 export const SCREEN_POLL_MS = 3000
 
+/** The settings page sends this once it has asked macOS for Screen Recording. */
+export const SCREEN_REQUESTED_EVENT = 'sirus:screen-access-requested'
+
 export const SCREEN_HINT =
   'Turn on "SIRUS Helper" under Privacy & Security › Screen & System Audio Recording. If you just rebuilt SIRUS, you may need to turn it off and on again.'
 
@@ -33,6 +36,12 @@ export function ScreenAccessRow({ access }: Props) {
   }, [])
   useEffect(refresh, [refresh])
   useRefreshOnFocus(refresh, true, SCREEN_POLL_MS)
+  useEffect(() => {
+    window.addEventListener(SCREEN_REQUESTED_EVENT, refresh)
+    return () => {
+      window.removeEventListener(SCREEN_REQUESTED_EVENT, refresh)
+    }
+  }, [refresh])
   const open = bridge().openScreenSettings
   const allowed = state?.status === 'allowed'
   return (

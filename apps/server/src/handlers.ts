@@ -114,6 +114,7 @@ export function createHandlers(deps: HandlerDeps): Record<RouteName, Handler> {
     searchToolsInstall: () => deps.searchTools.install(),
     searchToolsRemove: () => deps.searchTools.remove(),
     screenAccess: () => core.screenAccess(),
+    screenAccessRequest: () => core.requestScreenAccess(),
     health: async () => toApiHealth(await core.health(), version),
     models: async () => toApiModels(await core.models()),
     unloadModel: async (input) => {

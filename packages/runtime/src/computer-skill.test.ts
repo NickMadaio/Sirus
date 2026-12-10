@@ -28,6 +28,7 @@ const kitWith = (availability: ComputerKit['availability']): ToolKit => ({
     takeNotice: () => undefined,
     helperRunning: false,
     screenAccess: () => Promise.resolve({ status: 'unavailable' as const }),
+    requestScreenAccess: () => Promise.resolve({ status: 'unavailable' as const }),
     screenAvailability: { available: false, reason: 'off' },
     screenTools: () => [],
     windowTitle: undefined,

@@ -97,6 +97,88 @@ describe('SettingsPage frame', () => {
   })
 })
 
+describe('SettingsPage screen viewing prompt', () => {
+  const screenApi = () => ({
+    access: vi.fn(() => Promise.resolve({ status: 'not_granted' as const })),
+    request: vi.fn(() => Promise.resolve({ status: 'not_granted' as const })),
+  })
+  const turnOnAndSave = async (onSave: ReturnType<typeof vi.fn>) => {
+    go('Computer use')
+    fireEvent.click(screen.getByLabelText(/Let SIRUS see your screen/))
+    fireEvent.click(screen.getByText('Save'))
+    await vi.waitFor(() => {
+      expect(onSave).toHaveBeenCalled()
+    })
+  }
+
+  it('asks for Screen Recording once, when screen viewing goes from off to on and saves', async () => {
+    const api = screenApi()
+    const onSave = vi.fn(() => Promise.resolve(null))
+    render(
+      h(SettingsPage, { settings: base, models: MODELS, onSave, onClose: vi.fn(), screenApi: api }),
+    )
+    expect(api.request).not.toHaveBeenCalled()
+    await turnOnAndSave(onSave)
+    await vi.waitFor(() => {
+      expect(api.request).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  it('does not ask before Save, nor when the save fails, nor when it was already on', async () => {
+    const api = screenApi()
+    const onSave = vi.fn(() => Promise.resolve('Nope'))
+    render(
+      h(SettingsPage, { settings: base, models: MODELS, onSave, onClose: vi.fn(), screenApi: api }),
+    )
+    go('Computer use')
+    fireEvent.click(screen.getByLabelText(/Let SIRUS see your screen/))
+    expect(api.request).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('Save'))
+    await vi.waitFor(() => {
+      expect(onSave).toHaveBeenCalled()
+    })
+    await Promise.resolve()
+    expect(api.request).not.toHaveBeenCalled()
+    cleanup()
+
+    const again = screenApi()
+    const save2 = vi.fn(() => Promise.resolve(null))
+    const on: Settings = { ...base, screen: { enabled: true } }
+    render(
+      h(SettingsPage, {
+        settings: on,
+        models: MODELS,
+        onSave: save2,
+        onClose: vi.fn(),
+        screenApi: again,
+      }),
+    )
+    go('Computer use')
+    fireEvent.click(screen.getByLabelText(/Let SIRUS use apps/))
+    fireEvent.click(screen.getByText('Save'))
+    await vi.waitFor(() => {
+      expect(save2).toHaveBeenCalled()
+    })
+    await Promise.resolve()
+    expect(again.request).not.toHaveBeenCalled()
+  })
+
+  it('tells the status row to check again after the request', async () => {
+    const api = screenApi()
+    const refreshed = vi.fn()
+    window.addEventListener('sirus:screen-access-requested', refreshed)
+    const onSave = vi.fn(() => Promise.resolve(null))
+    render(
+      h(SettingsPage, { settings: base, models: MODELS, onSave, onClose: vi.fn(), screenApi: api }),
+    )
+    await turnOnAndSave(onSave)
+    await vi.waitFor(() => {
+      expect(refreshed).toHaveBeenCalledTimes(1)
+    })
+    window.removeEventListener('sirus:screen-access-requested', refreshed)
+  })
+})
+
 describe('SettingsPage permissions', () => {
   it('shows the five modes as radio cards, with the default chosen', () => {
     draw()

@@ -61,3 +61,35 @@ describe('screen access status', () => {
     })
   })
 })
+
+describe('screen access request', () => {
+  it('asks the helper with the prompt flag', async () => {
+    const helper = helperAnswering(false)
+    expect(await kit(true, helper.client).requestScreenAccess()).toEqual({
+      status: 'not_granted',
+    })
+    expect(helper.calls).toEqual([['permissions', { screen: true }]])
+  })
+
+  it('skips the prompt when already allowed', async () => {
+    const helper = helperAnswering(true)
+    expect(await kit(true, helper.client).requestScreenAccess()).toEqual({ status: 'allowed' })
+  })
+
+  it('does not start the helper when screen viewing is off', async () => {
+    const helper = helperAnswering(true)
+    expect(await kit(false, helper.client).requestScreenAccess()).toEqual({
+      status: 'unavailable',
+      detail: 'Screen viewing is off.',
+    })
+    expect(helper.calls).toEqual([])
+  })
+
+  it('says unavailable when the helper cannot answer', async () => {
+    const helper = helperAnswering(new Error('gone'))
+    expect(await kit(true, helper.client).requestScreenAccess()).toEqual({
+      status: 'unavailable',
+      detail: 'gone',
+    })
+  })
+})

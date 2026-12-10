@@ -44,6 +44,16 @@ describe('ScreenAccessRow', () => {
     })
   })
 
+  it('checks again when the settings page says the prompt was raised', async () => {
+    const access = answering('not_granted')
+    render(h(ScreenAccessRow, { access }))
+    await screen.findByText('Screen Recording: not yet')
+    window.dispatchEvent(new Event('sirus:screen-access-requested'))
+    await waitFor(() => {
+      expect(access).toHaveBeenCalledTimes(2)
+    })
+  })
+
   it('labels each answer', () => {
     expect(screenStatusLabel(null)).toMatch(/checking/)
     expect(screenStatusLabel({ status: 'unavailable' })).toMatch(/unknown/)

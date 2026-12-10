@@ -98,6 +98,8 @@ export interface SirusCore {
   health(): Promise<Health>
   /** Whether Screen Recording is allowed for the helper (a check; no dialog). */
   screenAccess(): Promise<ScreenAccessReport>
+  /** Asks macOS to show its Screen Recording prompt; the answer is the status afterwards. */
+  requestScreenAccess(): Promise<ScreenAccessReport>
   /** Hear every turn event and session change as it happens. Returns the unsubscribe. */
   subscribe(listener: (event: CoreEvent) => void): () => void
   /** Cancel running turns and flush the trace. */
@@ -306,6 +308,7 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
       }),
     health: () => checkHealth(assembly, config),
     screenAccess: () => assembly.kit.computer.screenAccess(),
+    requestScreenAccess: () => assembly.kit.computer.requestScreenAccess(),
     subscribe(listener) {
       listeners = [...listeners, listener]
       return () => {

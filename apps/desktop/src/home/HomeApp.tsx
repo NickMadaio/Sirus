@@ -69,7 +69,10 @@ export function HomeApp({
     client: store.client,
     refresh: () => store.refreshWeb(),
   }
-  const screenApi: ScreenApi = { access: () => store.client.screenAccess() }
+  const screenApi: ScreenApi = {
+    access: () => store.client.screenAccess(),
+    request: () => store.client.requestScreenAccess(),
+  }
   const mode = store.currentMode()
   const planFor = planAwaitsStart(last, mode) ? selectedId : null
   const chip = session === undefined ? null : chipFor(session.state)

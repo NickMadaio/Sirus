@@ -35,6 +35,8 @@ export interface FakeCore extends SirusCore {
   /** Make the next unloads fail with this (the core refusing); `undefined` lets them through. */
   setUnloadError(error: Error | undefined): void
   subscriberCount(): number
+  /** How many times the Screen Recording prompt was asked for. */
+  screenRequestCount(): number
   closed(): boolean
 }
 
@@ -56,6 +58,7 @@ const GENERAL: ProjectRecord = {
 const lastSegment = (path: string): string => path.split('/').filter(Boolean).pop() ?? path
 
 export function createFakeCore(): FakeCore {
+  let screenRequests = 0
   let slots: ReadonlyMap<string, Slot> = new Map()
   let turns: ReadonlyMap<string, { sessionId: string; done: () => void }> = new Map()
   let listeners: readonly ((event: CoreEvent) => void)[] = []
@@ -181,6 +184,7 @@ export function createFakeCore(): FakeCore {
   }
 
   return {
+    screenRequestCount: () => screenRequests,
     projects,
     skills: {
       list: () => Promise.resolve({ globalDir: `${FAKE_HOME}/SIRUS/Skills`, skills }),
@@ -331,6 +335,10 @@ export function createFakeCore(): FakeCore {
     },
     health: () => Promise.resolve(health),
     screenAccess: () => Promise.resolve({ status: 'not_granted' as const }),
+    requestScreenAccess: () => {
+      screenRequests += 1
+      return Promise.resolve({ status: 'not_granted' as const })
+    },
     subscribe: (listener) => {
       listeners = [...listeners, listener]
       return () => {

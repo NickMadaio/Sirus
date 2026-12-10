@@ -57,6 +57,11 @@ export interface ComputerKit {
    * `unavailable` and why.
    */
   screenAccess(signal?: AbortSignal): Promise<ScreenAccessReport>
+  /**
+   * Like `screenAccess`, but asks macOS to show its Screen Recording prompt (when access is
+   * missing and it has not been answered). Only for the moment the user turns screen viewing on.
+   */
+  requestScreenAccess(signal?: AbortSignal): Promise<ScreenAccessReport>
   /** Stop the helper, if one was started. */
   close(): void
   /** Whether a helper process is up (for tests and status). */
@@ -93,6 +98,29 @@ const realSleep = (ms: number): Promise<void> => new Promise((resolve) => setTim
 
 const spawnClient = (path: string): HelperClient =>
   createHelperClient({ transport: spawnHelperTransport(path) })
+
+/** Asks the helper about Screen Recording; `params` decides whether macOS may show its prompt. */
+async function askScreenAccess(
+  availability: ComputerAvailability,
+  helper: () => HelperClient,
+  params: { readonly screen?: boolean },
+  signal: AbortSignal | undefined,
+): Promise<ScreenAccessReport> {
+  if (!availability.available) return { status: 'unavailable', detail: availability.reason }
+  try {
+    const access = await helper().call(
+      'permissions',
+      params,
+      signal === undefined ? {} : { signal },
+    )
+    return { status: access.screenRecording ? 'allowed' : 'not_granted' }
+  } catch (error) {
+    return {
+      status: 'unavailable',
+      detail: error instanceof Error ? error.message : 'The SIRUS helper did not answer.',
+    }
+  }
+}
 
 export function createComputerKit(options: ComputerKitOptions): ComputerKit {
   const { availability } = options
@@ -162,24 +190,9 @@ export function createComputerKit(options: ComputerKitOptions): ComputerKit {
       screenAvailability.available
         ? [createLookAtScreenTool({ helper: lazyHelper(), denyList: DEFAULT_DENY_LIST })]
         : [],
-    async screenAccess(signal) {
-      if (!screenAvailability.available) {
-        return { status: 'unavailable', detail: screenAvailability.reason }
-      }
-      try {
-        const access = await lazyHelper().call(
-          'permissions',
-          {},
-          signal === undefined ? {} : { signal },
-        )
-        return { status: access.screenRecording ? 'allowed' : 'not_granted' }
-      } catch (error) {
-        return {
-          status: 'unavailable',
-          detail: error instanceof Error ? error.message : 'The SIRUS helper did not answer.',
-        }
-      }
-    },
+    screenAccess: (signal) => askScreenAccess(screenAvailability, lazyHelper, {}, signal),
+    requestScreenAccess: (signal) =>
+      askScreenAccess(screenAvailability, lazyHelper, { screen: true }, signal),
     get helperRunning() {
       return helper?.running === true
     },

@@ -318,6 +318,7 @@ export function createMockCore(options: MockOptions = {}): AppClient {
 
   return {
     screenAccess: () => run(() => ({ status: 'allowed' as const })),
+    requestScreenAccess: () => run(() => ({ status: 'allowed' as const })),
     health: () =>
       run(() => ({
         ok: true,

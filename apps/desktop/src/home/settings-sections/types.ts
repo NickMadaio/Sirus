@@ -22,6 +22,8 @@ export interface SkillsApi {
 /** What the Computer use page needs: whether the screen may be read. */
 export interface ScreenApi {
   readonly access: () => Promise<ScreenAccess>
+  /** Raises the macOS Screen Recording prompt. Only for the moment screen viewing is turned on. */
+  readonly request?: () => Promise<ScreenAccess>
 }
 
 /** What the Web search page needs from the core: the download states, and the calls that change them. */
