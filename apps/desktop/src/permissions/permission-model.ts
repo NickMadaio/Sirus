@@ -2,8 +2,7 @@ import type { PrivacyPane } from '../ui/bridge.js'
 
 export type PermissionId = 'accessibility' | 'screenRecording' | 'notifications'
 
-export type PermissionStatus =
-  'checking' | 'granted' | 'not_granted' | 'needs_restart' | 'unavailable'
+export type PermissionStatus = 'checking' | 'granted' | 'not_granted' | 'unavailable'
 
 export interface PermissionRow {
   readonly id: PermissionId
@@ -51,25 +50,44 @@ export interface RowView {
   readonly status: PermissionStatus
   readonly canGrant: boolean
   readonly canOpenSettings: boolean
+  /** Offer "Reset and ask again": a switch the user turned on is not being honoured. */
+  readonly canReset: boolean
   readonly detail?: string
 }
 
-/** macOS reads Screen Recording once per process, so a grant made later needs a restart. */
-const NEEDS_RESTART: readonly PermissionId[] = ['screenRecording']
+const SYSTEM_PERMISSIONS: readonly PermissionId[] = ['accessibility', 'screenRecording']
+
+/**
+ * Shown when the user went to System Settings and came back, yet it is still off. macOS ties a
+ * grant to the app's code signature, so after SIRUS is rebuilt an old, still-lit switch no longer
+ * counts.
+ */
+export const STALE_GRANT_HINT =
+  'Turn on SIRUS Helper (not SIRUS) in System Settings. If it already looks on, macOS may be remembering an older build: switch it off and on, or press Reset and ask again.'
 
 export function rowView(id: PermissionId, facts: PermissionFacts): RowView {
   if (facts.reason !== undefined && facts.granted === undefined) {
-    return { status: 'unavailable', canGrant: false, canOpenSettings: false, detail: facts.reason }
+    return {
+      status: 'unavailable',
+      canGrant: false,
+      canOpenSettings: false,
+      canReset: false,
+      detail: facts.reason,
+    }
   }
   if (facts.granted === undefined) {
-    return { status: 'checking', canGrant: false, canOpenSettings: false }
+    return { status: 'checking', canGrant: false, canOpenSettings: false, canReset: false }
   }
-  if (facts.granted) return { status: 'granted', canGrant: false, canOpenSettings: false }
-  const restart = facts.returnedFromSettings === true && NEEDS_RESTART.includes(id)
+  if (facts.granted) {
+    return { status: 'granted', canGrant: false, canOpenSettings: false, canReset: false }
+  }
+  const stale = facts.returnedFromSettings === true && SYSTEM_PERMISSIONS.includes(id)
   return {
-    status: restart ? 'needs_restart' : 'not_granted',
+    status: 'not_granted',
     canGrant: facts.denied !== true,
     canOpenSettings: true,
+    canReset: stale,
+    ...(stale ? { detail: STALE_GRANT_HINT } : {}),
   }
 }
 
@@ -77,7 +95,6 @@ const LABELS: Readonly<Record<PermissionStatus, string>> = {
   checking: 'Checking…',
   granted: 'Granted',
   not_granted: 'Not granted',
-  needs_restart: 'Needs restart',
   unavailable: 'Unavailable',
 }
 

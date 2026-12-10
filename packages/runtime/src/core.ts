@@ -140,6 +140,8 @@ export interface SirusCore {
   computerPermissions(): Promise<ComputerPermissionsReport>
   /** Raises the macOS dialog for one permission; the answer is where both stand afterwards. */
   requestComputerPermission(kind: PermissionKind): Promise<ComputerPermissionsReport>
+  /** Makes macOS forget SIRUS's Accessibility and Screen Recording entries; answers with the status afterwards. */
+  resetComputerPermissions(): Promise<ComputerPermissionsReport>
   /** Hear every turn event and session change as it happens. Returns the unsubscribe. */
   subscribe(listener: (event: CoreEvent) => void): () => void
   /** Cancel running turns and flush the trace. */
@@ -404,6 +406,7 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
     requestScreenAccess: () => assembly.kit.computer.requestScreenAccess(),
     computerPermissions: () => assembly.kit.computer.permissions(),
     requestComputerPermission: (kind) => assembly.kit.computer.requestPermission(kind),
+    resetComputerPermissions: () => assembly.kit.computer.resetPermissions(),
     subscribe(listener) {
       listeners = [...listeners, listener]
       return () => {

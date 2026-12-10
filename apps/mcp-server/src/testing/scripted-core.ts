@@ -423,6 +423,8 @@ export function createScriptedCore(options: ScriptedCoreOptions = {}): ScriptedC
     computerPermissions: () => Promise.resolve({ status: 'unavailable' as const, reason: 'off' }),
     requestComputerPermission: () =>
       Promise.resolve({ status: 'unavailable' as const, reason: 'off' }),
+    resetComputerPermissions: () =>
+      Promise.resolve({ status: 'unavailable' as const, reason: 'off' }),
     health: () =>
       Promise.resolve({
         ok: true,

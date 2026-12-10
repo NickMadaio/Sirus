@@ -19,6 +19,7 @@ import type { ComputerAvailability } from './computer-availability.js'
 import { GRANTS_FILE, createGrantsFile, moveAsideCorrupt } from './grants-file.js'
 import { HELPER_MISSING_MESSAGE, discoverHelper } from './helper-discovery.js'
 import { checkHelperTrust, realTrustDeps, type Trust } from './helper-trust.js'
+import { resetTccEntries } from './permission-reset.js'
 import { createLazyHelper, type LazyHelper } from './lazy-helper.js'
 
 /** The answer to "may SIRUS read the screen?". */
@@ -88,6 +89,11 @@ export interface ComputerKit {
   permissions(signal?: AbortSignal): Promise<ComputerPermissionsReport>
   /** Raises the macOS dialog for one permission, then reports where both stand. */
   requestPermission(kind: PermissionKind, signal?: AbortSignal): Promise<ComputerPermissionsReport>
+  /**
+   * Makes macOS forget SIRUS's Accessibility and Screen Recording entries (`tccutil reset`), then
+   * reports where both stand. Only for the "Reset and ask again" button.
+   */
+  resetPermissions(signal?: AbortSignal): Promise<ComputerPermissionsReport>
   /** Stop the helper, if one was started. */
   close(): void
   /** Whether a helper process is up (for tests and status). */
@@ -148,22 +154,24 @@ async function askScreenAccess(
   }
 }
 
-/** Asks the helper about both permissions. `params` decides whether macOS may show a dialog. */
+/**
+ * Asks a helper about both permissions. `params` decides whether macOS may show a dialog. Each
+ * ask uses its own short-lived helper: macOS reads Screen Recording once per process, so a
+ * long-lived helper keeps saying "not granted" after the user turns it on.
+ */
 async function askPermissions(
   platform: NodeJS.Platform,
-  helper: () => HelperClient,
+  freshHelper: () => Promise<HelperClient>,
   params: { readonly accessibility?: true; readonly screen?: true },
   signal: AbortSignal | undefined,
 ): Promise<ComputerPermissionsReport> {
   if (platform !== 'darwin') {
     return { status: 'unavailable', reason: 'These permissions are only needed on macOS.' }
   }
+  let client: HelperClient | undefined
   try {
-    const answer = await helper().call(
-      'permissions',
-      params,
-      signal === undefined ? {} : { signal },
-    )
+    client = await freshHelper()
+    const answer = await client.call('permissions', params, signal === undefined ? {} : { signal })
     return {
       status: 'checked',
       accessibility: answer.accessibility,
@@ -172,6 +180,8 @@ async function askPermissions(
   } catch (error) {
     const reason = error instanceof Error ? error.message : 'The SIRUS helper did not answer.'
     return { status: 'unavailable', reason }
+  } finally {
+    client?.close()
   }
 }
 
@@ -187,33 +197,36 @@ export function createComputerKit(options: ComputerKitOptions): ComputerKit {
   let broker: Promise<AppBroker> | undefined
   let notice: string | undefined
 
+  /** The helper's path, vetted; rejects with the reason when there is none. */
+  const locateHelper = async (): Promise<string> => {
+    const path = discoverHelper({
+      explicit: options.helperPath,
+      env: options.env,
+      dataDir: options.dataDir,
+      moduleDir: options.moduleDir,
+      exists,
+    })
+    if (path === undefined) throw new SirusError('unsupported', HELPER_MISSING_MESSAGE)
+    const trust = await (
+      options.trust ?? ((p) => checkHelperTrust(p, realTrustDeps(options.exec, options.platform)))
+    )(path)
+    if (!trust.ok) {
+      throw new SirusError(
+        'policy_denied',
+        `SIRUS did not start its helper because ${trust.reason}. Rebuild it with helpers/mac/scripts/bundle.sh.`,
+      )
+    }
+    return path
+  }
   const lazyHelper = (): LazyHelper => {
     helper ??= createLazyHelper({
-      locate: async () => {
-        const path = discoverHelper({
-          explicit: options.helperPath,
-          env: options.env,
-          dataDir: options.dataDir,
-          moduleDir: options.moduleDir,
-          exists,
-        })
-        if (path === undefined) throw new SirusError('unsupported', HELPER_MISSING_MESSAGE)
-        const trust = await (
-          options.trust ??
-          ((p) => checkHelperTrust(p, realTrustDeps(options.exec, options.platform)))
-        )(path)
-        if (!trust.ok) {
-          throw new SirusError(
-            'policy_denied',
-            `SIRUS did not start its helper because ${trust.reason}. Rebuild it with helpers/mac/scripts/bundle.sh.`,
-          )
-        }
-        return path
-      },
+      locate: locateHelper,
       connect: options.connect ?? spawnClient,
     })
     return helper
   }
+  const freshHelper = async (): Promise<HelperClient> =>
+    (options.connect ?? spawnClient)(await locateHelper())
   const appBroker = (): Promise<AppBroker> => {
     broker ??= loadBroker()
     return broker
@@ -246,9 +259,19 @@ export function createComputerKit(options: ComputerKitOptions): ComputerKit {
     screenAccess: (signal) => askScreenAccess(screenAvailability, lazyHelper, {}, signal),
     requestScreenAccess: (signal) =>
       askScreenAccess(screenAvailability, lazyHelper, { screen: true }, signal),
-    permissions: (signal) => askPermissions(options.platform, lazyHelper, {}, signal),
+    permissions: (signal) => askPermissions(options.platform, freshHelper, {}, signal),
     requestPermission: (kind, signal) =>
-      askPermissions(options.platform, lazyHelper, PROMPT_FOR[kind], signal),
+      askPermissions(options.platform, freshHelper, PROMPT_FOR[kind], signal),
+    resetPermissions: async (signal) => {
+      if (options.platform !== 'darwin') {
+        return { status: 'unavailable', reason: 'These permissions are only needed on macOS.' }
+      }
+      await resetTccEntries(options.exec)
+      // A helper that already read its permissions would keep the old answer.
+      helper?.close()
+      helper = undefined
+      return askPermissions(options.platform, freshHelper, {}, signal)
+    },
     get helperRunning() {
       return helper?.running === true
     },

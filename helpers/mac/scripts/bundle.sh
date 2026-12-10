@@ -49,6 +49,10 @@ PLIST
 
 args=(--force --sign "$identity" --identifier "$bundle_id" --options runtime)
 if [ "$identity" != "-" ]; then args+=(--timestamp); fi
+if [ "$identity" = "-" ]; then
+  echo "note: signing ad hoc. macOS will not honour an earlier Accessibility / Screen Recording grant for this rebuild;" >&2
+  echo "      set SIRUS_SIGN_IDENTITY to a stable code-signing identity to keep grants across builds." >&2
+fi
 codesign "${args[@]}" "$app"
 codesign --verify --strict "$app"
 echo "Built: $app"

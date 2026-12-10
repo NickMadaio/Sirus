@@ -81,3 +81,60 @@ describe('asking for one permission', () => {
     expect(helper.calls).toEqual([])
   })
 })
+
+describe('a fresh helper for every permission question', () => {
+  it('starts and closes one helper per check, so Screen Recording is read anew', async () => {
+    let opened = 0
+    let closed = 0
+    const client = {
+      closed: false,
+      close: () => {
+        closed += 1
+      },
+      call: () => Promise.resolve({ accessibility: true, screenRecording: true }),
+    } as unknown as HelperClient
+    const k = createComputerKit({
+      availability: { available: false, reason: 'off' },
+      dataDir: '/data',
+      helperPath: undefined,
+      env: {},
+      moduleDir: '/m',
+      clock: { now: () => 0 },
+      connect: () => {
+        opened += 1
+        return client
+      },
+      exists: () => true,
+      exec: () => Promise.reject(new Error('no exec')),
+      platform: 'darwin',
+      trust: () => Promise.resolve({ ok: true }),
+    })
+    await k.permissions()
+    await k.permissions()
+    expect([opened, closed]).toEqual([2, 2])
+  })
+
+  it('resets the macOS entries, then reads the status again', async () => {
+    const ran: string[] = []
+    const helper = helperAnswering({ accessibility: false, screenRecording: false })
+    const k = createComputerKit({
+      availability: { available: false, reason: 'off' },
+      dataDir: '/data',
+      helperPath: undefined,
+      env: {},
+      moduleDir: '/m',
+      clock: { now: () => 0 },
+      connect: () => helper.client,
+      exists: () => true,
+      exec: (command, args) => {
+        ran.push(`${command} ${args.join(' ')}`)
+        return Promise.resolve({ code: 0, stdout: '', stderr: '' })
+      },
+      platform: 'darwin',
+      trust: () => Promise.resolve({ ok: true }),
+    })
+    expect(await k.resetPermissions()).toMatchObject({ status: 'checked' })
+    expect(ran).toHaveLength(4)
+    expect(helper.calls).toEqual([['permissions', {}]])
+  })
+})

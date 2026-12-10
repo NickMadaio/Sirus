@@ -55,6 +55,12 @@ describe('read routes', () => {
     expect(t.core.permissionRequests()).toEqual(['screenRecording'])
   })
 
+  it('resets what macOS remembers only when asked', async () => {
+    expect(t.core.permissionResets()).toBe(0)
+    await t.client.resetComputerPermissions()
+    expect(t.core.permissionResets()).toBe(1)
+  })
+
   it('refuses a permission it does not know', async () => {
     const response = await t.request('/api/computer/permissions/request', {
       method: 'POST',

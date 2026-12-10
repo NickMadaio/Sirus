@@ -14,9 +14,10 @@ export interface PermissionsControl {
   /** The permissions to list: the notification row only where the app can notify. */
   readonly rows: readonly PermissionRow[]
   readonly factsFor: (id: PermissionId) => PermissionFacts
-  readonly busy: PermissionId | null
+  readonly busy: PermissionId | 'reset' | null
   readonly problem: string | null
   readonly grant: (id: PermissionId) => void
+  readonly reset: () => void
   readonly openSettings: (row: PermissionRow) => void
   /** Whether this app can open System Settings at all. */
   readonly canOpen: boolean
@@ -38,7 +39,7 @@ export function usePermissions(
   const [notifyState, setNotifyState] = useState<NotifyState | null>(null)
   const [opened, setOpened] = useState<readonly PermissionId[]>([])
   const [returned, setReturned] = useState<readonly PermissionId[]>([])
-  const [busy, setBusy] = useState<PermissionId | null>(null)
+  const [busy, setBusy] = useState<PermissionId | 'reset' | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const latest = useRef({ api, notify, opened })
   latest.current = { api, notify, opened }
@@ -89,6 +90,21 @@ export function usePermissions(
       done()
     }, fail)
   }
+  const reset = (): void => {
+    setProblem(null)
+    setBusy('reset')
+    api.reset().then(
+      (next) => {
+        setReport(next)
+        setReturned([])
+        setBusy(null)
+      },
+      (error: unknown) => {
+        setProblem(messageOf(error))
+        setBusy(null)
+      },
+    )
+  }
   const open = bridge().openPrivacySettings
   const openSettings = (row: PermissionRow): void => {
     remember(row.id)
@@ -114,5 +130,5 @@ export function usePermissions(
     }
   }
   const rows = allRows.filter((row) => row.id !== 'notifications' || notify !== undefined)
-  return { rows, factsFor, busy, problem, grant, openSettings, canOpen: open !== undefined }
+  return { rows, factsFor, busy, problem, grant, reset, openSettings, canOpen: open !== undefined }
 }

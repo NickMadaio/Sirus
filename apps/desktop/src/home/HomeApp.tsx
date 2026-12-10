@@ -89,6 +89,7 @@ export function HomeApp({
   const permissionsApi: PermissionsApi = {
     check: () => store.client.computerPermissions(),
     request: (kind) => store.client.requestComputerPermission(kind),
+    reset: () => store.client.resetComputerPermissions(),
   }
   const orchestratorSwitch = useOrchestratorSwitch(store, sheet)
   const mode = store.currentMode()

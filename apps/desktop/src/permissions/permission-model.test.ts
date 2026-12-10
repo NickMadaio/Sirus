@@ -47,10 +47,16 @@ describe('rowView', () => {
     })
   })
 
-  it('says needs restart for Screen Recording once the user came back from Settings and it is still off', () => {
-    expect(view('screenRecording', false, true).status).toBe('needs_restart')
-    // Accessibility is read live; it never needs a restart.
-    expect(view('accessibility', false, true).status).toBe('not_granted')
+  it('names SIRUS Helper and offers a reset once the user came back from Settings and it is still off', () => {
+    for (const id of ['accessibility', 'screenRecording'] as const) {
+      const back = view(id, false, true)
+      expect(back.status).toBe('not_granted')
+      expect(back.canReset).toBe(true)
+      expect(back.detail).toContain('SIRUS Helper')
+      expect(back.detail).toContain('older')
+    }
+    expect(view('accessibility', false, false).canReset).toBe(false)
+    expect(view('accessibility', true, true).canReset).toBe(false)
   })
 
   it('cannot prompt twice: a denied notification only offers System Settings', () => {
@@ -75,7 +81,6 @@ describe('rowView', () => {
   it('labels every status in plain words', () => {
     expect(statusLabel('granted')).toBe('Granted')
     expect(statusLabel('not_granted')).toBe('Not granted')
-    expect(statusLabel('needs_restart')).toBe('Needs restart')
     expect(statusLabel('checking')).toBe('Checking…')
     expect(statusLabel('unavailable')).toBe('Unavailable')
   })
