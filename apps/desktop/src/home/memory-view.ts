@@ -22,10 +22,12 @@ export function modelRoomBytes(memory: SystemMemory): number {
 
 /**
  * Pure: shares of the model budget (not of all RAM) for SIRUS's models, other apps' models and
- * the room left. Overflow is clamped, so the three always sum to at most 100.
+ * the room left. When models hold more than the budget, the scale grows to fit them, so both
+ * owners stay visible; the three always sum to at most 100.
  */
 export function memoryBar(memory: SystemMemory): MemoryBar {
-  const budget = Math.max(1, memory.gpuBudgetBytes)
+  const held = memory.sirusBytes + memory.otherBytes
+  const budget = Math.max(1, memory.gpuBudgetBytes, held + modelRoomBytes(memory))
   const sirusPct = clampPct(Math.round((memory.sirusBytes / budget) * 100))
   const otherPct = Math.min(
     clampPct(Math.round((memory.otherBytes / budget) * 100)),

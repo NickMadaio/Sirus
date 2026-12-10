@@ -41,7 +41,7 @@ describe('memoryBar', () => {
     const odd = memoryBar({ ...memory, gpuBudgetBytes: 0 })
     expect(odd.sirusPct + odd.otherPct + odd.freePct).toBeLessThanOrEqual(100)
     const over = memoryBar({ ...memory, sirusBytes: 23 * GIB, otherBytes: 3.2 * GIB })
-    expect(over).toEqual({ sirusPct: 100, otherPct: 0, freePct: 0 })
+    expect(over).toEqual({ sirusPct: 88, otherPct: 12, freePct: 0 })
   })
 })
 
@@ -95,5 +95,13 @@ describe('owners', () => {
     expect(canUnload('other')).toBe(false)
     expect(ownerLabel('other')).toBe('Loaded by another app')
     expect(ownerLabel('sirus')).toBe('Loaded by SIRUS')
+  })
+})
+
+describe('memoryBar over budget', () => {
+  it('keeps other apps visible when models hold more than the budget', () => {
+    const bar = memoryBar({ ...memory, sirusBytes: 23 * GIB, otherBytes: 3.2 * GIB })
+    expect(bar.otherPct).toBeGreaterThan(0)
+    expect(bar.sirusPct + bar.otherPct + bar.freePct).toBeLessThanOrEqual(100)
   })
 })
