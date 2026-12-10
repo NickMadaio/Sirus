@@ -33,7 +33,8 @@ import {
 import { trackOwnership } from './owned-provider.js'
 import { createRosterCache, forgetMissing } from './roster-cache.js'
 import { appFolders, createInstalledApps } from './installed-apps.js'
-import { decisionDeps } from './decision-wiring.js'
+import { decisionDeps, decisionWarmBackend } from './decision-wiring.js'
+import { decisionLoadVia } from './decision-load.js'
 import { createRouting } from './routing.js'
 import { createSessionNotes } from './session-memory.js'
 import {
@@ -221,12 +222,14 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
     keepAliveSeconds: config.keepAliveSeconds,
   })
   const decisionModel = config.decision?.model
+  const warmBackend = decisionWarmBackend(config, deps.fetch)
   const warmup =
-    decisionModel === undefined || config.runtime.kind !== 'ollama'
+    decisionModel === undefined || warmBackend === undefined
       ? undefined
       : createDecisionWarmup({
           model: decisionModel,
           loader,
+          via: decisionLoadVia(warmBackend),
           presence: async () => {
             const found = (await roster.list()).find((info) => info.name === decisionModel)
             return found === undefined ? 'missing' : found.remote === true ? 'remote' : 'here'

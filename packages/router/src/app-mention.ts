@@ -11,7 +11,10 @@ const GAP = String.raw`[^.?!\n]{0,60}?`
 const APOSTROPHE = `['’]`
 const PREPOSITION = String.raw`(?:in|on|inside|within|using|via)`
 const ACTION = String.raw`\b(?:${ACTIONS.join('|')})\b`
-const DIRECT = String.raw`\b(?:open|launch|quit|close|switch to|go to|set|change|adjust|configure)`
+const DIRECT = String.raw`\b(?:open|launch|quit|close|switch to|go to|go into|get into|jump into|head into|set|change|adjust|configure)`
+/** A sentence that opens with the app and then says what to do there: "In Claude, change...". */
+const OPENER = String.raw`(?:^|[.!?]\s+)(?:(?:so|ok|okay|now|hey)[, ]+)?`
+const THEN_ACTION = String.raw`(?:please |can you |could you )?${ACTION}`
 
 /** Not the start of a file name or of the product's code or CLI: "Claude code", "notes.md". */
 const NAME_END = String.raw`(?!\w)(?![/-])(?!\.\w)(?!\s+(?:code|cli)\b)`
@@ -54,12 +57,14 @@ function patternsFor(name: string): readonly Pattern[] {
       build(`${ACTION}${GAP}\\b${PREPOSITION} ${lead}${STANDALONE_END}`, true),
       build(`${DIRECT} ${lead}${STANDALONE_END}`, true),
       build(possessive, true),
+      build(`${OPENER}${PREPOSITION} ${lead}\\s*,\\s*${THEN_ACTION}`, true),
     ]
   }
   return [
     build(`${ACTION}${GAP}\\b${PREPOSITION} ${lead}${CLAUSE_END}`, false),
     build(possessive, false),
     build(`${DIRECT} ${lead}${CLAUSE_END}`, false),
+    build(`${OPENER}${PREPOSITION} ${lead}\\s*,?\\s+${THEN_ACTION}`, false),
   ]
 }
 

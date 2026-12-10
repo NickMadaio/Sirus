@@ -1,10 +1,17 @@
-import { SirusError, type LoadedModel, type ModelInfo, type ModelProvider } from '@sirus/contracts'
+import {
+  SirusError,
+  type LoadRequest,
+  type LoadedModel,
+  type ModelInfo,
+  type ModelProvider,
+} from '@sirus/contracts'
 import { keepAliveFor, type Ownership, type ProfileStore } from '@sirus/models'
 import { checkFit, gpuBudgetBytes, type FitResult } from '@sirus/provider'
 import { fitContext, loadFit } from './load-fit.js'
 import { wontFitText, type SmallerChoice } from './wont-fit-copy.js'
 import { readResident } from './memory-status.js'
 import type { RosterCache } from './roster-cache.js'
+import { trackedLoad } from './owned-provider.js'
 import { planTarget, type TargetInput } from './target.js'
 
 export { loadFit, fitContext, type LoadFitInput } from './load-fit.js'
@@ -64,10 +71,26 @@ export interface LoadResult {
   readonly status: 'loaded' | 'already_loaded'
 }
 
+/**
+ * How to put a model in memory when the runtime's own load (an empty generate) is not the way:
+ * a decision model answers only the decision route, so it is loaded by a decision call. The fit
+ * check and the ownership claim around it are the same.
+ */
+export type LoadVia = (load: LoadRequest, signal?: AbortSignal) => Promise<void>
+
+export interface LoadOptions {
+  readonly via?: LoadVia
+}
+
 export interface ModelLoader {
   assess(model: string, numCtx?: number): Promise<LoadAssessment>
   /** Load a model that fits and make it SIRUS's. A loaded model is left exactly as it is. */
-  load(model: string, numCtx?: number, signal?: AbortSignal): Promise<LoadResult>
+  load(
+    model: string,
+    numCtx?: number,
+    signal?: AbortSignal,
+    options?: LoadOptions,
+  ): Promise<LoadResult>
 }
 
 /** Owned models, biggest first, taken until the load would fit without them (else none). */
@@ -213,7 +236,12 @@ export function createModelLoader(deps: ModelLoaderDeps): ModelLoader {
     }
   }
 
-  async function doLoad(model: string, numCtx: number | undefined, signal?: AbortSignal) {
+  async function doLoad(
+    model: string,
+    numCtx: number | undefined,
+    signal: AbortSignal | undefined,
+    options: LoadOptions,
+  ) {
     if (provider.kind !== 'ollama' || provider.loadModel === undefined) {
       throw new SirusError('unsupported', 'This runtime loads models by itself when they are used.')
     }
@@ -236,20 +264,23 @@ export function createModelLoader(deps: ModelLoaderDeps): ModelLoader {
       now: deps.now(),
       configuredSeconds: deps.keepAliveSeconds,
     })
-    await provider.loadModel({ model, numCtx: found.numCtx, keepAliveSeconds }, signal)
+    const request = { model, numCtx: found.numCtx, keepAliveSeconds }
+    await (options.via === undefined
+      ? provider.loadModel(request, signal)
+      : trackedLoad({ provider, ownership, now: deps.now }, request, signal, options.via))
     return { model, numCtx: found.numCtx, status: 'loaded' } as const
   }
 
   return {
     assess,
-    async load(model, numCtx, signal) {
+    async load(model, numCtx, signal, options = {}) {
       if (loading.has(model)) {
         throw new SirusError('validation', `${model} is already being loaded.`, {
           details: { conflict: true },
         })
       }
       loading = new Set([...loading, model])
-      const turn = queue.then(() => doLoad(model, numCtx, signal))
+      const turn = queue.then(() => doLoad(model, numCtx, signal, options))
       queue = turn.catch(() => undefined)
       try {
         return await turn
