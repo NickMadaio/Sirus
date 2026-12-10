@@ -172,18 +172,24 @@ describe('SetupFlow', () => {
     })
   })
 
-  it('explains permissions, lists blocked apps, and cannot check while computer use is off', async () => {
-    await draw()
+  it('lists each permission with a Grant button, and asks nothing until it is pressed', async () => {
+    const { client } = await draw()
+    const asked = vi.spyOn(client, 'requestComputerPermission')
     for (let i = 0; i < 4; i += 1) {
       next('Skip')
       await screen.findByRole('list', { name: 'Progress' })
     }
     expect(await screen.findByRole('heading', { level: 2, name: 'Permissions' })).toBeTruthy()
-    expect(await screen.findByText('Accessibility')).toBeTruthy()
-    expect(screen.getByText('Screen Recording')).toBeTruthy()
+    expect(await screen.findByRole('listitem', { name: 'Accessibility' })).toBeTruthy()
+    expect(screen.getByRole('listitem', { name: 'Screen Recording' })).toBeTruthy()
     expect(screen.getByText(/Apps SIRUS never touches/)).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Check status' }).hasAttribute('disabled')).toBe(true)
-    expect(screen.getByText(/Computer use is off/)).toBeTruthy()
+    expect(screen.queryByText(/never asks for them during setup/)).toBeNull()
+    expect(asked).not.toHaveBeenCalled()
+    fireEvent.click(await screen.findByRole('button', { name: 'Grant Accessibility' }))
+    expect(asked).toHaveBeenCalledExactlyOnceWith('accessibility')
+    await waitFor(() => {
+      expect(within(screen.getByRole('listitem', { name: 'Accessibility' })).getByText('Granted')).toBeTruthy()
+    })
   })
 
   it('shows a core error with a way to retry', async () => {

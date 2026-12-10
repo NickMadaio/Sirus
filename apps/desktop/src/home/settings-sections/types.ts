@@ -1,3 +1,4 @@
+import type { PermissionsApi } from '../../permissions/types.js'
 import type {
   AppClient,
   ScreenAccess,
@@ -26,6 +27,9 @@ export interface ScreenApi {
   /** Raises the macOS Screen Recording prompt. Only for the moment screen viewing is turned on. */
   readonly request?: () => Promise<ScreenAccess>
 }
+
+/** What the Permissions & access page needs: look at the macOS permissions, and ask for one. */
+export type { PermissionsApi } from '../../permissions/types.js'
 
 /** What the Web search page needs from the core: the download states, and the calls that change them. */
 export interface WebApi {
@@ -69,6 +73,8 @@ export interface SectionProps {
   readonly web?: WebApi | undefined
   /** The screen permission, from the core. Absent where there is no core to ask. */
   readonly screenApi?: ScreenApi | undefined
+  /** The macOS permissions, from the core. Absent where there is no core to ask. */
+  readonly permissionsApi?: PermissionsApi | undefined
   /** Memory and the loaded models. Absent where there is no core to ask. */
   readonly modelsApi?: ModelsApi | undefined
 }

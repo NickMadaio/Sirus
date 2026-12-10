@@ -10,14 +10,14 @@ describe('settings pages', () => {
     expect(inApp).toContain('quit')
   })
 
-  it('lists Skills under Work, in the browser too', () => {
-    const work = visibleGroups(false).find((group) => group.label === 'Work')
+  it('lists Skills under Personalization, in the browser too', () => {
+    const work = visibleGroups(false).find((group) => group.label === 'Personalization')
     expect(work?.pages.map((page) => page.id)).toContain('skills')
     expect(pageInfo('skills').title).toBe('Skills')
   })
 
-  it('lists Permissions under Work, in the browser too', () => {
-    const work = visibleGroups(false).find((group) => group.label === 'Work')
+  it('lists Permissions under Personalization, in the browser too', () => {
+    const work = visibleGroups(false).find((group) => group.label === 'Personalization')
     expect(work?.pages.map((page) => page.id)).toContain('permissions')
     expect(pageInfo('permissions').title).toBe('Permissions')
   })

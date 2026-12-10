@@ -20,6 +20,7 @@ const PAGE_TINT: Readonly<Record<PageId, Tint>> = {
   skills: 'code',
   permissions: 'code',
   computer: 'computer',
+  access: 'computer',
   search: 'research',
   notifications: 'chat',
   setup: 'chat',

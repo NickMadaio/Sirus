@@ -46,7 +46,7 @@ describe('SettingsPage frame', () => {
   it('shows the grouped nav and the first page', () => {
     draw()
     expect(screen.getByRole('heading', { name: 'Settings' })).toBeTruthy()
-    for (const group of ['App', 'Work', 'Support']) expect(screen.getByText(group)).toBeTruthy()
+    for (const group of ['App', 'Personalization', 'Support']) expect(screen.getByText(group)).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Shortcut and chat bar' })).toBeTruthy()
   })
 
@@ -480,5 +480,30 @@ describe('work and support pages', () => {
     draw()
     go('Setup')
     expect(screen.getByText('Setup is not available here.')).toBeTruthy()
+  })
+})
+
+describe('SettingsPage permissions & access', () => {
+  it('lists the macOS permissions as tiles and asks only when Grant is pressed', async () => {
+    const check = vi.fn(() =>
+      Promise.resolve({ status: 'checked' as const, accessibility: false, screenRecording: true }),
+    )
+    const request = vi.fn(() =>
+      Promise.resolve({ status: 'checked' as const, accessibility: true, screenRecording: true }),
+    )
+    draw(base, { permissionsApi: { check, request } })
+    go('Permissions & access')
+    expect(screen.getByRole('heading', { name: 'Permissions & access' })).toBeTruthy()
+    fireEvent.click(await screen.findByRole('button', { name: 'Grant Accessibility' }))
+    expect(request).toHaveBeenCalledExactlyOnceWith('accessibility')
+    await vi.waitFor(() => {
+      expect(screen.getAllByText('Granted')).toHaveLength(2)
+    })
+  })
+
+  it('says so when there is no core to ask', () => {
+    draw()
+    go('Permissions & access')
+    expect(screen.getByText(/managed in the SIRUS desktop app/)).toBeTruthy()
   })
 })

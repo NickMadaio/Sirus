@@ -25,6 +25,8 @@ const kit = (screen: readonly ToolDefinition[]): ToolKit => ({
     helperRunning: false,
     screenAccess: () => Promise.resolve({ status: 'unavailable' as const }),
     requestScreenAccess: () => Promise.resolve({ status: 'unavailable' as const }),
+    permissions: () => Promise.resolve({ status: 'unavailable' as const, reason: 'off' }),
+    requestPermission: () => Promise.resolve({ status: 'unavailable' as const, reason: 'off' }),
     screenAvailability: { available: screen.length > 0 },
     screenTools: () => screen,
     windowTitle: undefined,

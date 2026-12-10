@@ -19,6 +19,9 @@ pub fn privacy_pane_url(pane: &str) -> Option<&'static str> {
         "automation" => {
             Some("x-apple.systempreferences:com.apple.preference.security?Privacy_Automation")
         }
+        "notifications" => {
+            Some("x-apple.systempreferences:com.apple.Notifications-Settings.extension")
+        }
         _ => None,
     }
 }
@@ -48,6 +51,7 @@ mod tests {
         assert!(privacy_pane_url("accessibility").unwrap().ends_with("Privacy_Accessibility"));
         assert_eq!(privacy_pane_url("screenRecording"), Some(SCREEN_RECORDING_PANE));
         assert!(privacy_pane_url("automation").unwrap().ends_with("Privacy_Automation"));
+        assert!(privacy_pane_url("notifications").unwrap().contains("Notifications"));
         assert_eq!(privacy_pane_url("https://example.com"), None);
         assert_eq!(privacy_pane_url(""), None);
     }

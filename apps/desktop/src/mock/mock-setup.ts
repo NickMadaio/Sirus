@@ -296,7 +296,7 @@ export function createMockSetup(
         platform: 'darwin',
         osPrompts: true,
         explanation:
-          'To use apps on your Mac, SIRUS needs two permissions that macOS controls. SIRUS never asks for them during setup: macOS asks the first time an app is actually used, and you can say no.',
+          'To use apps on your Mac, SIRUS needs a few permissions that macOS controls. Press Grant on each one you want: macOS asks you then, you can say no, and you can change it later in System Settings.',
         items: [
           {
             id: 'accessibility',

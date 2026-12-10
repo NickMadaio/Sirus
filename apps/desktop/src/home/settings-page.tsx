@@ -15,7 +15,7 @@ import { pageInfo, type PageId } from './settings-pages.js'
 import { pageTint } from './settings-tints.js'
 import { SectionFor } from './settings-sections/index.js'
 import { SCREEN_REQUESTED_EVENT } from './screen-access-row.js'
-import type { ModelsApi, ScreenApi, SkillsApi, WebApi } from './settings-sections/types.js'
+import type { ModelsApi, PermissionsApi, ScreenApi, SkillsApi, WebApi } from './settings-sections/types.js'
 import { SettingsSaveBar } from './settings-savebar.js'
 import { useEscape, useInertSiblings } from './settings-shell.js'
 
@@ -36,6 +36,8 @@ interface Props {
   readonly skillsApi?: SkillsApi
   /** The browser, search tools and keys, from the core. */
   readonly web?: WebApi
+  /** The macOS permissions, from the core. */
+  readonly permissionsApi?: PermissionsApi
   /** Whether the screen may be read, from the core. */
   readonly screenApi?: ScreenApi
   /** Memory and the loaded models, from the core. */
@@ -204,6 +206,7 @@ export function SettingsPage(props: Props) {
               skillsApi={props.skillsApi}
               web={props.web}
               screenApi={props.screenApi}
+              permissionsApi={props.permissionsApi}
               modelsApi={props.modelsApi}
               onOpenBrain={
                 onOpenBrain === undefined

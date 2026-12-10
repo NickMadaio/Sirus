@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact'
 import { BellIcon, BookIcon, FolderIcon, SearchIcon, SparkleIcon } from '../ui/icons.js'
 import {
+  AccessibilityIcon,
   ArrowLeftIcon,
   ChipIcon,
   InfoIcon,
@@ -23,6 +24,7 @@ const ICONS: Readonly<Record<PageId, ComponentChildren>> = {
   skills: <SparkleIcon size={16} />,
   permissions: <GuardIcon size={16} />,
   computer: <MonitorIcon size={16} />,
+  access: <AccessibilityIcon size={16} />,
   search: <SearchIcon size={16} />,
   notifications: <BellIcon size={16} />,
   setup: <RefreshIcon size={16} />,

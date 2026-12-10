@@ -1,7 +1,7 @@
 import type { NotifyHooks } from '../notify/notifier.js'
 
 /** The privacy panes the shell knows how to open. */
-export type PrivacyPane = 'accessibility' | 'screenRecording' | 'automation'
+export type PrivacyPane = 'accessibility' | 'screenRecording' | 'automation' | 'notifications'
 
 /**
  * The hooks the Tauri shell wires up later. In a plain browser none exist, so

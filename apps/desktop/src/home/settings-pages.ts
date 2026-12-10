@@ -7,6 +7,7 @@ export type PageId =
   | 'skills'
   | 'permissions'
   | 'computer'
+  | 'access'
   | 'search'
   | 'notifications'
   | 'setup'
@@ -54,7 +55,7 @@ export const PAGE_GROUPS: readonly PageGroup[] = [
     ],
   },
   {
-    label: 'Work',
+    label: 'Personalization',
     pages: [
       {
         id: 'folders',
@@ -85,6 +86,12 @@ export const PAGE_GROUPS: readonly PageGroup[] = [
         label: 'Computer use',
         title: 'Computer use',
         blurb: 'Let SIRUS look at your screen and use apps for you.',
+      },
+      {
+        id: 'access',
+        label: 'Permissions & access',
+        title: 'Permissions & access',
+        blurb: 'The macOS permissions SIRUS can use, and where to turn each one on.',
       },
       {
         id: 'search',
