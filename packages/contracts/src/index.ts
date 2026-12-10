@@ -289,3 +289,4 @@ export {
   type ModelOwner,
   type SystemMemory,
 } from './system-memory.js'
+export { PullModelNameSchema, type PullModelName } from './model-name.js'

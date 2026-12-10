@@ -1,6 +1,6 @@
 import { realpathSync } from 'node:fs'
 import { lookup as dnsLookup } from 'node:dns/promises'
-import { totalmem } from 'node:os'
+import { freemem, totalmem } from 'node:os'
 import { join } from 'node:path'
 import {
   DEFAULT_PERMISSION_MODE,
@@ -18,6 +18,7 @@ import type { BrowserManager } from '@sirus/browser'
 import { runTurn } from '@sirus/loop'
 import { createProfileStore, type Ownership, type ProfileStore } from '@sirus/models'
 import {
+  availableMemoryBytes,
   createPlatform,
   moduleDirOf,
   type Env,
@@ -93,6 +94,8 @@ export interface SirusCoreDeps {
   readonly env?: Env
   readonly os?: OsInfo
   readonly totalMemBytes?: number
+  /** Memory a new process could get now (macOS: from `vm_stat`). Tests pass a fixed figure. */
+  readonly availableMemBytes?: () => Promise<number>
   readonly realpath?: (path: string) => string
   /** Paces page reads; tests pass one that does not wait. */
   readonly webClock?: WebClock
@@ -176,6 +179,7 @@ export interface Assembly {
   readonly dirs: DataDirs
   readonly runTurn: RunTurn
   readonly totalMemBytes: number
+  readonly availableMemBytes: () => Promise<number>
 }
 
 export function dataDirs(dataDir: string): DataDirs {
@@ -435,5 +439,13 @@ export function assemble(config: SirusCoreConfig, deps: SirusCoreDeps = {}): Ass
     dirs,
     runTurn: deps.runTurn ?? runTurn,
     totalMemBytes: deps.totalMemBytes ?? totalmem(),
+    availableMemBytes:
+      deps.availableMemBytes ??
+      (() =>
+        availableMemoryBytes({
+          platform: platform.os.platform,
+          exec: platform.exec,
+          freemem,
+        })),
   }
 }

@@ -1,10 +1,20 @@
-import { SirusError, parseContract, toIsoTimestamp, type AskRequest } from '@sirus/contracts'
+import {
+  PullModelNameSchema,
+  SirusError,
+  parseContract,
+  toIsoTimestamp,
+  type AskRequest,
+  type PullProgress,
+  type SystemMemory,
+} from '@sirus/contracts'
 import { createOwnership, OWNERSHIP_POLL_MS, type Ownership } from '@sirus/models'
 import type { UndoResult } from '@sirus/tools'
 import { createActiveTurns } from './active-turns.js'
 import type { AnswerResult } from './answers.js'
 import { assemble, type Assembly, type SirusCoreDeps } from './assemble.js'
 import { SirusCoreConfigSchema, type SirusCoreConfig, type SirusCoreConfigInput } from './config.js'
+import { memoryStatus } from './memory-status.js'
+import { createModelLoader, type LoadResult } from './model-loader.js'
 import { summarizeModels, type ModelsReport } from './models-summary.js'
 import type { ScreenAccessReport } from './computer-kit.js'
 import { createPendingAsks } from './pending-asks.js'
@@ -96,6 +106,18 @@ export interface SirusCore {
    * the runtime has nothing to unload. It never touches any other model.
    */
   unloadModel(name: string): Promise<void>
+  /** Total and available memory, the GPU budget, and every loaded model with who loaded it. */
+  memoryStatus(): Promise<SystemMemory>
+  /**
+   * Load one installed model now, if it fits (`WontFitError` otherwise, nothing loaded). A model
+   * that is already loaded is left as it is. A model SIRUS loads becomes SIRUS's to unload.
+   */
+  loadModel(model: string, numCtx?: number): Promise<LoadResult>
+  /**
+   * Download a model, yielding progress; the installed list is refreshed at the end. Call only
+   * on an explicit user action. The name is checked (`name` or `name:tag`, never a URL or path).
+   */
+  pullModel(name: string, signal?: AbortSignal): AsyncIterable<PullProgress>
   health(): Promise<Health>
   /** Whether Screen Recording is allowed for the helper (a check; no dialog). */
   screenAccess(): Promise<ScreenAccessReport>
@@ -194,6 +216,16 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
   }
 
   const stopWatching = watchOwnership(assembly, ownership)
+  const loader = createModelLoader({
+    provider: assembly.provider,
+    ownership,
+    roster,
+    profiles: assembly.profiles,
+    totalMemBytes: assembly.totalMemBytes,
+    availableMemBytes: assembly.availableMemBytes,
+    now: () => assembly.clock.now(),
+    keepAliveSeconds: config.keepAliveSeconds,
+  })
   const startContext: StartContext = {
     assembly,
     roster,
@@ -311,6 +343,18 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
         name,
         nowMs: assembly.clock.now(),
       }),
+    memoryStatus: () =>
+      memoryStatus({
+        provider: assembly.provider,
+        ownership,
+        totalMemBytes: assembly.totalMemBytes,
+        availableMemBytes: assembly.availableMemBytes,
+        nowMs: assembly.clock.now(),
+      }),
+    loadModel: (model, numCtx) =>
+      loader.load(model, numCtx),
+    pullModel: (name, signal) =>
+      pullInstalled(assembly.provider, roster, parseContract(PullModelNameSchema, name, 'model name'), signal),
     health: () => checkHealth(assembly, config),
     screenAccess: () => assembly.kit.computer.screenAccess(),
     requestScreenAccess: () => assembly.kit.computer.requestScreenAccess(),
@@ -346,6 +390,19 @@ function watchOwnership(assembly: Assembly, ownership: Ownership): () => void {
   return () => {
     clearInterval(timer)
   }
+}
+
+async function* pullInstalled(
+  provider: Assembly['provider'],
+  roster: Pick<ReturnType<typeof createRosterCache>, 'refresh'>,
+  name: string,
+  signal: AbortSignal | undefined,
+): AsyncGenerator<PullProgress> {
+  if (provider.kind !== 'ollama' || provider.pullModel === undefined) {
+    throw new SirusError('unsupported', 'This runtime has no model downloads. Add the model there.')
+  }
+  yield* provider.pullModel(name, signal)
+  await roster.refresh().catch(() => undefined)
 }
 
 function conflict(message: string): SirusError {

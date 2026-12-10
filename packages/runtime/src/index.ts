@@ -58,6 +58,8 @@ export {
   type ProfileSummary,
 } from './models-summary.js'
 export { LoadRefusedError } from './target.js'
+export { WontFitError, type LoadAssessment, type LoadResult } from './model-loader.js'
+export { memoryStatus } from './memory-status.js'
 export { routeSkill, resolveSkill } from './skills.js'
 export {
   checkLoadSafety,

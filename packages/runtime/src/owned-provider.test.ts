@@ -84,3 +84,54 @@ describe('trackOwnership', () => {
     expect(trackOwnership(other, createOwnership(), () => NOW)).toBe(other)
   })
 })
+
+describe('trackOwnership: an explicit load', () => {
+  function loader(options: { alreadyThere?: boolean; fail?: boolean } = {}) {
+    const state: { loaded: readonly LoadedModel[] } = {
+      loaded: options.alreadyThere === true ? [loadedModel('m', 8192)] : [],
+    }
+    const base = {
+      id: 'fake',
+      kind: 'ollama',
+      chat: () => (async function* () {})(),
+      listModels: () => Promise.resolve([]),
+      loadedModels: () => Promise.resolve(state.loaded),
+      showModel: () => Promise.reject(new Error('unused')),
+      loadModel: (req: { model: string; numCtx: number }) => {
+        if (options.fail === true) return Promise.reject(new Error('boom'))
+        state.loaded = [
+          { ...loadedModel(req.model, req.numCtx), expiresAt: new Date(NOW + 1_800_000).toISOString() },
+        ]
+        return Promise.resolve()
+      },
+    } as unknown as ModelProvider
+    const ownership = createOwnership()
+    return { provider: trackOwnership(base, ownership, () => NOW), ownership }
+  }
+  const load = { model: 'm', numCtx: 8192, keepAliveSeconds: 1800 }
+
+  it('owns a model its own load put in memory', async () => {
+    const { provider, ownership } = loader()
+    ownership.observe([], NOW)
+    ownership.recordLoad('m', 8192, NOW)
+    await provider.loadModel?.(load, new AbortController().signal)
+    expect(ownership.isOwned('m')).toBe(true)
+  })
+
+  it('does not own a model that was already loaded by someone else', async () => {
+    const { provider, ownership } = loader({ alreadyThere: true })
+    ownership.observe([loadedModel('m', 8192)], NOW)
+    ownership.recordLoad('m', 8192, NOW)
+    await provider.loadModel?.(load, new AbortController().signal)
+    expect(ownership.isOwned('m')).toBe(false)
+  })
+
+  it('drops the planned load when the load fails', async () => {
+    const { provider, ownership } = loader({ fail: true })
+    ownership.observe([], NOW)
+    ownership.recordLoad('m', 8192, NOW)
+    await expect(provider.loadModel?.(load, new AbortController().signal)).rejects.toThrow('boom')
+    expect(ownership.isOwned('m')).toBe(false)
+    expect(ownership.phaseOf('m')).toBeUndefined()
+  })
+})

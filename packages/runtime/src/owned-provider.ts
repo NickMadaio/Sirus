@@ -1,4 +1,4 @@
-import type { ChatRequest, ModelProvider, ProviderChunk } from '@sirus/contracts'
+import type { ChatRequest, LoadRequest, ModelProvider, ProviderChunk } from '@sirus/contracts'
 import type { Ownership } from '@sirus/models'
 
 /**
@@ -33,5 +33,22 @@ export function trackOwnership(
       ownership.requestEnded(model, now())
     }
   }
-  return { ...provider, chat }
+  const inner = provider.loadModel?.bind(provider)
+  if (inner === undefined) return { ...provider, chat }
+  /** An explicit load is a request like any other: it makes the model SIRUS's when it lands. */
+  async function loadModel(request: LoadRequest, signal?: AbortSignal): Promise<void> {
+    const { model } = request
+    const lookSignal = signal ?? new AbortController().signal
+    const before = ownership.phaseOf(model) === 'planned' ? await look(lookSignal) : undefined
+    ownership.requestSent(model, before, now(), request.keepAliveSeconds)
+    try {
+      await inner?.(request, signal)
+      if (ownership.phaseOf(model) === 'sent') {
+        ownership.requestStreaming(model, await look(lookSignal), now())
+      }
+    } finally {
+      ownership.requestEnded(model, now())
+    }
+  }
+  return { ...provider, chat, loadModel }
 }

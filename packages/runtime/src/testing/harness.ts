@@ -152,6 +152,7 @@ export async function createTestCore(options: TestCoreOptions): Promise<TestCore
       },
       env: { HOME: home, PATH: process.env.PATH ?? '/usr/bin:/bin' },
       totalMemBytes: 64 * 1024 ** 3,
+      availableMemBytes: () => Promise.resolve(48 * 1024 ** 3),
       webClock: { now: () => 0, sleep: () => Promise.resolve() },
       ...options.deps,
     },

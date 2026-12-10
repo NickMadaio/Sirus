@@ -1,0 +1,160 @@
+import { join } from 'node:path'
+import { createOwnership } from '@sirus/models'
+import { createProfileStore } from '@sirus/models'
+import type { LoadRequest, LoadedModel, ModelProvider } from '@sirus/contracts'
+import { describe, expect, it, vi } from 'vitest'
+import { WontFitError, createModelLoader } from './model-loader.js'
+import { trackOwnership } from './owned-provider.js'
+import { createRosterCache } from './roster-cache.js'
+import { details, loadedModel, modelInfo } from './testing/models.js'
+import { tempDir } from './testing/harness.js'
+
+const GIB = 1024 ** 3
+const NOW = Date.parse('2026-12-09T10:00:00.000Z')
+
+interface Options {
+  readonly installed?: readonly string[]
+  readonly sizeBytes?: number
+  readonly loaded?: readonly LoadedModel[]
+  readonly available?: number
+  readonly total?: number
+  readonly owned?: readonly string[]
+}
+
+function setup(options: Options = {}) {
+  const state = { loaded: options.loaded ?? [] }
+  const loads: LoadRequest[] = []
+  const unloads: string[] = []
+  const inner = {
+    id: 'fake',
+    kind: 'ollama',
+    chat: () => (async function* () {})(),
+    listModels: () =>
+      Promise.resolve(
+        (options.installed ?? ['small:2b']).map((name) =>
+          modelInfo(name, { sizeBytes: options.sizeBytes ?? 1.5 * GIB }),
+        ),
+      ),
+    loadedModels: () => Promise.resolve(state.loaded),
+    showModel: (name: string) => Promise.resolve(details(name)),
+    unloadModel: (name: string) => {
+      unloads.push(name)
+      return Promise.resolve()
+    },
+    loadModel: vi.fn((request: LoadRequest) => {
+      loads.push(request)
+      state.loaded = [
+        ...state.loaded,
+        { ...loadedModel(request.model, request.numCtx), expiresAt: new Date(NOW + 1_800_000).toISOString() },
+      ]
+      return Promise.resolve()
+    }),
+  } as unknown as ModelProvider
+  const ownership = createOwnership()
+  const provider = trackOwnership(inner, ownership, () => NOW)
+  for (const name of options.owned ?? []) {
+    ownership.observe([], NOW)
+    ownership.recordLoad(name, 4096, NOW)
+    ownership.requestSent(name, [], NOW, 1800)
+    const mine = state.loaded.find((entry) => entry.name === name)
+    ownership.requestStreaming(name, mine === undefined ? [] : [{ ...mine, expiresAt: new Date(NOW + 600_000).toISOString() }], NOW)
+    ownership.requestEnded(name, NOW)
+  }
+  const roster = createRosterCache(provider, () => NOW)
+  const loader = createModelLoader({
+    provider,
+    ownership,
+    roster,
+    profiles: createProfileStore(join(tempDir('profiles'), 'profiles')),
+    totalMemBytes: options.total ?? 16 * GIB,
+    availableMemBytes: () => Promise.resolve(options.available ?? 12 * GIB),
+    now: () => NOW,
+    keepAliveSeconds: 1800,
+  })
+  return { loader, loads, unloads, ownership, state }
+}
+
+describe('model loader', () => {
+  it('loads a model that fits, warms it at the planned context and makes it SIRUS\'s', async () => {
+    const t = setup()
+    const result = await t.loader.load('small:2b')
+    expect(result).toMatchObject({ model: 'small:2b', status: 'loaded' })
+    expect(t.loads).toHaveLength(1)
+    expect(t.loads[0]).toMatchObject({ model: 'small:2b', keepAliveSeconds: 1800 })
+    expect(t.loads[0]?.numCtx).toBeGreaterThan(0)
+    expect(t.ownership.isOwned('small:2b')).toBe(true)
+  })
+
+  it('uses the context asked for', async () => {
+    const t = setup()
+    await t.loader.load('small:2b', 2048)
+    expect(t.loads[0]?.numCtx).toBe(2048)
+  })
+
+  it('does nothing for a model that is already loaded, whoever loaded it', async () => {
+    const t = setup({ loaded: [loadedModel('small:2b', 8192)] })
+    const result = await t.loader.load('small:2b', 4096)
+    expect(result.status).toBe('already_loaded')
+    expect(t.loads).toHaveLength(0)
+    expect(t.ownership.isOwned('small:2b')).toBe(false)
+  })
+
+  it('refuses a load that would not fit, with the numbers, and loads nothing', async () => {
+    const t = setup({ sizeBytes: 20 * GIB, available: 6 * GIB })
+    const error = await t.loader.load('small:2b').catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(WontFitError)
+    expect((error as WontFitError).neededBytes).toBeGreaterThan(20 * GIB)
+    expect((error as WontFitError).message).toMatch(/needs about .* GB, but only .* GB is free/)
+    expect(t.loads).toHaveLength(0)
+  })
+
+  it('refuses when free RAM less the margin is too small, even inside the GPU budget', async () => {
+    const t = setup({ sizeBytes: 3 * GIB, available: 4 * GIB })
+    await expect(t.loader.load('small:2b')).rejects.toBeInstanceOf(WontFitError)
+  })
+
+  it('names SIRUS-loaded models whose unloading would make room, never another app\'s', async () => {
+    const mine = { ...loadedModel('mine:8b', 4096), expiresAt: new Date(NOW + 600_000).toISOString() }
+    const theirs = { ...loadedModel('theirs:8b', 4096), sizeBytes: 5 * GIB, vramBytes: 5 * GIB }
+    const t = setup({
+      sizeBytes: 2 * GIB,
+      total: 16 * GIB,
+      available: 4 * GIB,
+      loaded: [{ ...mine, sizeBytes: 5 * GIB, vramBytes: 5 * GIB }, theirs],
+      owned: ['mine:8b'],
+    })
+    const error = (await t.loader.load('small:2b', 4096).catch((e: unknown) => e)) as WontFitError
+    expect(error.unloadable).toEqual(['mine:8b'])
+    expect(error.message).toContain('mine:8b')
+    expect(error.message).not.toContain('theirs:8b')
+    expect(t.unloads).toEqual([])
+  })
+
+  it('offers nothing to unload when only another app\'s models are in the way', async () => {
+    const theirs = { ...loadedModel('theirs:8b', 4096), sizeBytes: 9 * GIB, vramBytes: 9 * GIB }
+    const t = setup({ sizeBytes: 3 * GIB, total: 12 * GIB, available: 2 * GIB, loaded: [theirs] })
+    const error = (await t.loader.load('small:2b').catch((e: unknown) => e)) as WontFitError
+    expect(error.unloadable).toEqual([])
+    expect(error.message).toMatch(/another app's model/)
+  })
+
+  it('says a model that is not installed is missing', async () => {
+    const t = setup()
+    await expect(t.loader.load('ghost:1b')).rejects.toMatchObject({ code: 'model_not_found' })
+  })
+
+  it('refuses a second load of the same model while the first runs', async () => {
+    const t = setup()
+    const first = t.loader.load('small:2b')
+    await expect(t.loader.load('small:2b')).rejects.toMatchObject({ code: 'validation' })
+    await first
+  })
+
+  it('assesses without loading', async () => {
+    const t = setup()
+    const found = await t.loader.assess('small:2b')
+    expect(found).toMatchObject({ alreadyLoaded: false })
+    expect(found.fit.fits).toBe(true)
+    expect(t.loads).toHaveLength(0)
+  })
+})
