@@ -63,6 +63,19 @@ describe('tool definitions', () => {
 })
 
 describe('web_search', () => {
+  it('keeps numbering across one turn and restarts for the next', async () => {
+    const { search } = setup({}, [answering])
+    const turn = (turnId: string): ToolContext => ({ ...ctx(), turnId })
+    const first = await search.run({ query: 'caching', limit: 5 }, turn('a'))
+    const second = await search.run({ query: 'caching again', limit: 5 }, turn('a'))
+    const other = await search.run({ query: 'caching', limit: 5 }, turn('b'))
+    expect(first.content).toContain('[1] Caching')
+    expect(second.content).toContain('[3] Caching')
+    expect(second.content).toContain('[4] Other')
+    expect(second.content).not.toContain('[1] ')
+    expect(other.content).toContain('[1] Caching')
+  })
+
   it('returns numbered, untrusted results with the provider', async () => {
     const { search } = setup({}, [answering])
     const result = await search.run({ query: 'caching', limit: 5, timeRange: 'week' }, ctx())

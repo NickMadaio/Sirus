@@ -77,12 +77,28 @@ describe('collectSources with the answer', () => {
     expect(sources[0]).toMatchObject({ kind: 'web', callId: 'r1' })
   })
 
-  it('maps bare citations to the pages in the order they appeared', () => {
+  it('maps bare citations to the search results, numbered across the turn', () => {
     const sources = collectSources(TURN, { answer: 'Blog says X [1]. Card says Y [2]. Also [5].' })
     expect(sources.map((s) => [s.n, s.location, s.title])).toEqual([
       [1, BLOG, 'Qwen3.5 blog'],
       [2, HF, 'Qwen3.5-9B model card'],
-      [5, GH, 'github.com'],
+    ])
+  })
+
+  it('keeps counting through a second search, past pages read in between', () => {
+    const events = [
+      ...TURN,
+      call('s3', 'web_search', { query: 'qwen benchmarks' }),
+      done('s3', [
+        { url: 'https://bench.example.com/a', title: 'Bench A' },
+        { url: 'https://bench.example.com/b', title: 'Bench B' },
+      ]),
+    ]
+    const sources = collectSources(events, { answer: 'Fast [4]. Accurate [5]. Old [3].' })
+    expect(sources.map((s) => [s.n, s.location])).toEqual([
+      [3, NEWS],
+      [4, 'https://bench.example.com/a'],
+      [5, 'https://bench.example.com/b'],
     ])
   })
 

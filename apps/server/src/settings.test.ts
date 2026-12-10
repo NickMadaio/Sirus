@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -100,6 +100,54 @@ describe('a save the core cannot apply', () => {
       'core would not start',
     )
     expect((await store.load()).shortcut).toBe(DEFAULT_SETTINGS.shortcut)
+  })
+})
+
+describe('undoing a save the core cannot apply', () => {
+  const failing = () => {
+    throw new Error('core would not start')
+  }
+
+  it('removes the file when there was none before', async () => {
+    const path = join(dir, 's.json')
+    const store = createFileSettingsStore({ path, defaults: DEFAULT_SETTINGS, onSaved: failing })
+    await expect(store.save({ ...DEFAULT_SETTINGS, shortcut: 'Control+K' })).rejects.toThrow(
+      'core would not start',
+    )
+    await expect(readFile(path, 'utf8')).rejects.toThrow()
+  })
+
+  it('puts back the exact file that was there, not the defaults', async () => {
+    const path = join(dir, 's.json')
+    const saved = { ...DEFAULT_SETTINGS, shortcut: 'Control+J' }
+    await writeFile(path, JSON.stringify(saved))
+    const store = createFileSettingsStore({ path, defaults: DEFAULT_SETTINGS, onSaved: failing })
+    await expect(store.save({ ...DEFAULT_SETTINGS, shortcut: 'Control+K' })).rejects.toThrow(
+      'core would not start',
+    )
+    expect(JSON.parse(await readFile(path, 'utf8'))).toMatchObject({ shortcut: 'Control+J' })
+  })
+
+  it('keeps the original error, and says so, when the undo fails too', async () => {
+    const path = join(dir, 's.json')
+    const warnings: string[] = []
+    const store = createFileSettingsStore({
+      path,
+      defaults: DEFAULT_SETTINGS,
+      onWarning: (text) => warnings.push(text),
+      onSaved: async () => {
+        // Leave a folder where the file was, so putting the old file back cannot work.
+        await rm(path, { force: true })
+        await mkdir(join(path, 'blocker'), { recursive: true })
+        await writeFile(join(path, 'blocker', 'x'), 'x')
+        throw new Error('core would not start')
+      },
+    })
+    await writeFile(path, JSON.stringify(DEFAULT_SETTINGS))
+    await expect(store.save({ ...DEFAULT_SETTINGS, shortcut: 'Control+K' })).rejects.toThrow(
+      'core would not start',
+    )
+    expect(warnings.some((text) => text.includes('could not be undone'))).toBe(true)
   })
 })
 

@@ -21,6 +21,9 @@ describe('requests that need the web go to research', () => {
     'visit www.ollama.com and list the models',
     'search for the best local coding model',
     'browse the web for tiny llama benchmarks',
+    'browsing online for a good keyboard',
+    'browse example.com for the pricing',
+    'browse that site and tell me what it says',
   ])('"%s" is research', (text) => {
     expect(skillOf(text)).toBe('research')
   })
@@ -39,6 +42,11 @@ describe('requests that need the web go to research', () => {
     ['open notes.md and fix the typo', 'code'],
     ['read main.ts and explain the bug', 'code'],
     ['read config.json', 'code'],
+    ['browse the files in this repo', 'code'],
+    ['browse the folder and rename the old files', 'code'],
+    ['go to example.com and play the video', 'chat'],
+    ['go to example.com and buy the cheapest one', 'chat'],
+    ['go to example.com and post a comment', 'chat'],
     ['tell me a joke', 'chat'],
     ['what is on my screen?', 'chat'],
   ])('"%s" is not research (%s)', (text, skill) => {

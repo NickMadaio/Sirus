@@ -34,10 +34,23 @@ export function ocrReadingOrder(boxes: readonly OcrBox[]): string {
 const isScreenPermission = (error: unknown): boolean =>
   error instanceof HelperError && error.helperCode === 'screen_not_trusted'
 
-/** Checks first; when access is missing, asks once so macOS shows its prompt and lists the helper. */
-async function hasScreenAccess(helper: HelperClient, signal: AbortSignal): Promise<boolean> {
+/** Whether this core session has already made macOS show its Screen Recording prompt. */
+interface PromptState {
+  prompted: boolean
+}
+
+/**
+ * Checks first. When access is missing, asks for it once per core session, so macOS shows its
+ * prompt and lists the helper; later calls only report that permission is missing.
+ */
+async function hasScreenAccess(
+  helper: HelperClient,
+  signal: AbortSignal,
+  state: PromptState,
+): Promise<boolean> {
   const current = await helper.call('permissions', {}, { signal })
-  if (current.screenRecording) return true
+  if (current.screenRecording || state.prompted) return current.screenRecording
+  state.prompted = true
   const asked = await helper.call('permissions', { screen: true }, { signal })
   return asked.screenRecording
 }
@@ -51,6 +64,7 @@ async function hasScreenAccess(helper: HelperClient, signal: AbortSignal): Promi
  */
 export function createLookAtScreenTool(deps: LookAtScreenDeps): ToolDefinition {
   const bound: BoundDeps = { helper: deps.helper, broker: { denyList: deps.denyList } }
+  const promptState: PromptState = { prompted: false }
   return defineTool({
     name: 'look_at_screen',
     description: 'Read the text of the front window as the user sees it. Read-only.',
@@ -64,7 +78,7 @@ export function createLookAtScreenTool(deps: LookAtScreenDeps): ToolDefinition {
         if (denied !== undefined) {
           return toolOk(`SIRUS does not look at this window: ${denied.reason}. Nothing was read.`)
         }
-        if (!(await hasScreenAccess(deps.helper, ctx.signal))) {
+        if (!(await hasScreenAccess(deps.helper, ctx.signal, promptState))) {
           return toolError('policy_denied', SCREEN_PERMISSION_MESSAGE)
         }
         const ocr = await readBound(bound, app, ctx.signal, () =>

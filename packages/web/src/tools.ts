@@ -40,9 +40,9 @@ export interface WebToolDeps {
   readonly reader: PageReader
 }
 
-function formatSearch(query: string, outcome: SearchOutcome): string {
+function formatSearch(query: string, outcome: SearchOutcome, first: number): string {
   const lines = outcome.results.flatMap((result, i) => [
-    `[${i + 1}] ${result.title}${result.referenceOnly === true ? ' (reference)' : ''}`,
+    `[${first + i}] ${result.title}${result.referenceOnly === true ? ' (reference)' : ''}`,
     `    ${result.url}`,
     ...(result.snippet === '' ? [] : [`    ${result.snippet.replace(/\s+/g, ' ').trim()}`]),
   ])
@@ -68,7 +68,25 @@ function resultData(outcome: SearchOutcome): readonly object[] {
   }))
 }
 
+/** How many turns a search tool remembers a running count for. */
+const TURNS_REMEMBERED = 32
+
+/**
+ * Numbers search results across one turn's search calls: the second search continues where the
+ * first stopped, so a citation [n] means one result in the whole turn.
+ */
+function createResultCounter(): (turnId: string, count: number) => number {
+  let counts: ReadonlyMap<string, number> = new Map()
+  return (turnId, count) => {
+    const before = counts.get(turnId) ?? 0
+    const kept = [...counts].filter(([id]) => id !== turnId).slice(-(TURNS_REMEMBERED - 1))
+    counts = new Map([...kept, [turnId, before + count]])
+    return before
+  }
+}
+
 function createSearchTool(deps: WebToolDeps): ToolDefinition {
+  const claim = createResultCounter()
   return defineTool({
     name: 'web_search',
     description:
@@ -86,14 +104,17 @@ function createSearchTool(deps: WebToolDeps): ToolDefinition {
         ...(input.timeRange === undefined ? {} : { timeRange: input.timeRange }),
       })
       if (outcome.provider === undefined) return searchFailure(outcome)
-      return toolOk(formatSearch(input.query, outcome), {
-        untrusted: true,
-        data: {
-          provider: outcome.provider,
-          results: resultData(outcome),
-          links: outcome.results.map(({ url, title }) => ({ url, title })),
+      return toolOk(
+        formatSearch(input.query, outcome, claim(ctx.turnId, outcome.results.length) + 1),
+        {
+          untrusted: true,
+          data: {
+            provider: outcome.provider,
+            results: resultData(outcome),
+            links: outcome.results.map(({ url, title }) => ({ url, title })),
+          },
         },
-      })
+      )
     },
   })
 }

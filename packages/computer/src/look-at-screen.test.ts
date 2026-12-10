@@ -170,6 +170,15 @@ describe('look_at_screen', () => {
     expect((await toolFor(granted.helper).run({}, ctx)).content).toContain('hello')
   })
 
+  it('passes the prompt flag only once per tool, then just reports no permission', async () => {
+    const missing = fakeHelper({ screenRecording: false })
+    const tool = toolFor(missing.helper)
+    await tool.run({}, ctx)
+    const second = await tool.run({}, ctx)
+    expect(second).toMatchObject({ ok: false, error: { message: SCREEN_PERMISSION_MESSAGE } })
+    expect(missing.permissionParams).toEqual([{}, { screen: true }, {}])
+  })
+
   it('does not ask when access is already there', async () => {
     const ok = fakeHelper({ boxes: [box('hi', 0, 0)] })
     await toolFor(ok.helper).run({}, ctx)

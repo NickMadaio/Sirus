@@ -92,6 +92,23 @@ function mergePages(before: Page, later: Page): Page {
   return { ...owner, ...(title === undefined ? {} : { title }) }
 }
 
+/**
+ * The results of the turn's `web_search` calls, in the order the model saw them. The tool numbers
+ * them [1], [2], ... across the whole turn, so a bare [n] in the answer is the nth of these.
+ */
+function numberedResults(events: readonly TurnEvent[]): readonly string[] {
+  const searches = new Set(
+    events.flatMap((event) =>
+      event.type === 'tool.call' && event.name === 'web_search' ? [event.callId] : [],
+    ),
+  )
+  return events.flatMap((event) =>
+    event.type === 'tool.result' && event.status === 'ok' && searches.has(event.callId)
+      ? (event.links ?? []).map((link) => link.url)
+      : [],
+  )
+}
+
 const URL_IN_LINE = /https?:\/\/[^\s<>"'`\\^{|})\]]+/i
 const TRAILING = /[.,;:!?]+$/
 const ENTRY = /^\s*(?:[-*]\s+)?(?:\[(\d{1,3})\]|(\d{1,3})[.)])[.:)]?\s*(.*)$/
@@ -134,8 +151,8 @@ function citedNumbers(text: string): readonly number[] {
  * addresses a tool really returned are listed, never ones the model typed from memory.
  *
  * With the answer's text, the list follows the answer: the "[n] Title - URL" lines it ends with
- * (kept under the numbers the answer uses), or, with no such lines, the [n] it cites, counted in
- * the order the pages first appeared. Without it (or with no citations at all), it lists the pages
+ * (kept under the numbers the answer uses), or, with no such lines, the [n] it cites, counted the
+ * way `web_search` numbers its results across the turn. Without it (or with no citations at all), it lists the pages
  * that were read, numbered 1..n in reading order. Failed, denied and cancelled calls are left out.
  */
 export function collectSources(
@@ -167,10 +184,12 @@ export function collectSources(
   }
   if (fromList.size > 0) return [...fromList.values()].sort((a, b) => a.n - b.n)
 
-  const cited = citedNumbers(body).filter((n) => n <= pages.length)
+  const numbered = numberedResults(events)
+  const cited = citedNumbers(body).filter((n) => n <= numbered.length)
   if (cited.length === 0) return readInOrder()
   return cited.flatMap((n) => {
-    const page = pages[n - 1]
+    const url = numbered[n - 1]
+    const page = url === undefined ? undefined : byKey.get(keyOf(url))
     return page === undefined ? [] : [make(n, page)]
   })
 }
