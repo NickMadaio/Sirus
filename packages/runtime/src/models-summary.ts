@@ -90,7 +90,7 @@ function fitFor(
   profile: ModelProfile | undefined,
   resident: readonly LoadedModel[],
   context: FitContext,
-): ModelSummary['loadFit'] {
+): { readonly needsBytes: number; readonly fits: boolean } {
   const numCtx = TIER_DEFAULTS[profile?.tier ?? 'small'].numCtx
   const result = loadFit({ sizeBytes, numCtx, resident, ...context })
   return { needsBytes: result.neededBytes, fits: result.fits }
