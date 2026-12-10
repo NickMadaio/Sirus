@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { ModelSummary, SystemMemory } from '@sirus/app-api'
+import type { MemoryModel, ModelSummary, SystemMemory } from '@sirus/app-api'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LoadedNow } from './loaded-now.js'
@@ -33,6 +33,14 @@ const memory: SystemMemory = {
       owner: 'other',
     },
   ],
+}
+const MINE_TOO: MemoryModel = {
+  name: 'mine2:2b',
+  sizeBytes: 2 * GIB,
+  vramBytes: 2 * GIB,
+  contextLength: 8192,
+  expiresAt: '2026-12-09T10:30:00.000Z',
+  owner: 'sirus',
 }
 const caps = { tools: true, vision: false, thinking: false, embedding: false }
 const idle = (name: string, loadFit?: ModelSummary['loadFit']): ModelSummary => ({
@@ -114,5 +122,60 @@ describe('LoadedNow', () => {
   it('says nothing is loaded when nothing is', () => {
     render(<LoadedNow api={api({ memory: { ...memory, loaded: [] } })} models={[]} />)
     expect(screen.getByText('Nothing is loaded right now.')).toBeTruthy()
+  })
+
+  it('asks again for memory after an unload, so the list is the truth', async () => {
+    const props = api()
+    render(<LoadedNow api={props} models={[]} />)
+    const before = vi.mocked(props.refresh).mock.calls.length
+    fireEvent.click(screen.getByRole('button', { name: 'Unload' }))
+    await waitFor(() => {
+      expect(vi.mocked(props.refresh).mock.calls.length).toBeGreaterThan(before)
+    })
+  })
+
+  it('unloads every model SIRUS loaded in one click, and never another app’s', async () => {
+    const two: SystemMemory = {
+      ...memory,
+      loaded: [...memory.loaded, MINE_TOO],
+    }
+    const props = api({ memory: two })
+    render(<LoadedNow api={props} models={[]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Unload all SIRUS models' }))
+    await waitFor(() => {
+      expect(props.unload).toHaveBeenCalledTimes(2)
+    })
+    expect(
+      vi
+        .mocked(props.unload)
+        .mock.calls.map(([name]) => name)
+        .sort(),
+    ).toEqual(['mine2:2b', 'mine:4b'])
+    expect(props.unload).not.toHaveBeenCalledWith('theirs:9b')
+  })
+
+  it('says which model would not unload, and still tries the rest', async () => {
+    const two: SystemMemory = {
+      ...memory,
+      loaded: [...memory.loaded, MINE_TOO],
+    }
+    const unload = vi.fn((name: string) =>
+      Promise.resolve(name === 'mine:4b' ? 'It is answering a chat right now.' : null),
+    )
+    render(<LoadedNow api={api({ memory: two, unload })} models={[]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Unload all SIRUS models' }))
+    await waitFor(() => {
+      expect(screen.getByRole('alert').textContent).toMatch(/mine:4b.*answering a chat/)
+    })
+    expect(unload).toHaveBeenCalledWith('mine2:2b')
+  })
+
+  it('has no unload-all when SIRUS loaded nothing', () => {
+    const none: SystemMemory = {
+      ...memory,
+      loaded: memory.loaded.filter((m) => m.owner === 'other'),
+    }
+    render(<LoadedNow api={api({ memory: none })} models={[]} />)
+    expect(screen.queryByRole('button', { name: 'Unload all SIRUS models' })).toBeNull()
   })
 })

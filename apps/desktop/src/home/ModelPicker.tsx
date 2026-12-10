@@ -11,6 +11,10 @@ interface Props {
   readonly onChange: (name: string) => void
   /** Load a model that fits. Absent: no Load button. */
   readonly onLoad?: ((name: string) => void) | undefined
+  /** Unload a model SIRUS loaded. Absent: no Unload buttons. */
+  readonly onUnload?: ((name: string) => void) | undefined
+  /** The model unloading now. */
+  readonly unloading?: string | null | undefined
   /** The model loading now (from a pick or a Load button), shown on the chip. */
   readonly loading?: string | null | undefined
   /** Why the last load did not happen. */
@@ -19,24 +23,32 @@ interface Props {
 
 function detail(model: ModelSummary): string {
   if (!model.loaded) return fitHint(model)?.text ?? formatBytes(model.sizeBytes)
-  return model.contextLength === undefined
-    ? formatBytes(model.sizeBytes)
-    : `${formatContext(model.contextLength)} · ${formatBytes(model.sizeBytes)}`
+  const size =
+    model.contextLength === undefined
+      ? formatBytes(model.sizeBytes)
+      : `${formatContext(model.contextLength)} · ${formatBytes(model.sizeBytes)}`
+  // SIRUS never unloads a model it did not load: say whose it is instead of offering a button.
+  return model.ownedBySirus ? size : `${size} · loaded by another app`
 }
 
 function Row({
   model,
   active,
   loading,
+  unloading,
   onPick,
   onLoad,
+  onUnload,
 }: {
   readonly model: ModelSummary
   readonly active: boolean
   readonly loading: boolean
+  readonly unloading: boolean
   readonly onPick: () => void
   /** Present for a model that is not loaded and can be loaded from here. */
   readonly onLoad: (() => void) | undefined
+  /** Present for a loaded model SIRUS owns, when it can be unloaded from here. */
+  readonly onUnload: (() => void) | undefined
 }) {
   const wont = fitHint(model)?.fits === false
   return (
@@ -72,6 +84,17 @@ function Row({
           {loading ? 'Loading…' : wont ? "Won't fit" : 'Load'}
         </button>
       )}
+      {onUnload !== undefined && model.loaded && model.ownedBySirus && (
+        <button
+          type="button"
+          class="pill pill-quiet opt-load"
+          disabled={unloading}
+          aria-label={`Unload ${model.name} in the list`}
+          onClick={onUnload}
+        >
+          {unloading ? 'Unloading…' : 'Unload'}
+        </button>
+      )}
     </li>
   )
 }
@@ -82,6 +105,8 @@ export function ModelPicker({
   value,
   onChange,
   onLoad,
+  onUnload,
+  unloading = null,
   loading = null,
   problem = null,
 }: Props) {
@@ -92,6 +117,9 @@ export function ModelPicker({
   })
   const { open, placement } = menu
   const loadingName = loading !== null && loading === value ? loading : null
+  const current = models.find((model) => model.name === value)
+  const canUnloadCurrent =
+    onUnload !== undefined && current?.loaded === true && current.ownedBySirus
 
   return (
     <div class="picker" ref={menu.root}>
@@ -112,6 +140,19 @@ export function ModelPicker({
         <span>{loadingName !== null ? `Loading ${loadingName}…` : (value ?? 'Default')}</span>
         <ChevronIcon size={12} class="chev chev-down" />
       </button>
+      {canUnloadCurrent && (
+        <button
+          type="button"
+          class="pill pill-quiet picker-unload"
+          disabled={unloading === current.name}
+          aria-label={`Unload ${current.name}`}
+          onClick={() => {
+            onUnload(current.name)
+          }}
+        >
+          {unloading === current.name ? 'Unloading…' : 'Unload'}
+        </button>
+      )}
       {open && (
         <ul
           ref={menu.list}
@@ -137,6 +178,14 @@ export function ModelPicker({
                     model={model}
                     active={model.name === value}
                     loading={loading === model.name}
+                    unloading={unloading === model.name}
+                    onUnload={
+                      onUnload === undefined
+                        ? undefined
+                        : () => {
+                            onUnload(model.name)
+                          }
+                    }
                     onLoad={
                       onLoad === undefined
                         ? undefined

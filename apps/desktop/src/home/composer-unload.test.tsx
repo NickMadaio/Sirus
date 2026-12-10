@@ -1,0 +1,56 @@
+// @vitest-environment happy-dom
+import type { ModelSummary } from '@sirus/app-api'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact'
+import { h } from 'preact'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { Composer } from './Composer.js'
+
+afterEach(cleanup)
+
+const GIB = 1024 ** 3
+const caps = { tools: true, vision: false, thinking: false, embedding: false }
+const models: readonly ModelSummary[] = [
+  { name: 'mine:4b', sizeBytes: 3 * GIB, capabilities: caps, loaded: true, ownedBySirus: true },
+  { name: 'theirs:9b', sizeBytes: 6 * GIB, capabilities: caps, loaded: true, ownedBySirus: false },
+]
+
+const draw = (onUnloadModel?: (name: string) => Promise<string | null>) =>
+  render(
+    h(Composer, {
+      running: false,
+      models,
+      defaultModel: 'mine:4b',
+      defaultOrchestrator: false,
+      onSend: vi.fn().mockResolvedValue(true),
+      onStop: vi.fn(),
+      ...(onUnloadModel === undefined ? {} : { onUnloadModel }),
+    }),
+  )
+
+describe('unloading from the composer', () => {
+  it('unloads the current model from the chip, and shows why when it did not work', async () => {
+    const onUnloadModel = vi.fn().mockResolvedValue('Still in use by a running turn.')
+    draw(onUnloadModel)
+    fireEvent.click(screen.getByRole('button', { name: 'Unload mine:4b' }))
+    expect(onUnloadModel).toHaveBeenCalledWith('mine:4b')
+    expect((await screen.findByRole('alert')).textContent).toContain('Still in use')
+  })
+
+  it('offers nothing for another app’s model, and nothing at all without a core', () => {
+    draw(vi.fn())
+    fireEvent.click(screen.getByRole('button', { name: /Model:/ }))
+    expect(screen.queryByRole('button', { name: 'Unload theirs:9b in the list' })).toBeNull()
+    cleanup()
+    draw()
+    expect(screen.queryByRole('button', { name: /^Unload/ })).toBeNull()
+  })
+
+  it('clears the busy state when the unload ends', async () => {
+    const onUnloadModel = vi.fn().mockResolvedValue(null)
+    draw(onUnloadModel)
+    fireEvent.click(screen.getByRole('button', { name: 'Unload mine:4b' }))
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Unload mine:4b' }).textContent).toBe('Unload')
+    })
+  })
+})

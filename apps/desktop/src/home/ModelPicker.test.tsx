@@ -101,3 +101,80 @@ describe('ModelPicker memory hints', () => {
     expect(onChange).toHaveBeenCalledWith('cold:2b')
   })
 })
+
+describe('ModelPicker unload', () => {
+  const mixed: readonly ModelSummary[] = [
+    {
+      ...base,
+      name: 'mine:4b',
+      sizeBytes: 3 * GIB,
+      loaded: true,
+      ownedBySirus: true,
+      contextLength: 8192,
+    },
+    {
+      ...base,
+      name: 'theirs:9b',
+      sizeBytes: 6 * GIB,
+      loaded: true,
+      ownedBySirus: false,
+      contextLength: 8192,
+    },
+    { ...base, name: 'idle:2b', sizeBytes: 2 * GIB, loaded: false },
+  ]
+  const render_ = (extra: Record<string, unknown> = {}, value = 'mine:4b') => {
+    const onUnload = vi.fn()
+    render(h(ModelPicker, { models: mixed, value, onChange: vi.fn(), onUnload, ...extra }))
+    return onUnload
+  }
+
+  it('gives an Unload button to a loaded model SIRUS owns, and none to anyone else’s', () => {
+    const onUnload = render_()
+    fireEvent.click(screen.getByRole('button', { name: /Model:/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Unload mine:4b in the list' }))
+    expect(onUnload).toHaveBeenCalledWith('mine:4b')
+    expect(screen.queryByRole('button', { name: /Unload theirs:9b/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Unload idle:2b/ })).toBeNull()
+  })
+
+  it('says another app loaded a model that is not SIRUS’s to unload', () => {
+    render_()
+    fireEvent.click(screen.getByRole('button', { name: /Model:/ }))
+    expect(screen.getByText(/loaded by another app/)).toBeTruthy()
+  })
+
+  it('keeps the list open and does not choose the model when unloading from a row', () => {
+    const onChange = vi.fn()
+    render(h(ModelPicker, { models: mixed, value: 'idle:2b', onChange, onUnload: vi.fn() }))
+    fireEvent.click(screen.getByRole('button', { name: /Model:/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Unload mine:4b in the list' }))
+    expect(onChange).not.toHaveBeenCalled()
+    expect(screen.getByRole('listbox')).toBeTruthy()
+  })
+
+  it('offers Unload next to the chip for the current model when SIRUS owns it', () => {
+    const onUnload = render_()
+    fireEvent.click(screen.getByRole('button', { name: 'Unload mine:4b' }))
+    expect(onUnload).toHaveBeenCalledWith('mine:4b')
+  })
+
+  it('offers nothing at the chip for another app’s model or a model that is not loaded', () => {
+    render_({}, 'theirs:9b')
+    expect(screen.queryByRole('button', { name: /^Unload / })).toBeNull()
+    cleanup()
+    render_({}, 'idle:2b')
+    expect(screen.queryByRole('button', { name: /^Unload / })).toBeNull()
+  })
+
+  it('has no Unload anywhere where there is no core to unload with', () => {
+    render(h(ModelPicker, { models: mixed, value: 'mine:4b', onChange: vi.fn() }))
+    expect(screen.queryByRole('button', { name: /^Unload/ })).toBeNull()
+  })
+
+  it('shows Unloading… while it works, and disables the button', () => {
+    render_({ unloading: 'mine:4b' })
+    const chip = screen.getByRole('button', { name: 'Unload mine:4b' })
+    expect((chip as HTMLButtonElement).disabled).toBe(true)
+    expect(chip.textContent).toBe('Unloading…')
+  })
+})

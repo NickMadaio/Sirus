@@ -15,7 +15,7 @@ interface Props {
 
 interface Busy {
   readonly name: string
-  readonly action: 'load' | 'unload'
+  readonly action: 'load' | 'unload' | 'unload-all'
 }
 
 function LoadedRow({
@@ -99,14 +99,30 @@ export function LoadedNow({ api, models }: Props) {
     }
   }, [])
 
-  const run = async (name: string, action: Busy['action']): Promise<void> => {
+  const run = async (name: string, action: 'load' | 'unload'): Promise<void> => {
     setBusy({ name, action })
     setProblem(null)
     const failure = await (action === 'load' ? api.load(name) : api.unload(name))
     setProblem(failure)
+    // Ask again so the list shows what is really in memory now.
+    await api.refresh()
+    setBusy(null)
+  }
+  // Every model SIRUS loaded, one after another; another app's models are never in the list.
+  const unloadAll = async (names: readonly string[]): Promise<void> => {
+    setBusy({ name: '', action: 'unload-all' })
+    setProblem(null)
+    const failures: string[] = []
+    for (const name of names) {
+      const failure = await api.unload(name)
+      if (failure !== null) failures.push(`${name}: ${failure}`)
+    }
+    setProblem(failures.length === 0 ? null : failures.join(' '))
+    await api.refresh()
     setBusy(null)
   }
   const { memory } = api
+  const mine = (memory?.loaded ?? []).filter((model) => canUnload(model.owner))
   const idle = models.filter((model) => !model.loaded && !model.capabilities.embedding)
   return (
     <SettingsCard
@@ -131,6 +147,16 @@ export function LoadedNow({ api, models }: Props) {
                 />
               ))}
             </ul>
+          )}
+          {mine.length > 0 && (
+            <button
+              type="button"
+              class="pill pill-quiet"
+              disabled={busy !== null}
+              onClick={() => void unloadAll(mine.map((model) => model.name))}
+            >
+              {busy?.action === 'unload-all' ? 'Unloading…' : 'Unload all SIRUS models'}
+            </button>
           )}
         </>
       )}

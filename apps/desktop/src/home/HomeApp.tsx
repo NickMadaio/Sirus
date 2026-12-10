@@ -254,6 +254,7 @@ export function HomeApp({
                 onSend={send}
                 loadSkills={loadSkills}
                 onLoadModel={(name) => store.loadModel(name)}
+                onUnloadModel={(name) => store.unloadModel(name)}
                 projectId={projectId}
                 sessionId={selectedId}
                 onStop={() => last !== null && void store.cancel(last.turnId)}

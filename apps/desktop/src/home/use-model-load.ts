@@ -11,11 +11,13 @@ export interface ModelLoadState {
 }
 
 /**
- * One model load at a time from the composer: what is loading, and why the last one failed.
+ * One model load (or unload) at a time from the composer: what is busy, and why the last one failed.
  * `load` resolves null when the model is loaded, else the reason in plain words.
  */
 export function useModelLoad(
   load: ((name: string) => Promise<string | null>) | undefined,
+  /** What the action is called in the fallback message ("load", "unload"). */
+  verb = 'load',
 ): ModelLoadState {
   const [loading, setLoading] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
@@ -25,14 +27,14 @@ export function useModelLoad(
       setProblem(null)
       setLoading(name)
       load(name)
-        .catch(() => `Could not load ${name}.`)
+        .catch(() => `Could not ${verb} ${name}.`)
         .then((why) => {
           setProblem(why)
           setLoading((now) => (now === name ? null : now))
         })
         .catch(() => undefined)
     },
-    [load],
+    [load, verb],
   )
   const clearProblem = useCallback(() => {
     setProblem(null)

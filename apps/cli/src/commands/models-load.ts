@@ -1,7 +1,8 @@
-import { PullModelNameSchema } from '@sirus/contracts'
+import { PullModelNameSchema, toSirusError } from '@sirus/contracts'
 import { availableMemoryBytes } from '@sirus/platform'
 import { defaultNumCtx, formatBytes, loadFit } from '@sirus/runtime'
 import { CliFailure } from '../cli-failure.js'
+import { createCliCore } from '../core-factory.js'
 import { NumCtxSchema } from '../options.js'
 import { findModel, type CommandContext } from './context.js'
 
@@ -80,4 +81,25 @@ export async function modelsPullCommand(ctx: CommandContext, name: string): Prom
     last = line
   }
   ctx.io.stdout(`Pulled ${parsed.data}.\n`)
+}
+
+/**
+ * `sirus models unload <name>`: unload a model, but only one this SIRUS run loaded itself. The
+ * core's own ownership check decides; a model loaded earlier or by another app stays as it is.
+ */
+export async function modelsUnloadCommand(ctx: CommandContext, name: string): Promise<void> {
+  const core = createCliCore(ctx)
+  try {
+    await core.unloadModel(name)
+  } catch (error) {
+    const failure = toSirusError(error)
+    const refused = failure.message.includes('did not load')
+    const hint = refused
+      ? ' A model loaded earlier, or by another app, stays loaded; one SIRUS loaded ends by itself after its keep-alive.'
+      : ''
+    throw new CliFailure(`${failure.message}${hint}`)
+  } finally {
+    await core.close()
+  }
+  ctx.io.stdout(`Unloaded ${name}.\n`)
 }

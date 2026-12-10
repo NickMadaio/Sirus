@@ -111,3 +111,32 @@ describe('sirus models pull', () => {
     expect(r.pulls).toHaveLength(0)
   })
 })
+
+describe('sirus models unload', () => {
+  function unloadSetup(loaded: boolean) {
+    const provider = createFakeProvider({
+      models: [modelInfo('small:1b', { sizeBytes: 1 * GIB })],
+      loaded: loaded ? [loadedModel('small:1b', 8192)] : [],
+    })
+    return { provider, env: createFakeEnv({ provider }) }
+  }
+
+  it('never unloads a model SIRUS did not load in this run, and says why', async () => {
+    const { provider, env } = unloadSetup(true)
+    const cap = captureIo()
+    const code = await run(['models', 'unload', 'small:1b'], cap.io, () => env)
+    expect(code).not.toBe(0)
+    expect(cap.err()).toContain('SIRUS did not load small:1b')
+    expect(cap.err()).toMatch(/another app|earlier/)
+    expect(provider.unloaded()).toEqual([])
+  })
+
+  it('says when the model is not loaded at all', async () => {
+    const { provider, env } = unloadSetup(false)
+    const cap = captureIo()
+    const code = await run(['models', 'unload', 'small:1b'], cap.io, () => env)
+    expect(code).not.toBe(0)
+    expect(cap.err()).toContain('small:1b is not loaded')
+    expect(provider.unloaded()).toEqual([])
+  })
+})

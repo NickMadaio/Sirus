@@ -2,7 +2,11 @@ import type { Command } from 'commander'
 import { chatCommand } from './commands/chat.js'
 import { buildContext, type CommandContext, type GlobalOptions } from './commands/context.js'
 import { modelsCommand } from './commands/models.js'
-import { modelsLoadCommand, modelsPullCommand } from './commands/models-load.js'
+import {
+  modelsLoadCommand,
+  modelsPullCommand,
+  modelsUnloadCommand,
+} from './commands/models-load.js'
 import { probeCommand } from './commands/probe.js'
 import { setupCommand } from './commands/setup.js'
 import { sessionsListCommand, sessionsShowCommand } from './commands/sessions.js'
@@ -51,6 +55,13 @@ export function registerCommands(
     )
     .action(async (model: string, options: { numCtx?: string }, command: Command) => {
       await modelsLoadCommand(contextFor(command, io, makeEnv), model, options)
+    })
+  models
+    ?.command('unload')
+    .description('unload a model, only one SIRUS loaded itself (never another app’s)')
+    .argument('<model>', 'model name, as listed by "sirus models"')
+    .action(async (model: string, _options: unknown, command: Command) => {
+      await modelsUnloadCommand(contextFor(command, io, makeEnv), model)
     })
   models
     ?.command('pull')

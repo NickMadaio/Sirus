@@ -45,6 +45,8 @@ interface Props {
   readonly sessionId?: string | null
   /** Load a model that fits, from the model list. Absent where there is no core to ask. */
   readonly onLoadModel?: (name: string) => Promise<string | null>
+  /** Unload a model SIRUS loaded. Absent where there is no core to ask. */
+  readonly onUnloadModel?: (name: string) => Promise<string | null>
 }
 
 /** Pure: the request body the composer sends. */
@@ -81,6 +83,7 @@ export function Composer({
   projectId,
   sessionId,
   onLoadModel,
+  onUnloadModel,
 }: Props) {
   const [text, setText] = useState('')
   const [skill, setSkill] = useState<Skill>('auto')
@@ -97,6 +100,7 @@ export function Composer({
     setOrchestrator(undefined)
   }, [defaultOrchestrator])
   const modelLoad = useModelLoad(onLoadModel)
+  const modelUnload = useModelLoad(onUnloadModel, 'unload')
   const chosen = model ?? defaultModel
   // A model picked from the list loads at once; the send waits until it is loaded or has failed.
   const waitingOnLoad = modelLoad.loading !== null && modelLoad.loading === chosen
@@ -269,12 +273,14 @@ export function Composer({
           value={model ?? defaultModel}
           onChange={chooseModel}
           onLoad={onLoadModel === undefined ? undefined : modelLoad.start}
+          onUnload={onUnloadModel === undefined ? undefined : modelUnload.start}
+          unloading={modelUnload.loading}
           loading={modelLoad.loading}
         />
       </div>
-      {modelLoad.problem !== null && (
+      {(modelLoad.problem ?? modelUnload.problem) !== null && (
         <p class="composer-note" role="alert">
-          {modelLoad.problem}
+          {modelLoad.problem ?? modelUnload.problem}
         </p>
       )}
       <p class="composer-note">Runs on your Mac.</p>

@@ -27,7 +27,7 @@ const owning = (...names: string[]) => ({
 })
 
 async function start(options: Partial<TestCoreOptions>, turn: Record<string, unknown> = {}) {
-  const t = await createTestCore({ script: [say('Done.')], ...options } as TestCoreOptions)
+  const t = await createTestCore({ script: [say('Done.')], ...options })
   const session = await t.core.sessions.create()
   const started = await t.core.startTurn(session.id, { text: 'hi there', model: 'm:4b', ...turn })
   const events: readonly TurnEvent[] = await collect(started.events)
@@ -122,8 +122,6 @@ describe('a turn whose window cannot hold its prompt', () => {
 
 describe('a model trained for a short window is not picked by the router', () => {
   it('keeps the loaded model, with the reason, instead of offering the short-window one', async () => {
-    const dataDir = (await createTestCore({ script: [], models: [SMALL] })).dataDir
-    void dataDir
     const t = await createTestCore({
       script: [say('Done.')],
       models: [SMALL, BIG],

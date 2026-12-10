@@ -322,8 +322,8 @@ describe('sirus chat REPL', () => {
   })
 
   it('caps the history by a character budget, dropping the oldest exchanges but the first message', async () => {
-    const long = 'x'.repeat(900)
-    const result = await chat(['--mode', 'chat', '--num-ctx', '512', '--yes'], {
+    const long = 'x'.repeat(5000)
+    const result = await chat(['--mode', 'chat', '--num-ctx', '4096', '--yes'], {
       script: [say(long), say(long), say(long), say('ok')],
       env: { lines: scriptedLines(['one', 'two', 'three', 'four', '/exit']) },
     })
