@@ -86,6 +86,23 @@ describe('file settings store', () => {
   })
 })
 
+describe('a save the core cannot apply', () => {
+  it('is not left saved when the new core fails to build', async () => {
+    const path = join(dir, 's.json')
+    const store = createFileSettingsStore({
+      path,
+      defaults: DEFAULT_SETTINGS,
+      onSaved: () => {
+        throw new Error('core would not start')
+      },
+    })
+    await expect(store.save({ ...DEFAULT_SETTINGS, shortcut: 'Control+K' })).rejects.toThrow(
+      'core would not start',
+    )
+    expect((await store.load()).shortcut).toBe(DEFAULT_SETTINGS.shortcut)
+  })
+})
+
 describe('settings that do not reach the core', () => {
   it('are saved at once, without the guard or a core rebuild', async () => {
     const guarded = vi.fn()

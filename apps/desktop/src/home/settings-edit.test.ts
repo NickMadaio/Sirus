@@ -44,6 +44,12 @@ describe('settings edits', () => {
     expect(isDirty(base, base, '/a')).toBe(true)
   })
 
+  it('is not dirty once the core answers a save with the same settings in its own key order', () => {
+    const edited = { ...withSkillOn(base, 'b', false), shortcut: 'X' }
+    const reordered = Object.fromEntries(Object.entries(edited).reverse()) as typeof edited
+    expect(isDirty(reordered, edited, edited.workspaceRoots.join('\n'))).toBe(false)
+  })
+
   it('tells local runtime addresses from remote ones', () => {
     expect(isLocalUrl('http://localhost:11434')).toBe(true)
     expect(isLocalUrl('http://127.0.0.1:1')).toBe(true)

@@ -70,9 +70,21 @@ export function withProjectTrusted(settings: Settings, projectId: string, on: bo
   return withSkillLists(settings, disabledSkills(settings), on ? [...others, projectId] : others)
 }
 
-/** True when the draft plus the folder text differ from what is saved. */
+/** JSON with object keys in a fixed order, so two equal settings compare equal. */
+function canonical(value: unknown): string {
+  return JSON.stringify(value, (_key, item: unknown) =>
+    item !== null && typeof item === 'object' && !Array.isArray(item)
+      ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b)))
+      : item,
+  )
+}
+
+/**
+ * True when the draft plus the folder text differ from what is saved. Key order does not count:
+ * the core answers a save with the settings in its own order, and that must not look like an edit.
+ */
 export function isDirty(saved: Settings, draft: Settings, rootsText: string): boolean {
-  return JSON.stringify(withRoots(draft, rootsText)) !== JSON.stringify(saved)
+  return canonical(withRoots(draft, rootsText)) !== canonical(saved)
 }
 
 /** True when a runtime URL points at this machine. */
