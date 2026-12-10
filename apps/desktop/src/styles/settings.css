@@ -33,7 +33,9 @@
   opacity: 0;
 }
 .settings-page.is-open .sp-rise {
-  animation: sp-rise 280ms var(--ease) both;
+  /* backwards, not both: a finished animation that still fills keeps a transform on the block,
+     which would make it the containing block for fixed menus and popovers inside it. */
+  animation: sp-rise 280ms var(--ease) backwards;
   animation-delay: calc(var(--i, 0) * 45ms + 140ms);
 }
 .settings-page.is-fade.is-open .sp-rise {
