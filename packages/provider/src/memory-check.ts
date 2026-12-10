@@ -93,3 +93,45 @@ export function checkMemoryForLoad(input: MemoryCheckInput): MemoryCheck {
     wouldEvict: pickEvictions(others, neededBytes - freeBytes),
   }
 }
+
+/** Memory the machine keeps for the system and other apps after a load (1.5 GiB). */
+export const AVAILABLE_MARGIN_BYTES = 1.5 * GIB
+
+export interface FitInput {
+  /** What the load needs: weights, KV cache and overhead (see `estimateLoadBytes`). */
+  readonly neededBytes: number
+  /** The GPU-usable memory (see `gpuBudgetBytes`). */
+  readonly budgetBytes: number
+  /** Memory the loaded models already hold in the GPU budget. */
+  readonly loadedVramBytes: number
+  /** Memory the operating system could give a new process right now. */
+  readonly availableBytes: number
+}
+
+export interface FitResult {
+  readonly fits: boolean
+  readonly neededBytes: number
+  /** The room a load has: the smaller of what is left of the budget and the free RAM less margin. */
+  readonly roomBytes: number
+  /** What is left of the GPU budget after the loaded models. */
+  readonly budgetLeftBytes: number
+  /** Free RAM less the safety margin. */
+  readonly ramLeftBytes: number
+}
+
+/**
+ * Whether a load fits: it must fit inside the GPU budget that the loaded models have not taken,
+ * and inside the RAM that is free less a margin. Pure; nothing is loaded or unloaded here.
+ */
+export function checkFit(input: FitInput): FitResult {
+  const budgetLeftBytes = Math.max(0, input.budgetBytes - input.loadedVramBytes)
+  const ramLeftBytes = Math.max(0, input.availableBytes - AVAILABLE_MARGIN_BYTES)
+  const roomBytes = Math.min(budgetLeftBytes, ramLeftBytes)
+  return {
+    fits: input.neededBytes <= roomBytes,
+    neededBytes: input.neededBytes,
+    roomBytes,
+    budgetLeftBytes,
+    ramLeftBytes,
+  }
+}

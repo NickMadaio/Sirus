@@ -352,3 +352,78 @@ describe('unloadModel', () => {
     expect('unloadModel' in createOpenAICompatibleProvider({ baseUrl: BASE })).toBe(false)
   })
 })
+
+describe('loadModel', () => {
+  it('warms exactly the named model: empty prompt, the context and the keep-alive', async () => {
+    const fake = fakeFetch(() => jsonResponse({ model: 'qwen:2b', done: true, response: '' }))
+    const provider = createOllamaProvider({ baseUrl: BASE, fetch: fake.fetch })
+    await provider.loadModel?.({ model: 'qwen:2b', numCtx: 4096, keepAliveSeconds: 1800 })
+    expect(fake.calls).toHaveLength(1)
+    expect(fake.calls[0]?.url).toBe(`${BASE}/api/generate`)
+    expect(JSON.parse(fake.calls[0]?.init?.body as string)).toEqual({
+      model: 'qwen:2b',
+      prompt: '',
+      stream: false,
+      keep_alive: 1800,
+      options: { num_ctx: 4096 },
+    })
+  })
+
+  it('never sends keep_alive 0, which would unload instead of load', async () => {
+    const fake = fakeFetch(() => jsonResponse({ done: true }))
+    const provider = createOllamaProvider({ baseUrl: BASE, fetch: fake.fetch })
+    await expect(
+      provider.loadModel?.({ model: 'm', numCtx: 2048, keepAliveSeconds: 0 }),
+    ).rejects.toThrow(/keep-alive/i)
+    expect(fake.calls).toHaveLength(0)
+  })
+
+  it('reports a runtime that runs out of memory', async () => {
+    const fake = fakeFetch(
+      () => new Response('{"error":"model requires more system memory"}', { status: 500 }),
+    )
+    const provider = createOllamaProvider({ baseUrl: BASE, fetch: fake.fetch })
+    await expect(
+      provider.loadModel?.({ model: 'm', numCtx: 2048, keepAliveSeconds: 60 }),
+    ).rejects.toMatchObject({ code: 'memory_insufficient' })
+  })
+})
+
+describe('pullModel', () => {
+  const lines = (...items: readonly object[]) =>
+    items.map((item) => JSON.stringify(item)).join('\n') + '\n'
+
+  it('streams progress from /api/pull and ends on success', async () => {
+    const body = lines(
+      { status: 'pulling manifest' },
+      { status: 'pulling abc', digest: 'sha256:abc', total: 100, completed: 40 },
+      { status: 'pulling abc', digest: 'sha256:abc', total: 100, completed: 100 },
+      { status: 'success' },
+    )
+    const fake = fakeFetch((_url, init) =>
+      streamResponse([new TextEncoder().encode(body)], init?.signal),
+    )
+    const provider = createOllamaProvider({ baseUrl: BASE, fetch: fake.fetch })
+    const progress = await collect(provider.pullModel?.('qwen3.5:2b') ?? [])
+    expect(progress).toEqual([
+      { status: 'pulling manifest' },
+      { status: 'pulling abc', completedBytes: 40, totalBytes: 100 },
+      { status: 'pulling abc', completedBytes: 100, totalBytes: 100 },
+      { status: 'success' },
+    ])
+    expect(fake.calls[0]?.url).toBe(`${BASE}/api/pull`)
+    expect(JSON.parse(fake.calls[0]?.init?.body as string)).toEqual({
+      model: 'qwen3.5:2b',
+      stream: true,
+    })
+  })
+
+  it('throws a line that carries an error', async () => {
+    const body = lines({ status: 'pulling manifest' }, { error: 'pull model manifest: file does not exist' })
+    const fake = fakeFetch((_url, init) =>
+      streamResponse([new TextEncoder().encode(body)], init?.signal),
+    )
+    const provider = createOllamaProvider({ baseUrl: BASE, fetch: fake.fetch })
+    await expect(collect(provider.pullModel?.('nope:1b') ?? [])).rejects.toThrow(/does not exist/)
+  })
+})

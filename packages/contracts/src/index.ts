@@ -77,7 +77,9 @@ export {
 export {
   PROVIDER_KINDS,
   ProviderKindSchema,
+  type LoadRequest,
   type ModelProvider,
+  type PullProgress,
   type ProviderKind,
 } from './model-provider.js'
 export {
