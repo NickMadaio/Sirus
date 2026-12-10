@@ -44,7 +44,7 @@ export async function chooseStarter(input: StarterInput): Promise<string | undef
 export function noStarterError(installedCount: number): SirusError {
   const message =
     installedCount === 0
-      ? "No models are installed yet. Get SIRUS's built-in model in Settings › Models (or run `sirus setup`), or run `ollama pull <model>`."
-      : "No model fits in memory right now. Free some memory, or get SIRUS's built-in model in Settings › Models (or run `sirus setup`)."
+      ? "No models are installed yet. Get SIRUS's built-in model in Settings › Setup (or run `sirus setup`), or run `ollama pull <model>`."
+      : "No model fits in memory right now. Free some memory, or get SIRUS's built-in model in Settings › Setup (or run `sirus setup`)."
   return new SirusError('model_not_found', message)
 }

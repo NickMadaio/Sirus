@@ -112,7 +112,7 @@ describe('a chat with nothing loaded and no model named', () => {
     const t = await setup({ models: [small('huge:70b', 60)] })
     const session = await t.core.sessions.create()
     await expect(t.core.startTurn(session.id, { text: 'hi' })).rejects.toThrow(
-      /No model fits in memory right now.*Settings › Models/,
+      /No model fits in memory right now.*Settings › Setup/,
     )
     expect(t.loadModel).not.toHaveBeenCalled()
   })
