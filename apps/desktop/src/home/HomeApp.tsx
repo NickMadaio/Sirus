@@ -16,7 +16,14 @@ import { FolderChip } from './folder-chip.js'
 import { NeedsView } from './NeedsView.js'
 import { originOf, type SettingsOrigin } from './settings-motion.js'
 import { SettingsPage } from './settings-page.js'
-import type { ScreenApi, SkillsApi, WebApi } from './settings-sections/types.js'
+import { useOrchestratorSwitch } from './use-orchestrator-switch.js'
+import type {
+  ModelsApi,
+  PermissionsApi,
+  ScreenApi,
+  SkillsApi,
+  WebApi,
+} from './settings-sections/types.js'
 import { Sidebar, type SidebarView } from './Sidebar.js'
 import { Thread } from './Thread.js'
 
@@ -69,10 +76,22 @@ export function HomeApp({
     client: store.client,
     refresh: () => store.refreshWeb(),
   }
+  const modelsApi: ModelsApi = {
+    memory: store.memory.value,
+    refresh: () => store.refreshMemory(),
+    load: (model) => store.loadModel(model),
+    unload: (model, confirmed) => store.unloadModel(model, confirmed),
+  }
   const screenApi: ScreenApi = {
     access: () => store.client.screenAccess(),
     request: () => store.client.requestScreenAccess(),
   }
+  const permissionsApi: PermissionsApi = {
+    check: () => store.client.computerPermissions(),
+    request: (kind) => store.client.requestComputerPermission(kind),
+    reset: () => store.client.resetComputerPermissions(),
+  }
+  const orchestratorSwitch = useOrchestratorSwitch(store, sheet)
   const mode = store.currentMode()
   const planFor = planAwaitsStart(last, mode) ? selectedId : null
   const chip = session === undefined ? null : chipFor(session.state)
@@ -228,11 +247,15 @@ export function HomeApp({
                 running={running}
                 models={store.models.value}
                 defaultModel={settings?.defaultModel}
-                defaultOrchestrator={settings?.orchestrator ?? false}
+                defaultOrchestrator={orchestratorSwitch.on}
+                orchestratorNote={orchestratorSwitch.note}
+                onOrchestratorChange={orchestratorSwitch.save}
                 mode={mode}
                 onMode={(next) => void store.setMode(next)}
                 onSend={send}
                 loadSkills={loadSkills}
+                onLoadModel={(name) => store.loadModel(name)}
+                onUnloadModel={(name, confirmed) => store.unloadModel(name, confirmed)}
                 projectId={projectId}
                 sessionId={selectedId}
                 onStop={() => last !== null && void store.cancel(last.turnId)}
@@ -253,7 +276,11 @@ export function HomeApp({
           onSave={(next) => store.saveSettings(next)}
           skillsApi={skillsApi}
           web={webApi}
+          modelsApi={modelsApi}
+          orchestratorApi={store.client}
+          suggestedApi={store.client}
           screenApi={screenApi}
+          permissionsApi={permissionsApi}
           onRunSetup={() => {
             setSheet(false)
             setRerunSetup(true)

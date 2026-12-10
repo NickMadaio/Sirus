@@ -261,3 +261,79 @@ describe('Composer slash suggestions', () => {
     expect(screen.queryByRole('listbox')).toBeNull()
   })
 })
+
+describe('the orchestrator switch in the composer', () => {
+  const orchestratorRow = (): Promise<HTMLElement> =>
+    screen.findByRole('menuitemcheckbox', { name: /Orchestrator mode/ })
+  const open = (): void => {
+    const trigger = screen.getByRole('button', { name: 'Mode and options' })
+    if (trigger.getAttribute('aria-expanded') !== 'true') fireEvent.click(trigger)
+  }
+
+  it('shows the setting and tells the app when the switch is used, so it can be saved', async () => {
+    const onOrchestratorChange = vi.fn()
+    const { rerender } = await draw({ defaultOrchestrator: true, onOrchestratorChange })
+    open()
+    expect((await orchestratorRow()).getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(await orchestratorRow())
+    expect(onOrchestratorChange).toHaveBeenCalledWith(false)
+    // Once saved, the setting reaches the composer and the switch follows it.
+    rerender({ defaultOrchestrator: false, onOrchestratorChange })
+    open()
+    expect((await orchestratorRow()).getAttribute('aria-checked')).toBe('false')
+  })
+
+  it('follows a change made in Settings, even after the switch was used here', async () => {
+    const { rerender } = await draw({ defaultOrchestrator: false })
+    open()
+    fireEvent.click(await orchestratorRow())
+    expect((await orchestratorRow()).getAttribute('aria-checked')).toBe('true')
+    rerender({ defaultOrchestrator: true })
+    rerender({ defaultOrchestrator: false })
+    open()
+    expect((await orchestratorRow()).getAttribute('aria-checked')).toBe('false')
+  })
+})
+
+describe('the orchestrator flag a composer sends', () => {
+  const send = (box: HTMLTextAreaElement): void => {
+    type(box, 'hello')
+    fireEvent.keyDown(box, { key: 'Enter' })
+  }
+  const toggle = async (): Promise<void> => {
+    fireEvent.click(screen.getByRole('button', { name: 'Mode and options' }))
+    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: /Orchestrator mode/ }))
+  }
+
+  it('sends none until the switch is used here, so the saved setting or auto applies', async () => {
+    const { onSend, box } = await draw({ defaultOrchestrator: true })
+    send(box)
+    expect(onSend.mock.calls[0]?.[0]).not.toHaveProperty('orchestrator')
+  })
+
+  it('sends false when the switch was turned off here, and true when turned on', async () => {
+    const off = await draw({ defaultOrchestrator: true })
+    await toggle()
+    send(off.box)
+    expect(off.onSend.mock.calls[0]?.[0]).toMatchObject({ orchestrator: false })
+    cleanup()
+    const on = await draw({ defaultOrchestrator: false })
+    await toggle()
+    send(on.box)
+    expect(on.onSend.mock.calls[0]?.[0]).toMatchObject({ orchestrator: true })
+  })
+
+  it('says why the switch cannot be used, and leaves the setting alone', async () => {
+    const onOrchestratorChange = vi.fn()
+    await draw({
+      defaultOrchestrator: true,
+      orchestratorNote: 'Not installed — get it in Settings',
+      onOrchestratorChange,
+    })
+    await toggle()
+    const row = screen.getByRole('menuitemcheckbox', { name: /Orchestrator mode/ })
+    expect(row.textContent).toContain('Not installed — get it in Settings')
+    expect(row.getAttribute('aria-checked')).toBe('false')
+    expect(onOrchestratorChange).not.toHaveBeenCalled()
+  })
+})

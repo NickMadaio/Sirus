@@ -8,6 +8,7 @@ import { safeHref } from '../ui/markdown-parse.js'
 import { ErrorNote } from '../ui/ErrorNote.js'
 import { Thinking } from '../ui/Thinking.js'
 import { PromptBubble } from './turn-prompt-bubble.js'
+import { RouteChip } from './RouteChip.js'
 import { TurnWork } from './turn-work.js'
 import { isStreaming } from '../ui/streaming.js'
 
@@ -99,6 +100,7 @@ export function TurnBlock({ view, onAnswer, modeHint }: Props) {
           </span>
           <span class="reply-name">SIRUS</span>
         </p>
+        <RouteChip view={view} />
         <TurnWork view={view} />
         {view.pending !== null && (
           <AskCard

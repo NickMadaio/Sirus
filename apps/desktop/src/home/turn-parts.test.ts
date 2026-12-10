@@ -60,6 +60,24 @@ describe('Timeline', () => {
     expect(screen.getByText('a.md')).toBeTruthy()
   })
 
+  it('draws the routing line quietly, apart from the other notes', () => {
+    const events = stamp('t', [
+      { type: 'turn.started', mode: 'chat', model: MODEL, text: 'x' },
+      {
+        type: 'progress.note',
+        text: 'Routed by tev1:0.8b → research on qwen3.5:9b (82%)',
+        routing: true,
+      },
+      { type: 'progress.note', text: 'Another note' },
+    ])
+    const routed = replayTurn(events)
+    render(h(Timeline, { items: routed?.timeline ?? [] }))
+    expect(screen.getByText('Routed by tev1:0.8b → research on qwen3.5:9b (82%)').className).toBe(
+      'note note-route',
+    )
+    expect(screen.getByText('Another note').className).toBe('note')
+  })
+
   it('shows a running subtask with its model', () => {
     render(h(Timeline, { items: view(11).timeline }))
     expect(screen.getByText('Working with qwen3:32b')).toBeTruthy()

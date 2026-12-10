@@ -37,12 +37,15 @@ interface Scenario {
   readonly script?: readonly Reply[]
   readonly loaded?: readonly ReturnType<typeof loadedModel>[]
   readonly env?: FakeEnvOptions
+  readonly models?: readonly ReturnType<typeof modelInfo>[]
+  readonly loadable?: boolean
 }
 
 function scenario(options: Scenario = {}) {
   const provider = createFakeProvider({
-    models: [modelInfo('qwen:4b')],
+    models: options.models ?? [modelInfo('qwen:4b')],
     loaded: options.loaded ?? [loadedModel('qwen:4b', 16384)],
+    ...(options.loadable === true ? { loadable: true } : {}),
     script: options.script ?? [],
   })
   const env = createFakeEnv({ provider, ...options.env })
@@ -227,6 +230,31 @@ describe('sirus chat keep_alive', () => {
   })
 })
 
+describe('sirus chat with nothing loaded', () => {
+  it('with --yes, loads an installed model that fits and answers', async () => {
+    const result = await chat(['--yes', '--mode', 'chat', 'hi'], {
+      loaded: [],
+      loadable: true,
+      script: [say('ok')],
+    })
+    expect(result.code).toBe(0)
+    expect(result.provider.requests()[0]?.model).toBe('qwen:4b')
+  })
+
+  it('says what to do when nothing is installed', async () => {
+    const result = await chat(['hi'], { loaded: [], loadable: true, models: [] })
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('ollama pull')
+  })
+
+  it('says nothing fits when the installed model is too big', async () => {
+    const huge = modelInfo('huge:70b', { sizeBytes: 200 * GIB })
+    const result = await chat(['hi'], { loaded: [], loadable: true, models: [huge] })
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('No model fits in memory right now')
+  })
+})
+
 describe('sirus chat model choice and errors', () => {
   it('needs a model when nothing is loaded, and takes the first loaded one otherwise', async () => {
     const none = await chat(['hi'], { loaded: [] })
@@ -294,8 +322,8 @@ describe('sirus chat REPL', () => {
   })
 
   it('caps the history by a character budget, dropping the oldest exchanges but the first message', async () => {
-    const long = 'x'.repeat(900)
-    const result = await chat(['--mode', 'chat', '--num-ctx', '512', '--yes'], {
+    const long = 'x'.repeat(5000)
+    const result = await chat(['--mode', 'chat', '--num-ctx', '4096', '--yes'], {
       script: [say(long), say(long), say(long), say('ok')],
       env: { lines: scriptedLines(['one', 'two', 'three', 'four', '/exit']) },
     })

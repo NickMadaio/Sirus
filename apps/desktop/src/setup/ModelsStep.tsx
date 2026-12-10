@@ -1,15 +1,14 @@
-import type { AppClient, DetectedRuntime, SetupModel, SetupModels } from '@sirus/app-api'
+import type { AppClient, DetectedRuntime, SetupModels } from '@sirus/app-api'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { Async } from './Async.js'
-import { DOWNLOAD_NOTE, PROBE_NOTE } from './copy.js'
-import { StarterSetView } from './StarterSetView.js'
+import { OrchestratorRow } from './OrchestratorRow.js'
+import { PROBE_NOTE } from './copy.js'
+import { SuggestedModels } from './SuggestedModels.js'
+import { ModelRow } from './ModelRows.js'
 import { messageOf, useAsync } from './use-async.js'
+import { useProbe } from './use-probe.js'
 
 const POLL_MS = 1500
-const GB = 1024 ** 3
-
-const sizeText = (bytes: number): string => `${(bytes / GB).toFixed(1)} GB`
-
 function RuntimeRow({
   runtime,
   onUse,
@@ -47,73 +46,6 @@ function RuntimeRow({
   )
 }
 
-function probeText(model: SetupModel): string {
-  if (model.probe === 'probed' && model.profile !== undefined) {
-    return `Probed: ${model.profile.callMode} calls, ${model.profile.tier} tier`
-  }
-  if (model.probe === 'running') return `Probing… ${model.probeMessage ?? ''}`.trim()
-  if (model.probe === 'failed') return `Probe failed: ${model.probeMessage ?? 'unknown error'}`
-  return model.loaded ? 'Loaded, not probed yet' : 'Not loaded'
-}
-
-function ModelRow({
-  model,
-  onProbe,
-}: {
-  readonly model: SetupModel
-  readonly onProbe: (name: string) => void
-}) {
-  const canProbe = !model.embedding && (model.probe === 'idle' || model.probe === 'failed')
-  return (
-    <li class="setup-row">
-      <span class={`dot ${model.loaded ? 'dot-ok' : 'dot-off'}`} aria-hidden="true" />
-      <span class="setup-row-main">
-        <strong>{model.name}</strong>
-        <small>
-          {sizeText(model.sizeBytes)} · {model.embedding ? 'embedding model' : probeText(model)}
-        </small>
-      </span>
-      {canProbe && (
-        <button
-          type="button"
-          class="pill pill-quiet"
-          onClick={() => {
-            onProbe(model.name)
-          }}
-        >
-          Probe
-        </button>
-      )}
-    </li>
-  )
-}
-
-function Consent({
-  message,
-  onYes,
-  onNo,
-}: {
-  readonly message: string
-  readonly onYes: () => void
-  readonly onNo: () => void
-}) {
-  return (
-    <div class="setup-ask" role="group" aria-label="Load a model to probe it?">
-      <p>{message}</p>
-      <div class="setup-actions">
-        <button type="button" class="pill pill-accent" onClick={onYes}>
-          Load it and probe
-        </button>
-        <button type="button" class="pill pill-quiet" onClick={onNo}>
-          Not now
-        </button>
-      </div>
-    </div>
-  )
-}
-
-type Ask = { readonly model: string; readonly message: string } | null
-
 /** Re-reads the model list while a probe runs. */
 function usePolling(active: boolean, reload: () => void): void {
   const again = useRef(reload)
@@ -138,9 +70,9 @@ function Body({
   readonly data: SetupModels
   readonly reload: () => void
 }) {
-  const [ask, setAsk] = useState<Ask>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const started = useRef(false)
+  const control = useProbe(client.setup, reload)
   usePolling(data.probing, reload)
 
   // Probe what is already loaded, once. This never loads another model.
@@ -150,20 +82,6 @@ function Body({
     client.setup.probe().then(reload, () => undefined)
   }, [client, data.models.length, reload])
 
-  const probe = (model: string, allowLoad: boolean): void => {
-    setProblem(null)
-    client.setup.probe({ model, allowLoad }).then(
-      (result) => {
-        if (result.status === 'needs_consent') setAsk({ model, message: result.message })
-        else if (result.status === 'refused') setProblem(result.message)
-        else setAsk(null)
-        reload()
-      },
-      (error: unknown) => {
-        setProblem(messageOf(error))
-      },
-    )
-  }
   const use = (kind: DetectedRuntime['kind']): void => {
     client.setup.useRuntime(kind).then(reload, (error: unknown) => {
       setProblem(messageOf(error))
@@ -194,33 +112,24 @@ function Body({
           </a>
         </div>
       )}
+      {data.install === undefined && data.orchestrator !== undefined && (
+        <>
+          <h3 class="setup-h">SIRUS's orchestrator</h3>
+          <ul class="setup-list">
+            <OrchestratorRow client={client} offer={data.orchestrator} reload={reload} />
+          </ul>
+        </>
+      )}
       {data.models.length > 0 && (
         <>
           <h3 class="setup-h">Installed models</h3>
           <ul class="setup-list">
             {data.models.map((model) => (
-              <ModelRow
-                key={model.name}
-                model={model}
-                onProbe={(name) => {
-                  probe(name, false)
-                }}
-              />
+              <ModelRow key={model.name} model={model} control={control} />
             ))}
           </ul>
           <p class="setup-note">{PROBE_NOTE}</p>
         </>
-      )}
-      {ask !== null && (
-        <Consent
-          message={ask.message}
-          onYes={() => {
-            probe(ask.model, true)
-          }}
-          onNo={() => {
-            setAsk(null)
-          }}
-        />
       )}
       {problem !== null && (
         <p class="setup-problem" role="alert">
@@ -228,10 +137,7 @@ function Body({
         </p>
       )}
       {data.starterSet !== undefined && (
-        <>
-          <StarterSetView set={data.starterSet} />
-          <p class="setup-note">{DOWNLOAD_NOTE}</p>
-        </>
+        <SuggestedModels client={client} set={data.starterSet} reload={reload} />
       )}
       <button type="button" class="pill pill-quiet" onClick={reload}>
         Check again

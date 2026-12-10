@@ -55,6 +55,7 @@ export {
 } from './router-model.js'
 export { route, type RouteInput, type RouteSource, type RoutedDecision } from './route.js'
 export {
+  CANCEL_CHOICE_ID,
   KEEP_CHOICE_ID,
   LOAD_CHOICE_ID,
   coldQuestion,

@@ -13,14 +13,33 @@ import {
   type RoutedDecision,
   type RouterModel,
 } from '@sirus/router'
+import { isDecisionModel } from '@sirus/decision'
 import type { Skill } from './config.js'
+import type {
+  DecisionOutcome,
+  DecisionRecord,
+  DecisionRoutingDeps,
+  FallbackReason,
+} from './decision-routing.js'
+import type { DecisionWarmup } from './decision-warmup.js'
+import { decisionFor, holdApp, locksFor, settle, settledAlone } from './decision-step.js'
 import type { RosterCache } from './roster-cache.js'
+import { withTimeout } from './with-timeout.js'
+
+/** Whether the decision model is installed is asked at most this often, and waited on this long. */
+const READY_CACHE_MS = 30_000
+const READY_TIMEOUT_MS = 1500
 
 /** What is installed and what is in memory, read once per turn. */
 export interface ModelView {
   readonly roster: readonly ModelInfo[]
   /** Only on a runtime that has a notion of loading; empty elsewhere. */
   readonly loaded: readonly LoadedModel[]
+  /**
+   * Everything in memory, the decision model included. Only the fit checks read this: the
+   * decision model takes memory, but it is never a model a turn could run on.
+   */
+  readonly resident: readonly LoadedModel[]
   readonly profiles: ReadonlyMap<string, ModelProfile>
 }
 
@@ -43,6 +62,10 @@ export interface RoutingDeps {
   readonly screenAvailable?: boolean
   /** The apps on this Mac, so a request to operate one of them reaches the computer skill. */
   readonly installedApps?: { names(): Promise<readonly string[]> }
+  /** The decision model that routes in orchestrator mode. Absent: the rules decide alone. */
+  readonly decision?: DecisionRoutingDeps | undefined
+  /** Loads the decision model in the background. Absent: it is asked whether loaded or not. */
+  readonly warmup?: DecisionWarmup | undefined
 }
 
 export interface DecideInput {
@@ -51,6 +74,8 @@ export interface DecideInput {
   readonly cwd: string
   readonly skill: Skill | undefined
   readonly orchestrator: boolean
+  /** The user picked a model in the composer: it wins over any model the router would pick. */
+  readonly userModel?: boolean
   readonly signal: AbortSignal
 }
 
@@ -58,6 +83,12 @@ export interface Routed {
   readonly decision: RoutedDecision
   /** The models, when orchestrator mode read them. */
   readonly view: ModelView | undefined
+  /** What the decision model settled, when it was asked and sure of something. */
+  readonly picked?: DecisionRecord | undefined
+  /** The decision model said to keep the model that would run anyway. */
+  readonly stay?: boolean
+  /** Why the rules decided although the orchestrator was on; none when the model decided. */
+  readonly fallback?: FallbackReason | undefined
 }
 
 /** Whether `dir` or a folder above it holds a `.git`. */
@@ -77,6 +108,8 @@ export interface Routing {
   /** The small model that is already loaded, at its own context and keep-alive; else none. */
   routerModel(view: ModelView): RouterModel | undefined
   decide(input: DecideInput): Promise<Routed>
+  /** Whether the decision model is configured and installed (so orchestrating can default on). */
+  decisionReady(signal?: AbortSignal): Promise<boolean>
 }
 
 /** Models that chat; an embedding model is never a candidate. Remembered by digest. */
@@ -165,7 +198,10 @@ export function createRouting(deps: RoutingDeps): Routing {
       provider.loadedModels(signal),
     ])
     const flags = await Promise.all(all.map((info) => isChat(info, signal)))
-    const roster = all.filter((_, index) => flags[index] === true)
+    // A decision model answers questions; it is never a model to chat with.
+    const roster = all.filter(
+      (info, index) => flags[index] === true && !isDecisionModel(info.name, deps.decision?.model),
+    )
     const entries = await Promise.all(
       roster.map(async (info) => {
         const stored = await deps.profiles.readFresh({
@@ -176,8 +212,9 @@ export function createRouting(deps: RoutingDeps): Routing {
         return stored === undefined ? [] : ([[info.name, stored]] as const)
       }),
     )
-    const loaded = provider.kind === 'ollama' ? resident : []
-    return { roster, loaded, profiles: new Map(entries.flat()) }
+    const inMemory = provider.kind === 'ollama' ? resident : []
+    const loaded = inMemory.filter((model) => !isDecisionModel(model.name, deps.decision?.model))
+    return { roster, loaded, resident: inMemory, profiles: new Map(entries.flat()) }
   }
   async function decide(input: DecideInput): Promise<Routed> {
     const explicit = input.skill === undefined || input.skill === 'auto' ? undefined : input.skill
@@ -189,15 +226,98 @@ export function createRouting(deps: RoutingDeps): Routing {
       appNames,
       explicitSkill: explicit,
     })
-    if (!input.orchestrator) return { decision: await route({ features, table }), view: undefined }
+    const computerOn = !computerOff
+    if (!input.orchestrator) {
+      const plain = await route({ features, table })
+      return { decision: holdApp(plain, features, computerOn), view: undefined }
+    }
     const models = await view(input.signal).catch(() => undefined)
-    const router = models === undefined ? undefined : routerModelFrom(models, deps)
-    const asked = await route({ features, table, router, signal: input.signal })
+    const userModel = input.userModel === true
+    const locks = locksFor(features, { computerOn, userModel })
+    const outcome = await outcomeFor(models, {
+      features,
+      computerOn,
+      userModel,
+      signal: input.signal,
+    })
+    const record = outcome.record
+    const router =
+      models === undefined || settledAlone(record) ? undefined : routerModelFrom(models, deps)
+    const rules = await route({ features, table, router, signal: input.signal })
+    const asked = settle(rules, record, locks)
     // A router model may name the computer skill although it cannot run: use the table instead.
-    const strayed =
-      asked.skill === 'computer' && explicit === undefined && deps.computerAvailable === false
-    const decision = strayed ? await route({ features, table }) : asked
-    return { decision, view: models }
+    const strayed = asked.skill === 'computer' && explicit === undefined && computerOff
+    const decision = holdApp(
+      strayed ? await route({ features, table }) : asked,
+      features,
+      computerOn,
+    )
+    const kept = strayed ? undefined : record
+    const fallback = kept === undefined ? outcome.reason : undefined
+    return {
+      decision,
+      view: models,
+      picked: kept,
+      stay: kept?.stay === true && !locks.role,
+      fallback,
+    }
+  }
+  /** The decision model's answer, or why there is none. It is only asked when it is loaded. */
+  async function outcomeFor(
+    models: ModelView | undefined,
+    turn: Omit<Parameters<typeof decisionFor>[0], 'deps' | 'view'>,
+  ): Promise<DecisionOutcome> {
+    const notReady = models === undefined ? undefined : readiness(models)
+    if (notReady !== undefined) return { record: undefined, reason: notReady }
+    const outcome = await decisionFor({ ...turn, deps: deps.decision, view: models })
+    // A call that never got an answer may have lost the model: check it again in the background.
+    if (outcome.reason === 'timeout' || outcome.reason === 'unreachable') {
+      deps.warmup?.reset()
+      void deps.warmup?.start()
+    }
+    return outcome
+  }
+  /**
+   * A turn never waits on a load, and never cancels one: when the decision model is not in memory
+   * it is loaded in the background and this turn goes to the rules.
+   */
+  function readiness(models: ModelView): FallbackReason | undefined {
+    const { warmup, decision } = deps
+    if (warmup === undefined || decision === undefined) return undefined
+    if (models.resident.some((model) => model.name === decision.model)) return undefined
+    warmup.reset()
+    // What the last try ended in is what is reported, even as the next try starts: a retry must
+    // not turn "won't fit" or "failed" back into "warming up".
+    const state = warmup.state()
+    void warmup.start()
+    switch (state.kind) {
+      case 'not_installed':
+      case 'wont_fit':
+        return state.kind
+      case 'remote':
+        return 'cloud'
+      case 'failed':
+        return 'failed'
+      default:
+        return 'warming'
+    }
+  }
+  /** Whether the model is installed: remembered for a while, and never waited on for long. */
+  let readyCache: { readonly at: number; readonly value: boolean } | undefined
+  async function decisionReady(signal?: AbortSignal): Promise<boolean> {
+    const wanted = deps.decision?.model
+    if (wanted === undefined) return false
+    const now = deps.clock.now()
+    if (readyCache !== undefined && now - readyCache.at < READY_CACHE_MS) return readyCache.value
+    const listing =
+      deps.roster === undefined ? deps.provider.listModels(signal) : deps.roster.list()
+    const all = await withTimeout(listing, READY_TIMEOUT_MS)
+    // A list that did not come in time says nothing, so it is not remembered.
+    if (all === undefined) return false
+    // A model Ollama lists as hosted elsewhere is never the decision model.
+    const value = all.some((info) => info.name === wanted && info.remote !== true)
+    readyCache = { at: now, value }
+    return value
   }
   return {
     table,
@@ -206,5 +326,6 @@ export function createRouting(deps: RoutingDeps): Routing {
     view,
     routerModel: (models) => routerModelFrom(models, deps),
     decide,
+    decisionReady: (signal) => decisionReady(signal).catch(() => false),
   }
 }

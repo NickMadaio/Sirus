@@ -28,6 +28,8 @@ describe('ROUTES', () => {
     expect(table).toContain('POST /api/turns/:turnId/answer')
     expect(table).toContain('DELETE /api/sessions/:id')
     expect(table).toContain('POST /api/projects')
+    expect(table).toContain('GET /api/orchestrator')
+    expect(table).toContain('POST /api/orchestrator/test')
     expect(table).toContain('GET /api/search/tools')
     expect(table).toContain('POST /api/search/tools/install')
     expect(table).toContain('POST /api/search/tools/remove')
@@ -38,7 +40,15 @@ describe('ROUTES', () => {
     expect(table).toContain('GET /api/search/keys')
     expect(table).toContain('PUT /api/search/keys/:provider')
     expect(table).toContain('DELETE /api/search/keys/:provider')
-    expect(table).toHaveLength(49)
+    expect(table).toContain('GET /api/system/memory')
+    expect(table).toContain('POST /api/models/load')
+    expect(table).toContain('POST /api/models/pull')
+    expect(table).toContain('DELETE /api/models/pull')
+    expect(table).toContain('GET /api/computer/permissions')
+    expect(table).toContain('POST /api/computer/permissions/request')
+    expect(table).toContain('POST /api/computer/permissions/reset')
+    expect(table).toContain('PATCH /api/settings')
+    expect(table).toHaveLength(60)
   })
 
   it('carries body schemas only where the doc has bodies', () => {
@@ -74,5 +84,16 @@ describe('schemas', () => {
 
   it('knows the default shortcut', () => {
     expect(SettingsSchema.parse(settings).shortcut).toBe(DEFAULT_SHORTCUT)
+  })
+})
+
+describe('the decision model setting', () => {
+  it('takes a local model name only', () => {
+    const parse = (decisionModel: string) =>
+      SettingsSchema.safeParse({ ...settings, decisionModel }).success
+    expect(parse('tev1:4b')).toBe(true)
+    expect(parse('tev1:cloud')).toBe(false)
+    expect(parse('big:120b-cloud')).toBe(false)
+    expect(parse('https://x.test/m')).toBe(false)
   })
 })

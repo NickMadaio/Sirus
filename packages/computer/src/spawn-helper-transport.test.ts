@@ -87,3 +87,20 @@ setInterval(() => {}, 1000)
     expect(lines).toEqual([])
   })
 })
+
+describe('spawnHelperTransport: stubborn child', () => {
+  it('kills a child that ignores SIGTERM', async () => {
+    const script = `process.on('SIGTERM', () => {}); process.stdout.write('up\\n'); setInterval(() => {}, 1000)`
+    const transport = spawnHelperTransport(process.execPath, ['-e', script], { killAfterMs: 100 })
+    await new Promise<void>((resolve) => {
+      transport.onLine(() => {
+        resolve()
+      })
+    })
+    const closed = new Promise<Error | undefined>((resolve) => {
+      transport.onClose(resolve)
+    })
+    transport.close()
+    expect((await closed)?.message).toMatch(/SIGKILL/)
+  })
+})

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { bridge } from '../ui/bridge.js'
 import { Async } from '../setup/Async.js'
 import { messageOf, useAsync } from '../setup/use-async.js'
+import { BookIcon, FolderIcon, PlusIcon } from '../ui/icons.js'
 import { BrainCandidates } from './BrainCandidates.js'
 
 export const ACCESS_NOTE = 'macOS may ask SIRUS for access to your Documents folder.'
@@ -86,6 +87,24 @@ function useActions(
   return { used, busy, problem, emptyPath, apply, choose }
 }
 
+type Candidate = SetupBrainFind['candidates'][number]
+
+/** The brain in use is always among the tiles, ticked, even when the search did not list it. */
+export function withCurrent(
+  found: readonly Candidate[],
+  current: CurrentBrain | undefined,
+): readonly Candidate[] {
+  if (current === undefined || found.some((item) => item.path === current.path)) return found
+  const here: Candidate = {
+    path: current.path,
+    kind: 'brain',
+    name: current.name ?? 'Current brain',
+    noteCount: 0,
+    lastModifiedMs: 0,
+  }
+  return [here, ...found]
+}
+
 function FinderBody({
   setup,
   find,
@@ -104,7 +123,7 @@ function FinderBody({
   const { used, busy, problem, emptyPath, apply, choose } = useActions(setup, find, onUsed)
   const canPick = bridge().pickFolder !== undefined
   const current = used ?? find.brain ?? fallback
-  const candidates = find.candidates.filter((item) => item.path !== current?.path)
+  const candidates = withCurrent(find.candidates, used ?? find.brain ?? fallback)
   return (
     <div class="brain-finder">
       <p class="brain-status" role="status">
@@ -117,30 +136,66 @@ function FinderBody({
           unplugged. SIRUS will not create a new brain over it.
         </p>
       )}
-      {used === null && candidates.length > 0 && (
-        <BrainCandidates candidates={candidates} busy={busy} onUse={apply} />
+      {candidates.length > 0 && (
+        <BrainCandidates
+          candidates={candidates}
+          currentPath={current?.path}
+          busy={busy}
+          onUse={apply}
+        />
       )}
+      <ul class="tile-grid" aria-label="Other ways to choose a brain">
+        {canPick && (
+          <li class="tile-cell">
+            <button
+              type="button"
+              class="tile"
+              disabled={busy}
+              onClick={choose}
+              aria-label="Choose folder…"
+            >
+              <span class="tile-icon" aria-hidden="true">
+                <FolderIcon size={20} />
+              </span>
+              <span class="tile-text">
+                <span class="tile-title">Choose folder…</span>
+                <span class="tile-sub">Use a folder of notes you already have</span>
+              </span>
+              <span class="tile-mark" aria-hidden="true">
+                <PlusIcon size={16} />
+              </span>
+            </button>
+          </li>
+        )}
+        <li class="tile-cell">
+          <button
+            type="button"
+            class="tile"
+            disabled={busy}
+            aria-label="Create a new brain"
+            onClick={() => {
+              apply({ action: 'create', path: find.defaultPath })
+            }}
+          >
+            <span class="tile-icon" aria-hidden="true">
+              <BookIcon size={20} />
+            </span>
+            <span class="tile-text">
+              <span class="tile-title">Create a new brain</span>
+              <span class="tile-sub">{find.defaultPath}</span>
+            </span>
+            <span class="tile-mark" aria-hidden="true">
+              <PlusIcon size={16} />
+            </span>
+          </button>
+        </li>
+      </ul>
       <div class="setup-actions">
         {find.status === 'unavailable' && (
           <button type="button" class="pill pill-quiet" onClick={reload}>
             Retry
           </button>
         )}
-        {canPick && (
-          <button type="button" class="pill pill-quiet" disabled={busy} onClick={choose}>
-            Choose folder…
-          </button>
-        )}
-        <button
-          type="button"
-          class="pill pill-accent"
-          disabled={busy}
-          onClick={() => {
-            apply({ action: 'create', path: find.defaultPath })
-          }}
-        >
-          Create a new brain
-        </button>
         {onClose !== undefined && (
           <button type="button" class="pill pill-quiet brain-finder-done" onClick={onClose}>
             Done

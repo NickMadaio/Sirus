@@ -46,6 +46,7 @@ fn main() {
             picker::pick_folder,
             reveal::reveal_folder,
             screen_settings::open_screen_settings,
+            screen_settings::open_privacy_settings,
             notify::notify_permission,
             notify::notify_request_permission,
             notify::notify_show,

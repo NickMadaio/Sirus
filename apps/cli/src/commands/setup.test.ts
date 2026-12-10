@@ -244,6 +244,12 @@ describe('sirus setup search and done steps', () => {
 describe('sirus setup copy', () => {
   it('names no person, machine or private model', async () => {
     const { out } = await runSetup(['--yes'])
-    expect(out).not.toMatch(/\/Users\/|orion|qwen|gemma|gpt-oss|vault/i)
+    // The suggested models are public library examples, listed as pull commands; nothing else may name a model.
+    const rest = out
+      .split('\n')
+      .filter((line) => !line.includes('ollama pull'))
+      .join('\n')
+    expect(rest).not.toMatch(/\/Users\/|orion|qwen|gemma|gpt-oss|vault/i)
+    expect(out).not.toMatch(/\/Users\/|orion|gemma|gpt-oss|vault/i)
   })
 })

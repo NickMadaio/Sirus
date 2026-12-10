@@ -1,0 +1,27 @@
+{
+  "name": "@sirus/decision",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A provider-agnostic client for Jev-style decision models: one call, several questions, a probability for every option.",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@sirus/contracts": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}

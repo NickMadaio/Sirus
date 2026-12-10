@@ -78,6 +78,7 @@ export {
   PROVIDER_KINDS,
   ProviderKindSchema,
   type ModelProvider,
+  type PullProgress,
   type ProviderKind,
 } from './model-provider.js'
 export {
@@ -235,7 +236,9 @@ export {
   TURN_EVENT_TYPES,
   TurnEventEnvelopeSchema,
   TurnEventSchema,
+  RouteRecordSchema,
   forPersistence,
+  type RouteRecord,
   type TurnEvent,
   type TurnEventEnvelope,
   type TurnEventOf,
@@ -278,3 +281,25 @@ export {
   type JsonSchema,
 } from './json-schema.js'
 export { SurfaceClaimSchema, type SurfaceClaim } from './surface-claim.js'
+export {
+  MODEL_OWNERS,
+  MemoryModelSchema,
+  ModelOwnerSchema,
+  SystemMemorySchema,
+  type MemoryModel,
+  type ModelOwner,
+  type SystemMemory,
+} from './system-memory.js'
+export {
+  LocalModelNameSchema,
+  PullModelNameSchema,
+  isCloudModelName,
+  type PullModelName,
+} from './model-name.js'
+export {
+  LoadRequestSchema,
+  NUM_CTX_MAX,
+  NUM_CTX_MIN,
+  NumCtxSchema,
+  type LoadRequest,
+} from './load-request.js'

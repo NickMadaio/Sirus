@@ -12,6 +12,7 @@ import {
   RenameProjectBodySchema,
   SessionDetailSchema,
   SessionSummarySchema,
+  SettingsPatchSchema,
   SettingsSchema,
   SkillInfoSchema,
   SkillsResponseSchema,
@@ -24,6 +25,8 @@ import {
 } from './schemas.js'
 import { BRAIN_ROUTES } from './brain-routes.js'
 import { BROWSER_ROUTES } from './browser-routes.js'
+import { MODEL_ROUTES } from './model-routes.js'
+import { ORCHESTRATOR_ROUTES } from './orchestrator-routes.js'
 import { SCREEN_ROUTES } from './screen-routes.js'
 import { SEARCH_KEYS_ROUTES } from './search-keys-routes.js'
 import { SEARCH_TOOLS_ROUTES } from './search-tools-routes.js'
@@ -47,8 +50,8 @@ export const ROUTES = {
   health: { method: 'GET', path: '/api/health', response: HealthSchema },
   models: { method: 'GET', path: '/api/models', response: z.array(ModelSummarySchema) },
   /**
-   * Unload a model SIRUS itself loaded. 409 unless SIRUS loaded it and no turn is running; only
-   * that model is touched.
+   * Unload one model. 409 when no turn may be interrupted, or for a model SIRUS did not load
+   * unless the body says `confirmed: true` (the user agreed). Only that model is touched.
    */
   unloadModel: {
     method: 'POST',
@@ -136,6 +139,18 @@ export const ROUTES = {
     body: SettingsSchema,
     response: SettingsSchema,
   },
+  /**
+   * Change some settings without sending the rest, so a screen holding an old copy cannot undo
+   * what another changed.
+   */
+  patchSettings: {
+    method: 'PATCH',
+    path: '/api/settings',
+    body: SettingsPatchSchema,
+    response: SettingsSchema,
+  },
+  ...MODEL_ROUTES,
+  ...ORCHESTRATOR_ROUTES,
   ...SETUP_ROUTES,
   ...BRAIN_ROUTES,
   ...BROWSER_ROUTES,

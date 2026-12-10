@@ -43,6 +43,34 @@ describe('read routes', () => {
     expect(t.core.screenRequestCount()).toBe(1)
   })
 
+  it('reports the permissions without asking, and asks for one only through the request route', async () => {
+    t.core.setPermissionGrants({ accessibility: true, screenRecording: false })
+    expect(await t.client.computerPermissions()).toEqual({
+      status: 'checked',
+      accessibility: true,
+      screenRecording: false,
+    })
+    expect(t.core.permissionRequests()).toEqual([])
+    await t.client.requestComputerPermission('screenRecording')
+    expect(t.core.permissionRequests()).toEqual(['screenRecording'])
+  })
+
+  it('resets what macOS remembers only when asked', async () => {
+    expect(t.core.permissionResets()).toBe(0)
+    await t.client.resetComputerPermissions()
+    expect(t.core.permissionResets()).toBe(1)
+  })
+
+  it('refuses a permission it does not know', async () => {
+    const response = await t.request('/api/computer/permissions/request', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind: 'camera' }),
+    })
+    expect(response.status).toBe(400)
+    expect(t.core.permissionRequests()).toEqual([])
+  })
+
   it('maps models to the app shape', async () => {
     t.core.setModels({
       errors: [],
@@ -93,6 +121,31 @@ describe('read routes', () => {
     expect(t.core.calls().filter((c) => c.method === 'unloadModel')).toEqual([
       { method: 'unloadModel', args: ['qwen'] },
     ])
+  })
+
+  it("passes the user's confirmation to the core, and only when it was given", async () => {
+    await t.client.unloadModel('qwen', true)
+    await t.client.unloadModel('qwen', false)
+    expect(t.core.calls().filter((c) => c.method === 'unloadModel')).toEqual([
+      { method: 'unloadModel', args: ['qwen', { confirmed: true }] },
+      { method: 'unloadModel', args: ['qwen'] },
+    ])
+    const bad = await t.request('/api/models/unload', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: 'qwen', confirmed: 'yes' }),
+    })
+    expect(bad.status).toBe(400)
+  })
+
+  it('answers 409 needs_confirm when the core wants the user to confirm', async () => {
+    t.core.setUnloadError(
+      new SirusError('validation', 'Another app loaded qwen. Confirm to unload it.', {
+        details: { conflict: true, needsConfirm: true },
+      }),
+    )
+    const refused = await t.client.unloadModel('qwen').catch((error: unknown) => error)
+    expect(refused).toMatchObject({ status: 409, code: 'needs_confirm' })
   })
 
   it('answers 409 when the core refuses to unload, and 400 for a bad body', async () => {
@@ -449,6 +502,26 @@ describe('settings', () => {
     expect(await t.client.settings()).toEqual(next)
     expect(SettingsSchema.parse(JSON.parse(await readFile(t.settingsPath, 'utf8')))).toEqual(next)
     expect((await stat(t.settingsPath)).mode & 0o777).toBe(0o600)
+  })
+
+  it('patches only the keys given, on top of what is saved', async () => {
+    const saved = { ...DEFAULT_SETTINGS, workspaceRoots: ['/w'] }
+    await t.client.putSettings(saved)
+    // A copy that was already old when the patch is sent cannot undo the saved folders.
+    expect(await t.client.patchSettings({ orchestrator: false })).toEqual({
+      ...saved,
+      orchestrator: false,
+    })
+    expect(await t.client.settings()).toEqual({ ...saved, orchestrator: false })
+  })
+
+  it('refuses a cloud decision model with a 400', async () => {
+    const response = await t.request(ROUTES.patchSettings.path, {
+      method: 'PATCH',
+      body: JSON.stringify({ decisionModel: 'tev1:cloud' }),
+      headers: { 'Content-Type': 'application/json' },
+    })
+    expect(response.status).toBe(400)
   })
 
   it('refuses invalid settings with a 400 naming the field', async () => {

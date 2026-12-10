@@ -11,6 +11,11 @@ export interface LazyHelperDeps {
 export interface LazyHelper extends HelperClient {
   /** Whether a helper process has been started and is still up. */
   readonly running: boolean
+  /**
+   * Stop the running helper (after a start in flight finishes) so the next call starts a new
+   * one. Unlike `close`, the helper stays usable.
+   */
+  restart(): Promise<void>
 }
 
 /** One start, plus one more after a crash; a successful call earns the respawn back. */
@@ -61,6 +66,13 @@ export function createLazyHelper(deps: LazyHelperDeps): LazyHelper {
     },
     get running() {
       return current !== undefined && !current.closed
+    },
+    async restart() {
+      if (starting !== undefined) await starting.catch(() => undefined)
+      if (shutDown) return
+      current?.close()
+      current = undefined
+      starts = 0
     },
     close() {
       shutDown = true

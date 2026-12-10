@@ -30,7 +30,11 @@ const CODE_BY_KIND: Readonly<Record<HelperErrorKind, SirusErrorCode>> = {
 }
 
 /** Helper codes that mean "the OS has not granted this", reported as a policy block. */
-const PERMISSION_CODES: ReadonlySet<string> = new Set(['ax_not_trusted', 'screen_not_trusted'])
+const PERMISSION_CODES: ReadonlySet<string> = new Set([
+  'ax_not_trusted',
+  'screen_not_trusted',
+  'screen_recording_denied',
+])
 
 /** A failed helper call. `helperCode` is the helper's own code for `remote` errors. */
 export class HelperError extends SirusError {

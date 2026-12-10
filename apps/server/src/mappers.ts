@@ -55,6 +55,7 @@ function toApiModel(model: ModelsReport['models'][number]): ModelSummary {
       ? {}
       : { contextLength: model.loaded.contextLength, loadedBytes: model.loaded.memoryBytes }),
     ...(profile === undefined ? {} : { profile }),
+    ...(model.loadFit == null ? {} : { loadFit: model.loadFit }),
   }
 }
 

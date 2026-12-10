@@ -1,4 +1,5 @@
 import { resolve } from 'node:path'
+import { availableMemoryBytes } from '@sirus/platform'
 import { createSirusCore, type SirusCore } from '@sirus/runtime'
 import type { CommandContext } from './commands/context.js'
 
@@ -54,6 +55,8 @@ export function createCliCore(ctx: CommandContext, choices: CoreChoices = {}): S
       env: env.vars,
       os: { platform: env.platform, homeDir: env.homeDir },
       totalMemBytes: env.totalMemBytes,
+      availableMemBytes: () =>
+        availableMemoryBytes({ platform: env.platform, exec: env.exec, freemem: env.freeMemBytes }),
       ...(choices.demoTools === true ? { tools: env.createTools(env.clock).list() } : {}),
     },
   )

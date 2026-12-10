@@ -62,8 +62,14 @@ export const StarterModelSchema = z.object({
   name: z.string().min(1),
   approxGb: z.number().positive(),
   role: z.enum(['small', 'standard', 'large']),
+  /** What it is good for: chat, writing code, or reading images. */
+  kind: z.enum(['chat', 'coder', 'vision']),
   note: z.string(),
-  /** What to run in a terminal. SIRUS never downloads on its own. */
+  /** How it sits on this machine: with room to spare, or a tight fit. */
+  fit: z.enum(['comfortable', 'tight']),
+  /** Already downloaded. */
+  installed: z.boolean(),
+  /** The command that does the same by hand. SIRUS downloads only on a click. */
   pullCommand: z.string().min(1),
 })
 export type StarterModel = z.infer<typeof StarterModelSchema>
@@ -83,12 +89,23 @@ export const InstallHelpSchema = z.object({
 })
 export type InstallHelp = z.infer<typeof InstallHelpSchema>
 
+/** SIRUS's orchestrator: the small decision model that routes each request. Downloaded only on a click. */
+export const OrchestratorOfferSchema = z.object({
+  name: z.string().min(1),
+  /** About how many MB the download is; 0 when unknown. */
+  approxMb: z.number().nonnegative(),
+  installed: z.boolean(),
+})
+export type OrchestratorOffer = z.infer<typeof OrchestratorOfferSchema>
+
 export const SetupModelsSchema = z.object({
   runtimes: z.array(DetectedRuntimeSchema),
   models: z.array(SetupModelSchema),
+  /** The decision model that routes requests; offered as "Get it" until installed. */
+  orchestrator: OrchestratorOfferSchema.optional(),
   /** Present when no runtime answered. */
   install: InstallHelpSchema.optional(),
-  /** Present when a runtime answered but has no models yet. */
+  /** Suggested models for this machine's memory; present when a runtime answered. */
   starterSet: StarterSetSchema.optional(),
   /** True while any probe is still running. */
   probing: z.boolean(),

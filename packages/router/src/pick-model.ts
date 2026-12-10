@@ -57,11 +57,21 @@ function usable(profile: ModelProfile | undefined, needsTools: boolean): boolean
   return !(needsTools && profile?.callMode === 'chatOnly')
 }
 
+/**
+ * A model SIRUS may pick on its own: one that was probed, or a plain library model. An unprobed
+ * community fine-tune (`someone/name:tag`) is only ever used when it is loaded or the user
+ * assigned it, because nothing is known about how it calls tools or how big its window is.
+ */
+function trusted({ info, profile }: Candidate): boolean {
+  return profile !== undefined || !info.name.includes('/')
+}
+
 /** Better first: probed, then not too slow, then a stronger call mode, then faster. */
-function quality(profile: ModelProfile | undefined): readonly number[] {
-  if (profile === undefined) return [1, 0, CALL_MODES.length, 0]
+function quality(profile: ModelProfile | undefined, sizeBytes = 0): readonly number[] {
+  // Unprobed models are all alike but for size: the smaller is the steadier, cheaper choice.
+  if (profile === undefined) return [1, 0, CALL_MODES.length, 0, sizeBytes]
   const mode = CALL_MODES.indexOf(profile.callMode)
-  return [0, profile.tooSlow ? 1 : 0, mode, -profile.tokensPerSec]
+  return [0, profile.tooSlow ? 1 : 0, mode, -profile.tokensPerSec, 0]
 }
 
 function compareQuality(a: readonly number[], b: readonly number[]): number {
@@ -98,13 +108,19 @@ function forRole(input: PickModelInput, role: ModelRole): ModelPick | undefined 
   const isLoaded = (c: Candidate): boolean => input.loaded.some((m) => m.name === c.info.name)
   const loaded = fitting
     .filter(isLoaded)
-    .sort((a, b) => compareQuality(quality(a.profile), quality(b.profile)))
+    .sort((a, b) =>
+      compareQuality(quality(a.profile, a.info.sizeBytes), quality(b.profile, b.info.sizeBytes)),
+    )
   const [bestLoaded] = loaded
   if (bestLoaded !== undefined) return toPick(bestLoaded, input, 'loaded', role)
   const assigned = input.settingsRoles?.[role]
   const named = candidates(input).find(({ info }) => info.name === assigned)
   if (named !== undefined) return toPick(named, input, 'settings', role)
-  const [best] = [...fitting].sort((a, b) => compareQuality(quality(a.profile), quality(b.profile)))
+  const [best] = [...fitting]
+    .filter(trusted)
+    .sort((a, b) =>
+      compareQuality(quality(a.profile, a.info.sizeBytes), quality(b.profile, b.info.sizeBytes)),
+    )
   if (best === undefined) return undefined
   return toPick(best, input, best.profile === undefined ? 'estimated' : 'probed', role)
 }

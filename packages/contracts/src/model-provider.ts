@@ -1,7 +1,15 @@
 import { z } from 'zod'
 import type { ChatRequest } from './chat-request.js'
+import type { LoadRequest } from './load-request.js'
 import type { LoadedModel, ModelDetails, ModelInfo } from './model-info.js'
 import type { ProviderChunk } from './provider-chunk.js'
+
+/** One step of a model download: what the runtime said, and how many bytes are in so far. */
+export interface PullProgress {
+  readonly status: string
+  readonly completedBytes?: number
+  readonly totalBytes?: number
+}
 
 export const PROVIDER_KINDS = ['ollama', 'openai-compatible', 'cloud'] as const
 
@@ -32,4 +40,14 @@ export interface ModelProvider {
    * it (Ollama). Nothing in the runtime calls it on its own: unloading is an explicit action.
    */
   unloadModel?(name: string, signal?: AbortSignal): Promise<void>
+  /**
+   * Load one model into memory now, at the context given, with no prompt. Only runtimes that
+   * keep models resident implement it (Ollama). The caller checks that it fits first.
+   */
+  loadModel?(request: LoadRequest, signal?: AbortSignal): Promise<void>
+  /**
+   * Download a model the runtime does not have, reporting progress as it goes. Only called on an
+   * explicit user action. The stream ends when the model is ready; a failure is thrown.
+   */
+  pullModel?(name: string, signal?: AbortSignal): AsyncIterable<PullProgress>
 }

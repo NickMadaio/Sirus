@@ -9,6 +9,7 @@ interface Props {
   readonly text: string
   readonly skill: Skill
   readonly orchestrator: boolean
+  readonly orchestratorNote?: string | undefined
   readonly running: boolean
   readonly inputRef: RefObject<HTMLTextAreaElement | null>
   readonly onText: (text: string) => void
@@ -44,6 +45,7 @@ export function BarField(props: Props) {
         orchestrator={props.orchestrator}
         onSkill={onSkill}
         onOrchestrator={props.onOrchestrator}
+        orchestratorNote={props.orchestratorNote}
       />
       {skill !== 'auto' && (
         <ModeChip

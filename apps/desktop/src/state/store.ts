@@ -10,6 +10,7 @@ import {
   type SearchToolsInfo,
   type SessionSummary,
   type Settings,
+  type SettingsPatch,
   type SetupStatus,
   type StartTurnBody,
   type StreamStatus,
@@ -19,6 +20,8 @@ import type { PermissionMode, TurnEvent, TurnEventOf } from '@sirus/contracts'
 import { frameScheduler, mergeDeltas, type Scheduler } from './frame-batch.js'
 import { needsYou } from './selectors.js'
 import { createModeState } from './mode-state.js'
+import { createModelState, type ModelState } from './model-state.js'
+import type { UnloadResult } from './unload-result.js'
 import { deleteWhenStopped } from './delete-session.js'
 import { applyToThread, replayThread, type Thread } from './thread.js'
 import {
@@ -32,7 +35,7 @@ import {
 
 export type Threads = ReadonlyMap<string, Thread>
 
-export interface Store {
+export interface Store extends Pick<ModelState, 'memory' | 'pull'> {
   readonly client: AppClient
   readonly projects: Signal<readonly ProjectSummary[]>
   readonly sessions: Signal<readonly SessionSummary[]>
@@ -85,9 +88,19 @@ export interface Store {
   deleteSession(id: string, options?: { readonly stop?: boolean }): Promise<boolean>
   /** Saves settings. Resolves null when saved, else a message to show next to the Save button. */
   saveSettings(next: Settings): Promise<string | null>
+  /** Saves only these settings, on top of what the core has saved (never a screen's old copy). */
+  patchSettings(patch: SettingsPatch): Promise<string | null>
   refreshSetup(): Promise<void>
   /** Ask the core where the browser and the search tools stand (after a save, or on opening Settings). */
   refreshWeb(): Promise<void>
+  /** Memory and the model list again (after a load, an unload or a download). */
+  refreshMemory(): Promise<void>
+  /** Load a model that fits. Resolves null when loaded, else why not. */
+  loadModel(model: string, numCtx?: number): Promise<string | null>
+  /** Unload a model SIRUS itself loaded. Resolves null when done, else why not. */
+  unloadModel(model: string, confirmed?: boolean): Promise<UnloadResult>
+  /** Download a model, on the user's click. Resolves null when started, else why not. */
+  pullModel(name: string): Promise<string | null>
   connect(): () => void
 }
 
@@ -148,6 +161,7 @@ export function createStore(client: AppClient, options: StoreOptions = {}): Stor
   const setup = signal<SetupStatus | null>(null)
   const browser = signal<BrowserInfo | null>(null)
   const searchTools = signal<SearchToolsInfo | null>(null)
+  const modelState = createModelState(client, models)
   const threads = signal<Threads>(new Map())
   const selectedId = signal<string | null>(null)
   const draftProjectId = signal<string | null>(null)
@@ -296,6 +310,8 @@ export function createStore(client: AppClient, options: StoreOptions = {}): Stor
     setup,
     browser,
     searchTools,
+    memory: modelState.memory,
+    pull: modelState.pull,
     threads,
     selectedId,
     draftProjectId,
@@ -441,6 +457,21 @@ export function createStore(client: AppClient, options: StoreOptions = {}): Stor
       }
     },
 
+    patchSettings: async (patch) => {
+      try {
+        settings.value = await client.patchSettings(patch)
+        void store.refreshWeb()
+        return null
+      } catch (caught) {
+        return saveErrorMessage(caught)
+      }
+    },
+
+    refreshMemory: () => modelState.refreshMemory(),
+    loadModel: (model, numCtx) => modelState.loadModel(model, numCtx),
+    unloadModel: (model, confirmed) => modelState.unloadModel(model, confirmed),
+    pullModel: (name) => modelState.pullModel(name),
+
     refreshWeb: async () => {
       // A core that cannot say leaves what the app already knows.
       const ask = async <T>(call: () => Promise<T>, fallback: T): Promise<T> => {
@@ -475,6 +506,9 @@ export function createStore(client: AppClient, options: StoreOptions = {}): Stor
         },
         onSearchToolsStatus: (info) => {
           searchTools.value = info
+        },
+        onPullStatus: (info) => {
+          modelState.onPullStatus(info)
         },
         onStatus: (status) => {
           connection.value = status

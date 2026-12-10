@@ -23,7 +23,10 @@ import { researchScript } from './research-script.js'
 import { GENERAL_ID, SEED_MODELS, SEED_SETTINGS } from './seed.js'
 import { createMockProjects } from './mock-projects.js'
 import { createMockBrain } from './mock-brain.js'
+import { createMockPermissions } from './mock-permissions.js'
 import { createMockBrowser } from './mock-browser.js'
+import { createMockModels } from './mock-models.js'
+import { createMockOrchestrator } from './mock-orchestrator.js'
 import { createMockSearchTools } from './mock-search-tools.js'
 import { createMockSkills } from './mock-skills.js'
 import { createMockSetup, type MockSetupMode } from './mock-setup.js'
@@ -134,6 +137,15 @@ export function createMockCore(options: MockOptions = {}): AppClient {
     () => settings.skills?.trustedProjects ?? [],
   )
   let models: readonly ModelSummary[] = SEED_MODELS
+  const mockModels = createMockModels(
+    {
+      get: () => models,
+      set: (next) => {
+        models = next
+      },
+    },
+    now,
+  )
   let counter = 0
   const turnListeners = new Set<(envelope: TurnEnvelope) => void>()
   const sessionListeners = new Set<(session: SessionSummary) => void>()
@@ -307,6 +319,7 @@ export function createMockCore(options: MockOptions = {}): AppClient {
         })
       : seed()
 
+  const mockPermissions = createMockPermissions()
   const run = async <T>(work: () => T): Promise<T> => {
     await ready
     return work()
@@ -319,22 +332,33 @@ export function createMockCore(options: MockOptions = {}): AppClient {
   return {
     screenAccess: () => run(() => ({ status: 'allowed' as const })),
     requestScreenAccess: () => run(() => ({ status: 'allowed' as const })),
+    computerPermissions: () => ready.then(() => mockPermissions.check()),
+    requestComputerPermission: (kind) => ready.then(() => mockPermissions.request(kind)),
+    resetComputerPermissions: () => ready.then(() => mockPermissions.check()),
     health: () =>
       run(() => ({
         ok: true,
         version: 'mock',
         runtime: { kind: 'ollama', url: settings.runtime.baseUrl, reachable: true },
       })),
-    models: () => run(() => [...models]),
-    unloadModel: (name) =>
+    models: () => run(() => [...mockModels.withFit(models)]),
+    ...mockModels.client,
+    ...createMockOrchestrator({
+      settings: () => settings,
+      installed: (name) => models.some((model) => model.name === name),
+    }),
+    unloadModel: (name, confirmed) =>
       run(() => {
         const hit = models.find((model) => model.name === name)
-        if (hit?.loaded !== true || !hit.ownedBySirus) {
+        if (hit?.loaded === true && !hit.ownedBySirus && confirmed !== true) {
           throw new AppApiError(
-            'conflict',
-            `SIRUS did not load ${name}, so it will not unload it.`,
+            'needs_confirm',
+            `Another app loaded ${name}. Confirm to unload it.`,
             409,
           )
+        }
+        if (hit?.loaded !== true) {
+          throw new AppApiError('conflict', `${name} is not loaded.`, 409)
         }
         models = models.map((model) =>
           model.name === name ? { ...model, loaded: false, ownedBySirus: false } : model,
@@ -430,7 +454,9 @@ export function createMockCore(options: MockOptions = {}): AppClient {
         patchTurn(turnId, { steers: [...turn.steers, text] })
         return { accepted: true as const }
       }),
-    setup: createMockSetup(options.setup ?? 'done', now),
+    setup: createMockSetup(options.setup ?? 'done', now, (name) =>
+      models.some((model) => model.name === name),
+    ),
     brain: createMockBrain(now),
     browser: mockBrowser.client,
     searchTools: mockSearchTools.client,
@@ -443,11 +469,17 @@ export function createMockCore(options: MockOptions = {}): AppClient {
         settings = next
         return settings
       }),
+    patchSettings: (patch) =>
+      run(() => {
+        settings = { ...settings, ...patch } as typeof settings
+        return settings
+      }),
     stream: (onEvent, onSession, handlers) => {
       turnListeners.add(onEvent)
       sessionListeners.add(onSession)
       const offChanged = projects.onChanged((project) => handlers?.onProjectChanged?.(project))
       const offRemoved = projects.onRemoved((id) => handlers?.onProjectRemoved?.(id))
+      const offPull = mockModels.onPull((info) => handlers?.onPullStatus?.(info))
       const offBrowser = mockBrowser.onStatus((info) => handlers?.onBrowserStatus?.(info))
       const offSearchTools = mockSearchTools.onStatus((info) =>
         handlers?.onSearchToolsStatus?.(info),
@@ -459,6 +491,7 @@ export function createMockCore(options: MockOptions = {}): AppClient {
         offChanged()
         offRemoved()
         offBrowser()
+        offPull()
         offSearchTools()
         handlers?.onStatus?.('closed')
       }

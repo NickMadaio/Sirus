@@ -9,6 +9,9 @@ import { nextMode } from './permission-modes.js'
 import { PlusMenu } from './plus-menu.js'
 import { SKILL_META, SkillIcon } from './skill-meta.js'
 import { fitHeight, watchWidth } from './composer-grow.js'
+import { fitHint } from './memory-view.js'
+import { useModelLoad } from './use-model-load.js'
+import type { UnloadResult } from '../state/unload-result.js'
 import { usableSkills } from './skill-rules.js'
 import { optionId, SlashPopover } from './slash-popover.js'
 import { useSkillList, type LoadSkills } from './use-skill-list.js'
@@ -23,7 +26,12 @@ interface Props {
   readonly running: boolean
   readonly models: readonly ModelSummary[]
   readonly defaultModel: string | undefined
+  /** The saved setting, or what "auto" gives: only what the switch shows. It is never sent. */
   readonly defaultOrchestrator: boolean
+  /** Why the + menu's switch cannot be used right now (the model is not installed, Ollama too old). */
+  readonly orchestratorNote?: string | undefined
+  /** The + menu's orchestrator switch was used: save it as the setting, so both stay the same. */
+  readonly onOrchestratorChange?: ((on: boolean) => void) | undefined
   /** How much the open chat asks first. Absent where there is no core to set it on. */
   readonly mode?: PermissionMode
   readonly onMode?: (mode: PermissionMode) => void
@@ -36,6 +44,10 @@ interface Props {
   readonly projectId?: string
   /** The open chat: a skill picked for one chat is not carried to another. */
   readonly sessionId?: string | null
+  /** Load a model that fits, from the model list. Absent where there is no core to ask. */
+  readonly onLoadModel?: (name: string) => Promise<string | null>
+  /** Unload a model SIRUS loaded. Absent where there is no core to ask. */
+  readonly onUnloadModel?: (name: string, confirmed?: boolean) => Promise<UnloadResult>
 }
 
 /** Pure: the request body the composer sends. */
@@ -43,13 +55,14 @@ export function buildTurnBody(
   text: string,
   skill: Skill,
   model: string | undefined,
-  orchestrator: boolean,
+  /** Set only when the user used the switch in this composer; otherwise the saved setting applies. */
+  orchestrator: boolean | undefined,
   userSkill?: string,
 ): StartTurnBody {
   return {
     text: text.trim(),
     skill,
-    orchestrator,
+    ...(orchestrator === undefined ? {} : { orchestrator }),
     ...(model === undefined ? {} : { model }),
     ...(userSkill === undefined ? {} : { userSkill }),
   }
@@ -61,6 +74,8 @@ export function Composer({
   models,
   defaultModel,
   defaultOrchestrator,
+  orchestratorNote,
+  onOrchestratorChange,
   mode,
   onMode,
   onSend,
@@ -68,6 +83,8 @@ export function Composer({
   loadSkills,
   projectId,
   sessionId,
+  onLoadModel,
+  onUnloadModel,
 }: Props) {
   const [text, setText] = useState('')
   const [skill, setSkill] = useState<Skill>('auto')
@@ -79,7 +96,25 @@ export function Composer({
   const slash = useSlash(text, usable)
   const field = useRef<HTMLTextAreaElement>(null)
   const sending = useRef(false)
-  const canSend = text.trim() !== '' && !running
+  // The setting changed (Settings, or this menu once saved): follow it, drop the local override.
+  useEffect(() => {
+    setOrchestrator(undefined)
+  }, [defaultOrchestrator])
+  const modelLoad = useModelLoad(onLoadModel)
+  const modelUnload = useModelLoad(onUnloadModel, 'unload')
+  const chosen = model ?? defaultModel
+  // A model picked from the list loads at once; the send waits until it is loaded or has failed.
+  const waitingOnLoad = modelLoad.loading !== null && modelLoad.loading === chosen
+  const canSend = text.trim() !== '' && !running && !waitingOnLoad
+
+  const chooseModel = (name: string): void => {
+    setModel(name)
+    modelLoad.clearProblem()
+    const info = models.find((entry) => entry.name === name)
+    if (info === undefined || info.loaded) return
+    if (fitHint(info)?.fits === false) return
+    modelLoad.start(name)
+  }
 
   // A skill picked for one chat or project is dropped when the chat or project changes, and when
   // the skill is no longer in the list (it was removed, switched off, or lost its trust).
@@ -113,15 +148,7 @@ export function Composer({
     setText('')
     setUserSkill(undefined)
     void Promise.resolve(
-      onSend(
-        buildTurnBody(
-          sent,
-          skill,
-          model ?? defaultModel,
-          orchestrator ?? defaultOrchestrator,
-          sentSkill,
-        ),
-      ),
+      onSend(buildTurnBody(sent, skill, model ?? defaultModel, orchestrator, sentSkill)),
     )
       .catch(() => false)
       .then((ok) => {
@@ -156,8 +183,12 @@ export function Composer({
         <PlusMenu
           skill={skill}
           orchestrator={orchestrator ?? defaultOrchestrator}
+          orchestratorNote={orchestratorNote}
           onSkill={setSkill}
-          onOrchestrator={setOrchestrator}
+          onOrchestrator={(on) => {
+            setOrchestrator(on)
+            onOrchestratorChange?.(on)
+          }}
           userSkills={usable}
           userSkill={userSkill}
           onUserSkill={setUserSkill}
@@ -238,8 +269,23 @@ export function Composer({
       </div>
       <div class="composer-tools">
         {mode !== undefined && onMode !== undefined && <ModePicker mode={mode} onChange={onMode} />}
-        <ModelPicker models={models} value={model ?? defaultModel} onChange={setModel} />
+        <ModelPicker
+          models={models}
+          value={model ?? defaultModel}
+          onChange={chooseModel}
+          onLoad={onLoadModel === undefined ? undefined : modelLoad.start}
+          onUnload={onUnloadModel === undefined ? undefined : modelUnload.start}
+          unloading={modelUnload.loading}
+          confirmFor={modelUnload.confirmFor}
+          onConfirmShown={modelUnload.clearConfirm}
+          loading={modelLoad.loading}
+        />
       </div>
+      {(modelLoad.problem ?? modelUnload.problem) !== null && (
+        <p class="composer-note" role="alert">
+          {modelLoad.problem ?? modelUnload.problem}
+        </p>
+      )}
       <p class="composer-note">Runs on your Mac.</p>
     </div>
   )

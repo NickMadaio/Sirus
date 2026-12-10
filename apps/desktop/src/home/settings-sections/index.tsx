@@ -1,4 +1,5 @@
 import type { PageId } from '../settings-pages.js'
+import { AccessSection } from './access.js'
 import { AboutSection } from './about.js'
 import { BrainSection } from './brain.js'
 import { ComputerSection } from './computer.js'
@@ -32,6 +33,8 @@ export function SectionFor({ page, ...props }: SectionProps & { readonly page: P
       return <PermissionsSection {...props} />
     case 'computer':
       return <ComputerSection {...props} />
+    case 'access':
+      return <AccessSection {...props} />
     case 'search':
       return <SearchSection {...props} />
     case 'notifications':

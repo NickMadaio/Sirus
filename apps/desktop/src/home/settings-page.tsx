@@ -15,7 +15,15 @@ import { pageInfo, type PageId } from './settings-pages.js'
 import { pageTint } from './settings-tints.js'
 import { SectionFor } from './settings-sections/index.js'
 import { SCREEN_REQUESTED_EVENT } from './screen-access-row.js'
-import type { ScreenApi, SkillsApi, WebApi } from './settings-sections/types.js'
+import type {
+  ModelsApi,
+  PermissionsApi,
+  ScreenApi,
+  SkillsApi,
+  WebApi,
+} from './settings-sections/types.js'
+import type { OrchestratorApi } from './settings-sections/orchestrator.js'
+import type { SuggestedApi } from './settings-sections/suggested.js'
 import { SettingsSaveBar } from './settings-savebar.js'
 import { useEscape, useInertSiblings } from './settings-shell.js'
 
@@ -36,8 +44,16 @@ interface Props {
   readonly skillsApi?: SkillsApi
   /** The browser, search tools and keys, from the core. */
   readonly web?: WebApi
+  /** The macOS permissions, from the core. */
+  readonly permissionsApi?: PermissionsApi
   /** Whether the screen may be read, from the core. */
   readonly screenApi?: ScreenApi
+  /** Memory and the loaded models, from the core. */
+  readonly modelsApi?: ModelsApi
+  /** The orchestrator's decision model, from the core. */
+  readonly orchestratorApi?: OrchestratorApi
+  /** The suggested models, from the core. */
+  readonly suggestedApi?: SuggestedApi
 }
 
 /** Screen viewing went from off to on with this save. */
@@ -202,6 +218,10 @@ export function SettingsPage(props: Props) {
               skillsApi={props.skillsApi}
               web={props.web}
               screenApi={props.screenApi}
+              permissionsApi={props.permissionsApi}
+              modelsApi={props.modelsApi}
+              orchestratorApi={props.orchestratorApi}
+              suggestedApi={props.suggestedApi}
               onOpenBrain={
                 onOpenBrain === undefined
                   ? undefined
@@ -212,7 +232,8 @@ export function SettingsPage(props: Props) {
             />
           </div>
           <p class="s-footer sp-rise" style={{ '--i': 3 }}>
-            Changes apply when you press Save.
+            <span>Changes apply when you press Save.</span>
+            <span>Private by design. On-device at the core.</span>
           </p>
         </div>
         {dirty && (

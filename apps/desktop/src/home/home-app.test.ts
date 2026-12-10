@@ -13,10 +13,23 @@ beforeEach(() => {
 })
 afterEach(cleanup)
 
-const draw = (initialSession?: string) => {
-  const store = createStore(createMockCore({ speed: Infinity }))
+const draw = (initialSession?: string, core = createMockCore({ speed: Infinity })) => {
+  const store = createStore(core)
   render(h(HomeApp, { store, initialSession: initialSession ?? null }))
   return store
+}
+
+/** A mock core whose decision model is installed, so the orchestrator switch can be used. */
+async function coreWithDecisionModel() {
+  const core = createMockCore({ speed: Infinity })
+  await core.pullModel('tev1:0.8b')
+  await waitFor(
+    async () => {
+      expect((await core.orchestrator()).installed).toBe(true)
+    },
+    { timeout: 4000 },
+  )
+  return core
 }
 
 describe('HomeApp', () => {
@@ -61,10 +74,15 @@ describe('HomeApp', () => {
   })
 
   it('keeps the composer choices after the first send creates a chat', async () => {
-    const store = draw()
+    const store = draw(undefined, await coreWithDecisionModel())
     await screen.findByText('Compare local embedding models')
     fireEvent.click(screen.getByRole('button', { name: 'Mode and options' }))
-    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: /Orchestrator mode/ }))
+    // Installed and unset: auto is on. Switching it off here is the choice that must be kept.
+    const row = await screen.findByRole('menuitemcheckbox', { name: /Orchestrator mode/ })
+    await waitFor(() => {
+      expect(row.getAttribute('aria-checked')).toBe('true')
+    })
+    fireEvent.click(row)
     fireEvent.click(screen.getByRole('menuitemradio', { name: /^Research/ }))
     const box = screen.getByLabelText('Message')
     box.focus()
@@ -79,7 +97,7 @@ describe('HomeApp', () => {
       screen
         .getByRole('menuitemcheckbox', { name: /Orchestrator mode/ })
         .getAttribute('aria-checked'),
-    ).toBe('true')
+    ).toBe('false')
     expect(
       screen.getByRole('menuitemradio', { name: /^Research/ }).getAttribute('aria-checked'),
     ).toBe('true')

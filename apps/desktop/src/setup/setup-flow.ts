@@ -52,3 +52,18 @@ export function dotsFor(state: FlowState, completed: readonly SetupStep[]): read
     status: index === state.index ? 'current' : completed.includes(step) ? 'done' : 'todo',
   }))
 }
+
+export interface StepProgress {
+  /** 1-based place of the current step. */
+  readonly position: number
+  readonly total: number
+  /** How far along the flow is, 0 to 100, counting the current step as reached. */
+  readonly percent: number
+}
+
+/** Where the flow stands as a number of steps and a percentage, for "Step 2 of 6" and a bar. */
+export function stepProgress(state: FlowState): StepProgress {
+  const total = FLOW_STEPS.length
+  const position = Math.min(Math.max(state.index, 0), LAST) + 1
+  return { position, total, percent: Math.round(((position - 1) / Math.max(1, total - 1)) * 100) }
+}

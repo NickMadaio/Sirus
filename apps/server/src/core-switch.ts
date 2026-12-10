@@ -71,16 +71,24 @@ export function createCoreSwitch(initial: SirusCore): CoreSwitch {
     },
     undo: (turnId) => current.undo(turnId),
     models: () => current.models(),
-    unloadModel(name) {
+    unloadModel(name, options) {
       // A reply starting or running may need the model: the switch knows before the core does.
       if (running > 0 || changing) {
         return Promise.reject(conflict(`A chat is still running, so ${name} was left loaded.`))
       }
-      return current.unloadModel(name)
+      return current.unloadModel(name, options)
     },
+    memoryStatus: () => current.memoryStatus(),
+    loadModel: (model, numCtx) => current.loadModel(model, numCtx),
+    decisionStatus: () => current.decisionStatus(),
+    warmDecisionModel: () => current.warmDecisionModel(),
+    pullModel: (name, signal) => current.pullModel(name, signal),
     health: () => current.health(),
     screenAccess: () => current.screenAccess(),
     requestScreenAccess: () => current.requestScreenAccess(),
+    computerPermissions: () => current.computerPermissions(),
+    requestComputerPermission: (kind) => current.requestComputerPermission(kind),
+    resetComputerPermissions: () => current.resetComputerPermissions(),
     subscribe(listener) {
       listeners = [...listeners, listener]
       return () => {

@@ -1,5 +1,5 @@
 /** An in-memory `SirusCore` for server tests: no model, no disk. Tests only. */
-import { SirusError, type TurnEvent } from '@sirus/contracts'
+import { SirusError, type PullProgress, type SystemMemory, type TurnEvent } from '@sirus/contracts'
 import type {
   AnswerResult,
   ProjectRecord,
@@ -17,7 +17,15 @@ import type {
 const NOW = '2026-12-09T10:00:00.000Z'
 
 export interface FakeCall {
-  readonly method: 'startTurn' | 'answer' | 'cancel' | 'steer' | 'unloadModel' | 'createSkill'
+  readonly method:
+    | 'startTurn'
+    | 'answer'
+    | 'cancel'
+    | 'steer'
+    | 'unloadModel'
+    | 'loadModel'
+    | 'pullModel'
+    | 'createSkill'
   readonly args: readonly unknown[]
 }
 
@@ -34,9 +42,20 @@ export interface FakeCore extends SirusCore {
   setSkills(list: readonly SkillListing[]): void
   /** Make the next unloads fail with this (the core refusing); `undefined` lets them through. */
   setUnloadError(error: Error | undefined): void
+  /** What `memoryStatus` returns. */
+  setMemory(memory: SystemMemory): void
+  /** Make the next loads fail with this (for example a `WontFitError`); `undefined` lets them through. */
+  setLoadError(error: Error | undefined): void
+  /** The progress `pullModel` yields, or the error it throws after them. */
+  setPull(steps: readonly (PullProgress | Error)[]): void
   subscriberCount(): number
   /** How many times the Screen Recording prompt was asked for. */
   screenRequestCount(): number
+  /** Which permissions the Grant button asked macOS for, in order. */
+  permissionRequests(): readonly string[]
+  permissionResets(): number
+  /** What the helper reports for each permission (both off until set). */
+  setPermissionGrants(grants: { accessibility: boolean; screenRecording: boolean }): void
   closed(): boolean
 }
 
@@ -59,6 +78,9 @@ const lastSegment = (path: string): string => path.split('/').filter(Boolean).po
 
 export function createFakeCore(): FakeCore {
   let screenRequests = 0
+  let permissionRequests: readonly string[] = []
+  let permissionResets = 0
+  let permissionGrants = { accessibility: false, screenRecording: false }
   let slots: ReadonlyMap<string, Slot> = new Map()
   let turns: ReadonlyMap<string, { sessionId: string; done: () => void }> = new Map()
   let listeners: readonly ((event: CoreEvent) => void)[] = []
@@ -72,6 +94,17 @@ export function createFakeCore(): FakeCore {
   }
   let models: ModelsReport = { models: [], errors: [] }
   let unloadError: Error | undefined
+  let loadError: Error | undefined
+  let pullSteps: readonly (PullProgress | Error)[] = []
+  let memory: SystemMemory = {
+    totalBytes: 16 * 1024 ** 3,
+    availableBytes: 8 * 1024 ** 3,
+    gpuBudgetBytes: 10 * 1024 ** 3,
+    marginBytes: 1.5 * 1024 ** 3,
+    sirusBytes: 0,
+    otherBytes: 0,
+    loaded: [],
+  }
   let isClosed = false
   let records: readonly ProjectRecord[] = []
 
@@ -185,6 +218,11 @@ export function createFakeCore(): FakeCore {
 
   return {
     screenRequestCount: () => screenRequests,
+    permissionRequests: () => permissionRequests,
+    permissionResets: () => permissionResets,
+    setPermissionGrants: (grants) => {
+      permissionGrants = grants
+    },
     projects,
     skills: {
       list: () => Promise.resolve({ globalDir: `${FAKE_HOME}/SIRUS/Skills`, skills }),
@@ -329,15 +367,56 @@ export function createFakeCore(): FakeCore {
     },
     undo: () => Promise.reject(new SirusError('unsupported', 'No undo in the fake core.')),
     models: () => Promise.resolve(models),
-    unloadModel: (name) => {
-      note('unloadModel', name)
+    unloadModel: (name, options) => {
+      note('unloadModel', ...(options === undefined ? [name] : [name, options]))
       return unloadError === undefined ? Promise.resolve() : Promise.reject(unloadError)
+    },
+    memoryStatus: () => Promise.resolve(memory),
+    loadModel: (model, numCtx) => {
+      note('loadModel', model, numCtx)
+      return loadError === undefined
+        ? Promise.resolve({ model, numCtx: numCtx ?? 8192, status: 'loaded' as const })
+        : Promise.reject(loadError)
+    },
+    decisionStatus: () => ({ kind: 'idle' as const }),
+    warmDecisionModel: () => Promise.resolve({ kind: 'idle' as const }),
+    pullModel: (name) => {
+      note('pullModel', name)
+      return (async function* () {
+        await Promise.resolve()
+        for (const step of pullSteps) {
+          if (step instanceof Error) throw step
+          yield step
+        }
+      })()
     },
     health: () => Promise.resolve(health),
     screenAccess: () => Promise.resolve({ status: 'not_granted' as const }),
     requestScreenAccess: () => {
       screenRequests += 1
       return Promise.resolve({ status: 'not_granted' as const })
+    },
+    computerPermissions: () =>
+      Promise.resolve({
+        status: 'checked' as const,
+        accessibility: permissionGrants.accessibility,
+        screenRecording: permissionGrants.screenRecording,
+      }),
+    requestComputerPermission: (kind) => {
+      permissionRequests = [...permissionRequests, kind]
+      return Promise.resolve({
+        status: 'checked' as const,
+        accessibility: permissionGrants.accessibility,
+        screenRecording: permissionGrants.screenRecording,
+      })
+    },
+    resetComputerPermissions: () => {
+      permissionResets += 1
+      return Promise.resolve({
+        status: 'checked' as const,
+        accessibility: permissionGrants.accessibility,
+        screenRecording: permissionGrants.screenRecording,
+      })
     },
     subscribe: (listener) => {
       listeners = [...listeners, listener]
@@ -366,6 +445,15 @@ export function createFakeCore(): FakeCore {
     },
     setUnloadError: (error) => {
       unloadError = error
+    },
+    setMemory: (next) => {
+      memory = next
+    },
+    setLoadError: (error) => {
+      loadError = error
+    },
+    setPull: (steps) => {
+      pullSteps = steps
     },
     subscriberCount: () => listeners.length,
     closed: () => isClosed,

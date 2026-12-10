@@ -35,17 +35,19 @@ describe('mock setup', () => {
 
   it('asks before loading a model and probes loaded ones on its own', async () => {
     const setup = createMockSetup('fresh', at)
-    expect((await setup.probe()).started).toEqual(['qwen3:32b'])
+    expect((await setup.probe()).started).toEqual(['qwen3:32b', 'llama3.2:3b'])
     expect((await setup.probe({ model: 'gemma3:12b' })).status).toBe('needs_consent')
     expect((await setup.probe({ model: 'gemma3:12b', allowLoad: true })).status).toBe('started')
     expect((await setup.probe({ model: 'nope' })).status).toBe('refused')
     const probed = (await setup.models()).models.filter((m) => m.probe === 'probed')
-    expect(probed.map((m) => m.name)).toEqual(['qwen3:32b', 'gemma3:12b'])
+    expect(probed.map((m) => m.name)).toEqual(['qwen3:32b', 'llama3.2:3b', 'gemma3:12b'])
   })
 
   it('remembers the brain, search and account choices', async () => {
     const setup = createMockSetup('fresh', at)
-    expect((await setup.brain()).status).toBe('none')
+    const first = await setup.brain()
+    expect(first.status).toBe('choose')
+    expect(first.candidates.map((item) => item.name)).toEqual(["Atlas's brain", 'Notes'])
     await setup.applyBrain({ action: 'create', path: '~/Brain' })
     expect((await setup.brain()).brain?.path).toBe('~/Brain')
     await setup.applySearch({ searxngUrl: 'http://127.0.0.1:8888', ddgs: false })

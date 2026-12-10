@@ -62,7 +62,7 @@ function Item({ item }: { readonly item: TimelineItem }) {
     case 'tool':
       return <ToolCard card={item} />
     case 'note':
-      return <p class="note">{item.text}</p>
+      return <p class={item.routing === true ? 'note note-route' : 'note'}>{item.text}</p>
     case 'subtask':
       return <Subtask task={item} />
     case 'artifact':

@@ -58,6 +58,9 @@ export {
   type ProfileSummary,
 } from './models-summary.js'
 export { LoadRefusedError } from './target.js'
+export { WontFitError, type LoadAssessment, type LoadResult } from './model-loader.js'
+export { loadFit, type LoadFitInput } from './load-fit.js'
+export { memoryStatus } from './memory-status.js'
 export { routeSkill, resolveSkill } from './skills.js'
 export {
   checkLoadSafety,
@@ -65,7 +68,11 @@ export {
   type LoadGuardResult,
   type LoadRefusalReason,
 } from './load-guard.js'
-export { createDefaultProfile, type DefaultProfileInputs } from './default-profile.js'
+export {
+  createDefaultProfile,
+  defaultNumCtx,
+  type DefaultProfileInputs,
+} from './default-profile.js'
 export { exchangeMessages, historyBudgetChars, trimHistory } from './history.js'
 export { formatBytes } from './format-bytes.js'
 export {
@@ -87,3 +94,5 @@ export type { SirusCoreSkills } from './user-skills/core-skills.js'
 export type { SkillList, SkillListing } from './user-skills/skill-listing.js'
 export { CreateSkillInputSchema, type CreateSkillInput } from './user-skills/skill-create.js'
 export { SkillNameSchema } from './user-skills/skill-format.js'
+export { sampleDecision, SAMPLE_REQUEST, type SampleResult } from './decision-sample.js'
+export { type WarmState } from './decision-warmup.js'

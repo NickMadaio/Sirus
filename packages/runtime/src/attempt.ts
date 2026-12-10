@@ -17,6 +17,8 @@ import type { TurnTarget } from './target.js'
 export interface AttemptSpec {
   readonly assembly: Assembly
   readonly turnId: string
+  /** The chat this turn belongs to. */
+  readonly sessionId?: string
   readonly projectId: string | undefined
   readonly cwd: string
   /** The policy gate and coding tools for this turn's project folder. */

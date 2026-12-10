@@ -109,10 +109,11 @@ describe('the cold-model question', () => {
     expect(modelsRun(calls())).toEqual(['big:27b'])
   })
 
-  it('names the model that runs after a yes', async () => {
+  it('names the model that runs after a yes, in the note and as the turn model', async () => {
     const { run } = scriptedRun([ending('answered')])
     const events = await collect(runRouted(coldPlan(choose('load')), run))
-    expect(events.some((e) => e.type === 'progress.note' && e.text === 'Using big:27b.')).toBe(true)
+    const using = events.find((e) => e.type === 'progress.note' && e.text === 'Using big:27b.')
+    expect(using).toMatchObject({ model: { name: 'big:27b' } })
   })
 
   it('treats an answer by "pick for me", or a broken answer, as a no', async () => {
@@ -143,6 +144,27 @@ describe('the cold-model question', () => {
     expect(modelsRun(calls())).toEqual(['small:4b'])
   })
 
+  it('says why the yes could not be set up, and passes the turn signal to the offer', async () => {
+    const { run, calls } = scriptedRun([ending('answered')])
+    const controller = new AbortController()
+    const first = attemptOf('small:4b', choose('load'), controller.signal)
+    const seen: (AbortSignal | undefined)[] = []
+    const cold = {
+      ...offerTo('big:27b', 'cold'),
+      accept: (signal?: AbortSignal) => {
+        seen.push(signal)
+        return Promise.reject(new Error("Couldn't load big:27b: needs ~18 GB, only 4 GB free now"))
+      },
+    }
+    const events = await collect(runRouted(plan({ first, cold }), run))
+    expect(checkTurnStream(events)).toEqual([])
+    expect(seen).toEqual([controller.signal])
+    expect(modelsRun(calls())).toEqual(['small:4b'])
+    expect(
+      events.some((e) => e.type === 'progress.note' && e.text.includes('only 4 GB free now')),
+    ).toBe(true)
+  })
+
   it('ends as cancelled when the user cancels while the question is open', async () => {
     const controller = new AbortController()
     const cancelAsk: AnswerScript = () => {
@@ -167,6 +189,27 @@ describe('the cold-model question', () => {
     )
     expect(checkTurnStream(events)).toEqual([])
     expect(events[2]).toMatchObject({ type: 'progress.note', text: 'Not using big:27b: too big.' })
+  })
+
+  it('opens with the routing line, marked as such, before the other notes', async () => {
+    const { run } = scriptedRun([ending('answered')])
+    const first = attemptOf('small:4b')
+    const routeNote = 'Routed by tev1:0.8b → chat on small:4b (82%)'
+    const events = await collect(
+      runRouted(plan({ first, routeNote, notes: ['Another note.'] }), run),
+    )
+    expect(checkTurnStream(events)).toEqual([])
+    expect(events[2]).toMatchObject({ type: 'progress.note', text: routeNote, routing: true })
+    expect(events[3]).toMatchObject({ type: 'progress.note', text: 'Another note.' })
+  })
+
+  it('carries the structured route on the routing line, for the chip', async () => {
+    const { run } = scriptedRun([ending('answered')])
+    const route = { by: 'rules', skill: 'chat', model: 'small:4b', reason: 'warming up' } as const
+    const events = await collect(
+      runRouted(plan({ first: attemptOf('small:4b'), routeNote: 'Rules picked chat', route }), run),
+    )
+    expect(events[2]).toMatchObject({ type: 'progress.note', routing: true, route })
   })
 })
 

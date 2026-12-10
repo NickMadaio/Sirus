@@ -2,6 +2,7 @@ import {
   SirusError,
   TIER_DEFAULTS,
   type LoadedModel,
+  type ModelDetails,
   type ModelInfo,
   type ModelProfile,
   type ModelProvider,
@@ -10,18 +11,22 @@ import { keepAliveFor, type Ownership, type ProfileStore } from '@sirus/models'
 import { createDefaultProfile } from './default-profile.js'
 import { checkLoadSafety, type LoadRefusalReason } from './load-guard.js'
 import type { RosterCache } from './roster-cache.js'
+import { NoModelChosenError } from './starter-model.js'
 
 /** A load the guard refused. `overridable` means `allowColdLoad` would have let it through. */
 export class LoadRefusedError extends SirusError {
   readonly reason: LoadRefusalReason
   readonly overridable: boolean
-  constructor(message: string, reason: LoadRefusalReason, overridable: boolean) {
+  /** The model that was refused, when known. */
+  readonly model: string | undefined
+  constructor(message: string, reason: LoadRefusalReason, overridable: boolean, model?: string) {
     super(overridable ? 'policy_denied' : 'memory_insufficient', message, {
       details: { reason, overridable },
     })
     this.name = 'LoadRefusedError'
     this.reason = reason
     this.overridable = overridable
+    this.model = model
   }
 }
 
@@ -40,6 +45,8 @@ export interface TargetInput {
   readonly ownership?: Ownership
   /** What is installed, kept for a short while; without it the runtime is asked every turn. */
   readonly roster?: RosterCache
+  /** Free memory now; when given, a load is also checked against it, as the loader does. */
+  readonly availableMemBytes?: () => Promise<number>
 }
 
 const installed = (input: TargetInput): Promise<readonly ModelInfo[]> =>
@@ -59,6 +66,8 @@ export interface TurnTarget {
   readonly coldLoad: boolean
   /** Seconds to keep the model loaded; undefined for runtimes that have no such setting. */
   readonly keepAlive: number | undefined
+  /** The context the model was trained for: the most it can ever use. Undefined when unknown. */
+  readonly maxContext?: number | undefined
   /** What the load guard wants the user told ("Loading ... at ... tokens."). */
   readonly notice: string | undefined
 }
@@ -72,10 +81,7 @@ function describeInstalled(roster: readonly ModelInfo[]): string {
 async function chooseName(input: TargetInput, loaded: readonly LoadedModel[]): Promise<string> {
   const name = input.model ?? input.defaultModel ?? (await firstChatModel(input, loaded))
   if (name === undefined) {
-    throw new SirusError(
-      'model_not_found',
-      'No model was chosen and none is loaded. Name a model, or set a default.',
-    )
+    throw new NoModelChosenError()
   }
   return name
 }
@@ -91,17 +97,25 @@ async function firstChatModel(
   return undefined
 }
 
-function pickNumCtx(input: TargetInput, hit: LoadedModel | undefined, profile: ModelProfile) {
-  return (
+function pickNumCtx(
+  input: TargetInput,
+  hit: LoadedModel | undefined,
+  profile: ModelProfile,
+  maxContext: number | undefined,
+) {
+  const wanted =
     input.numCtx ??
     hit?.contextLength ??
     Math.min(profile.recommendedNumCtx, TIER_DEFAULTS[profile.tier].numCtx)
-  )
+  // The runtime clamps a request to what the model was trained for: say so now, not after the
+  // prompt fails to fit.
+  return maxContext === undefined ? wanted : Math.min(wanted, maxContext)
 }
 
 async function profileFor(
   input: TargetInput,
   info: ModelInfo,
+  details: ModelDetails | undefined,
 ): Promise<{ readonly profile: ModelProfile; readonly measured: boolean }> {
   const { provider } = input
   const stored = await input.profiles.readFresh({
@@ -110,9 +124,7 @@ async function profileFor(
     model: info.name,
   })
   if (stored !== undefined) return { profile: stored, measured: true }
-  const thinkingCapable = await detailsOf(input, info.name)
-    .then((details) => details.capabilities.thinking)
-    .catch(() => false)
+  const thinkingCapable = details?.capabilities.thinking ?? false
   const profile = createDefaultProfile({
     info,
     runtimeId: provider.id,
@@ -129,6 +141,10 @@ export interface TargetPlan {
   readonly profile: ModelProfile
   readonly measured: boolean
   readonly numCtx: number
+  /** The context the model was trained for; undefined when the runtime did not say. */
+  readonly maxContext: number | undefined
+  /** The model's KV cost per context token, when the runtime reports its architecture. */
+  readonly kvBytesPerToken: number | undefined
   /** The installed list the model was found in (a fresh one when the kept list lacked it). */
   readonly roster: readonly ModelInfo[]
 }
@@ -151,9 +167,19 @@ export async function planTarget(
     )
   }
   const hit = loaded.find((model) => model.name === info.name)
-  const { profile, measured } = await profileFor(input, info)
+  const details = await detailsOf(input, info.name).catch(() => undefined)
+  const { profile, measured } = await profileFor(input, info, details)
   const found = looked ?? roster
-  return { info, hit, profile, measured, numCtx: pickNumCtx(input, hit, profile), roster: found }
+  return {
+    info,
+    hit,
+    profile,
+    measured,
+    numCtx: pickNumCtx(input, hit, profile, details?.maxContext),
+    maxContext: details?.maxContext,
+    kvBytesPerToken: details?.kvBytesPerToken,
+    roster: found,
+  }
 }
 
 /**
@@ -170,10 +196,11 @@ export async function resolveTarget(
   const loaded = provider.kind === 'ollama' ? residentAll : []
   const name = await chooseName(input, residentAll)
   const plan = await planTarget(input, name, listed, loaded)
-  const { info, hit, profile, measured, numCtx } = plan
+  const { info, hit, profile, measured, numCtx, maxContext } = plan
   let notice: string | undefined
   if (provider.kind === 'ollama') {
     input.ownership?.observe(loaded, input.nowMs)
+    const availableBytes = await input.availableMemBytes?.()
     const safety = checkLoadSafety({
       info,
       numCtx,
@@ -181,10 +208,12 @@ export async function resolveTarget(
       roster: plan.roster,
       totalMemBytes: input.totalMemBytes,
       allowLoad: input.allowLoad,
+      kvBytesPerToken: plan.kvBytesPerToken,
+      ...(availableBytes === undefined ? {} : { availableBytes }),
       ...(input.ownership === undefined ? {} : { ownedBy: input.ownership.ownedNames() }),
     })
     if (!safety.proceed) {
-      throw new LoadRefusedError(safety.refusal, safety.reason, safety.overridable)
+      throw new LoadRefusedError(safety.refusal, safety.reason, safety.overridable, info.name)
     }
     notice = safety.notice
   }
@@ -198,7 +227,7 @@ export async function resolveTarget(
         })
       : undefined
   const coldLoad = provider.kind === 'ollama' && hit === undefined
-  const target = { info, numCtx, profile, measured, coldLoad, keepAlive, notice }
+  const target = { info, numCtx, maxContext, profile, measured, coldLoad, keepAlive, notice }
   if (options.deferRecord !== true) commitTarget(input, target)
   return target
 }

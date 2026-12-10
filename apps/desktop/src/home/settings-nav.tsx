@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact'
 import { BellIcon, BookIcon, FolderIcon, SearchIcon, SparkleIcon } from '../ui/icons.js'
 import {
+  AccessibilityIcon,
   ArrowLeftIcon,
   ChipIcon,
   InfoIcon,
@@ -23,6 +24,7 @@ const ICONS: Readonly<Record<PageId, ComponentChildren>> = {
   skills: <SparkleIcon size={16} />,
   permissions: <GuardIcon size={16} />,
   computer: <MonitorIcon size={16} />,
+  access: <AccessibilityIcon size={16} />,
   search: <SearchIcon size={16} />,
   notifications: <BellIcon size={16} />,
   setup: <RefreshIcon size={16} />,
@@ -55,11 +57,12 @@ export function SettingsNav({ current, inShell, onSelect, onHome }: Props) {
                 type="button"
                 class={page.id === current ? 's-nav-row is-on' : 's-nav-row'}
                 aria-current={page.id === current ? 'page' : undefined}
+                style={{ '--page-rgb': pageTint(page.id) }}
                 onClick={() => {
                   onSelect(page.id)
                 }}
               >
-                <span class="s-nav-icon" style={{ '--page-rgb': pageTint(page.id) }}>
+                <span class="s-nav-icon" aria-hidden="true">
                   {ICONS[page.id]}
                 </span>
                 {page.label}
@@ -68,7 +71,18 @@ export function SettingsNav({ current, inShell, onSelect, onHome }: Props) {
           </div>
         ))}
       </nav>
-      <span class="s-version">SIRUS {APP_VERSION}</span>
+      <div class="s-nav-foot">
+        <span class="s-version">SIRUS {APP_VERSION}</span>
+        <button
+          type="button"
+          class="s-nav-link"
+          onClick={() => {
+            onSelect('about')
+          }}
+        >
+          Learn more
+        </button>
+      </div>
     </aside>
   )
 }

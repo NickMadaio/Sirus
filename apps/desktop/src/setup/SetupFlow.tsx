@@ -7,7 +7,15 @@ import { DoneStep } from './DoneStep.js'
 import { ModelsStep } from './ModelsStep.js'
 import { PermissionsStep } from './PermissionsStep.js'
 import { SearchStep } from './SearchStep.js'
-import { currentStep, dotsFor, initialFlow, isFirst, isLastStep, reduceFlow } from './setup-flow.js'
+import {
+  currentStep,
+  initialFlow,
+  isFirst,
+  isLastStep,
+  reduceFlow,
+  stepProgress,
+} from './setup-flow.js'
+import { Stepper } from './Stepper.js'
 import { messageOf } from './use-async.js'
 
 interface Props {
@@ -48,28 +56,6 @@ function StepBody({
   }
 }
 
-function Dots({
-  flow,
-  completed,
-}: {
-  readonly flow: ReturnType<typeof initialFlow>
-  readonly completed: readonly SetupStep[]
-}) {
-  return (
-    <ol class="setup-dots" aria-label="Progress">
-      {dotsFor(flow, completed).map((dot) => (
-        <li
-          key={dot.step}
-          class={`setup-dot setup-dot-${dot.status}`}
-          aria-current={dot.status === 'current' ? 'step' : undefined}
-        >
-          <span class="sr-only">{`${STEP_COPY[dot.step].title}${dot.status === 'done' ? ', done' : ''}`}</span>
-        </li>
-      ))}
-    </ol>
-  )
-}
-
 /** First-run setup: one step per screen, with Back, Skip and Continue, in the app's dark glass look. */
 export function SetupFlow({ client, status, rerun, startAt, onExit, onTryIt }: Props) {
   const [flow, setFlow] = useState(() => initialFlow(status.completedSteps, rerun, startAt))
@@ -78,6 +64,7 @@ export function SetupFlow({ client, status, rerun, startAt, onExit, onTryIt }: P
   const [busy, setBusy] = useState(false)
   const step = currentStep(flow)
   const copy = STEP_COPY[step]
+  const progress = stepProgress(flow)
 
   const advance = (): void => {
     setBusy(true)
@@ -117,14 +104,15 @@ export function SetupFlow({ client, status, rerun, startAt, onExit, onTryIt }: P
             <span class="star-dot" />
           </span>
           <span class="caption">Set up SIRUS</span>
-          <Dots flow={flow} completed={completed} />
           {rerun && (
             <button type="button" class="pill pill-quiet setup-close" onClick={onExit}>
               Close
             </button>
           )}
         </header>
+        <Stepper flow={flow} completed={completed} />
         <div class="setup-body">
+          <p class="setup-eyebrow">{`Step ${String(progress.position)} of ${String(progress.total)}`}</p>
           <h2 id="setup-title">{copy.title}</h2>
           <p class="setup-blurb">{copy.blurb}</p>
           <StepBody key={step} step={step} client={client} question={status.tryIt.question} />
@@ -188,6 +176,7 @@ export function SetupFlow({ client, status, rerun, startAt, onExit, onTryIt }: P
           )}
         </footer>
       </section>
+      <p class="private-line">Private by design. On-device at the core.</p>
     </div>
   )
 }

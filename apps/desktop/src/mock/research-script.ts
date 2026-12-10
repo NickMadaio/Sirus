@@ -235,6 +235,20 @@ export const researchScript: Script = async function* (ctx) {
     projectId: ctx.projectId,
   }
   yield { type: 'turn.state', state: 'working' }
+  // The orchestrator decided: the chip at the top of the turn shows who, where and how sure.
+  yield {
+    type: 'progress.note',
+    text: `Routed by tev1:0.8b → research on ${ctx.model} (82%)`,
+    routing: true,
+    route: {
+      by: 'decision',
+      decider: 'tev1:0.8b',
+      skill: 'research',
+      role: 'standard',
+      model: ctx.model,
+      confidence: 0.82,
+    },
+  }
   yield {
     type: 'plan.proposed',
     plan: {

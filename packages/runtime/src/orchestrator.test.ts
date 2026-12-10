@@ -204,6 +204,38 @@ describe('orchestrator on: the cold-model question', () => {
     expect(modelsCalled(t)).toEqual(['mid:9b'])
   })
 
+  it('falls back to the loaded model when the small role model is not installed', async () => {
+    const { t, started, events } = await run(
+      {
+        script: [say(ROUTER_ANSWER), say('Done.')],
+        models: [SMALL],
+        loaded: [loadedModel('m:4b', 16384)],
+        config: { roles: { small: 'qwen3.5:2b' } },
+      },
+      { text: UNSURE, orchestrator: true, ask: answerWith('keep') },
+    )
+    expect(started.model.name).toBe('m:4b')
+    expect(modelsCalled(t)).not.toContain('qwen3.5:2b')
+    expect(finalOf(events).ending).toBe('answered')
+  })
+
+  it('with nothing loaded and no model named, says so plainly (not a missing small-role model)', async () => {
+    await expect(
+      run(
+        {
+          script: [say('Done.')],
+          models: [SMALL],
+          loaded: [],
+          config: { roles: { small: 'qwen3.5:2b' } },
+        },
+        { text: UNSURE, orchestrator: true },
+      ),
+    ).rejects.toMatchObject({
+      code: 'model_not_found',
+      message: expect.stringMatching(/No model was chosen and none is loaded/) as unknown,
+    })
+  })
+
   it('uses a named model as it is, without picking another', async () => {
     const seen: AskRequest[] = []
     const { t } = await run(

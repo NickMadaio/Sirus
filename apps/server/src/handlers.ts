@@ -1,15 +1,21 @@
 import type {
+  SettingsPatch,
   AnswerBody,
   CreateProjectBody,
   CreateSkillBody,
+  PermissionRequestBody,
   RenameProjectBody,
   RouteName,
   Settings,
   StartTurnBody,
+  UnloadModelBody,
 } from '@sirus/app-api'
 import type { PermissionMode } from '@sirus/contracts'
 import type { AnswerPayload, SirusCore, StartTurnOptions } from '@sirus/runtime'
 import type { SecretStore } from '@sirus/platform'
+import { mergeSettings } from './settings-patch.js'
+import { TEST_BUDGET_MS, type OrchestratorService } from './orchestrator-service.js'
+import type { PullService } from './pull-service.js'
 import type { SetupService } from '@sirus/setup'
 import { HttpError } from './errors.js'
 import {
@@ -46,6 +52,10 @@ export interface HandlerDeps {
   readonly brain: BrainService
   /** SIRUS's own browser: status, download and removal. */
   readonly browser: BrowserService
+  /** The model download: one at a time, with progress. */
+  readonly pull: PullService
+  /** The orchestrator's decision model: status and a sample decision. */
+  readonly orchestrator: OrchestratorService
   /** The optional local search tools: status, download and removal. */
   readonly searchTools: SearchToolsService
   /** Where the user's search keys are kept (the OS keychain). */
@@ -58,10 +68,13 @@ const param = (input: RouteInput, name: string): string => input.params[name] ??
  * What the core takes for a turn: only the fields the caller set, and the orchestrator checkbox
  * (the turn's own value, else the app's setting).
  */
-export function toTurnOptions(body: StartTurnBody, orchestrator: boolean): StartTurnOptions {
+export function toTurnOptions(
+  body: StartTurnBody,
+  orchestrator: boolean | undefined,
+): StartTurnOptions {
   return {
     text: body.text,
-    orchestrator,
+    ...(orchestrator === undefined ? {} : { orchestrator }),
     ...(body.model === undefined ? {} : { model: body.model }),
     ...(body.numCtx === undefined ? {} : { numCtx: body.numCtx }),
     ...(body.callMode === undefined ? {} : { callMode: body.callMode }),
@@ -107,6 +120,8 @@ export function createHandlers(deps: HandlerDeps): Record<RouteName, Handler> {
     ...createSetupHandlers(deps.setup),
     ...createBrainHandlers(deps.brain),
     ...createSearchKeysHandlers(deps.secrets),
+    orchestrator: () => deps.orchestrator.info(),
+    orchestratorTest: () => deps.orchestrator.test(AbortSignal.timeout(TEST_BUDGET_MS)),
     browser: () => deps.browser.info(),
     browserInstall: () => deps.browser.install(),
     browserRemove: () => deps.browser.remove(),
@@ -115,13 +130,25 @@ export function createHandlers(deps: HandlerDeps): Record<RouteName, Handler> {
     searchToolsRemove: () => deps.searchTools.remove(),
     screenAccess: () => core.screenAccess(),
     screenAccessRequest: () => core.requestScreenAccess(),
+    computerPermissions: () => core.computerPermissions(),
+    computerPermissionRequest: (input) =>
+      core.requestComputerPermission((input.body as PermissionRequestBody).kind),
+    computerPermissionsReset: () => core.resetComputerPermissions(),
     health: async () => toApiHealth(await core.health(), version),
     models: async () => toApiModels(await core.models()),
     unloadModel: async (input) => {
-      const { model } = input.body as { model: string }
-      await core.unloadModel(model)
+      const { model, confirmed } = input.body as UnloadModelBody
+      await core.unloadModel(model, confirmed === true ? { confirmed } : undefined)
       return { unloaded: true, model }
     },
+    systemMemory: () => core.memoryStatus(),
+    loadModel: (input) => {
+      const { model, numCtx } = input.body as { model: string; numCtx?: number }
+      return core.loadModel(model, numCtx)
+    },
+    pullInfo: () => Promise.resolve(deps.pull.info()),
+    cancelPull: () => Promise.resolve(deps.pull.cancel()),
+    pullModel: (input) => Promise.resolve(deps.pull.start((input.body as { model: string }).model)),
     projects: async () => {
       const [projects, sessions] = await Promise.all([core.projects.list(), core.sessions.list()])
       return toApiProjects(projects, sessions)
@@ -184,5 +211,7 @@ export function createHandlers(deps: HandlerDeps): Record<RouteName, Handler> {
       toApiSkill(await core.skills.create(input.body as CreateSkillBody)),
     settings: () => settingsStore.load(),
     putSettings: (input) => settingsStore.save(input.body as Settings),
+    patchSettings: async (input) =>
+      settingsStore.save(mergeSettings(await settingsStore.load(), input.body as SettingsPatch)),
   }
 }

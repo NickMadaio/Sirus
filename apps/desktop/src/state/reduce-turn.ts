@@ -119,6 +119,9 @@ function applyEvent(view: TurnView, event: TurnEvent): TurnView {
     case 'progress.note':
       return {
         ...view,
+        // A note can say which model runs from here, or how the turn was routed.
+        ...(event.model === undefined ? {} : { model: event.model.name }),
+        ...(event.route === undefined ? {} : { route: event.route }),
         timeline: [
           ...view.timeline,
           {
@@ -126,6 +129,7 @@ function applyEvent(view: TurnView, event: TurnEvent): TurnView {
             seq: event.seq,
             text: event.text,
             ...(event.stepId === undefined ? {} : { stepId: event.stepId }),
+            ...(event.routing === true ? { routing: true as const } : {}),
           },
         ],
       }

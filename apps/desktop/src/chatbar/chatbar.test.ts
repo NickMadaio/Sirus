@@ -208,3 +208,40 @@ describe('ChatBar', () => {
     expect(document.querySelector('.cbar .bar-answer')).toBeNull()
   })
 })
+
+describe('ChatBar orchestrator switch', () => {
+  const openMenu = (): void => {
+    fireEvent.click(screen.getByRole('button', { name: 'Mode and options' }))
+  }
+
+  it('shows the saved or auto state, not always off, and says when it is not installed', async () => {
+    draw()
+    openMenu()
+    const row = await screen.findByRole('menuitemcheckbox', { name: /Orchestrator mode/ })
+    await waitFor(() => {
+      expect(row.textContent).toContain('Not installed — get it in Settings')
+    })
+    expect(row.getAttribute('aria-checked')).toBe('false')
+  })
+
+  it('saves a toggle as the setting, with only that key', async () => {
+    const core = createMockCore({ speed: Infinity })
+    await core.pullModel('tev1:0.8b')
+    await waitFor(
+      async () => {
+        expect((await core.orchestrator()).installed).toBe(true)
+      },
+      { timeout: 4000 },
+    )
+    const patch = vi.spyOn(core, 'patchSettings')
+    const store = createStore(core)
+    render(h(ChatBar, { store, initialSession: null }))
+    openMenu()
+    const row = await screen.findByRole('menuitemcheckbox', { name: /Orchestrator mode/ })
+    await waitFor(() => {
+      expect(row.getAttribute('aria-checked')).toBe('true')
+    })
+    fireEvent.click(row)
+    expect(patch).toHaveBeenCalledWith({ orchestrator: false })
+  })
+})

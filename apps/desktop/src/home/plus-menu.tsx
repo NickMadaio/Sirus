@@ -8,6 +8,8 @@ interface Props {
   readonly orchestrator: boolean
   readonly onSkill: (skill: Skill) => void
   readonly onOrchestrator: (on: boolean) => void
+  /** Why the switch cannot be used (the model is missing, Ollama is too old); it is then off and inert. */
+  readonly orchestratorNote?: string | undefined
   /** The user's skills that are on for this chat. The group is left out when there are none. */
   readonly userSkills?: readonly SkillInfo[]
   /** The user skill picked for the next message. */
@@ -95,11 +97,13 @@ export function PlusMenu({
   orchestrator,
   onSkill,
   onOrchestrator,
+  orchestratorNote,
   userSkills = [],
   userSkill,
   onUserSkill,
   onOpen,
 }: Props) {
+  const blocked = orchestratorNote !== undefined
   const menu = useAnchoredMenu({
     items: ROW,
     selected: (el) =>
@@ -175,17 +179,23 @@ export function PlusMenu({
               type="button"
               role="menuitemcheckbox"
               tabIndex={-1}
-              aria-checked={orchestrator}
+              aria-checked={orchestrator && !blocked}
+              aria-disabled={blocked}
               class="opt"
               onClick={() => {
-                onOrchestrator(!orchestrator)
+                if (!blocked) onOrchestrator(!orchestrator)
               }}
             >
               <span class="opt-text">
                 <span class="opt-name">Orchestrator mode</span>
-                <span class="opt-meta">Split big jobs across helpers</span>
+                <span class="opt-meta">
+                  {orchestratorNote ?? 'A small model picks the skill and model'}
+                </span>
               </span>
-              <span class={orchestrator ? 'switch switch-on' : 'switch'} aria-hidden="true" />
+              <span
+                class={orchestrator && !blocked ? 'switch switch-on' : 'switch'}
+                aria-hidden="true"
+              />
             </button>
           </li>
         </ul>

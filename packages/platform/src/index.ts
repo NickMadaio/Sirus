@@ -23,3 +23,4 @@ export {
   type SecretCacheOptions,
   type SecretStore,
 } from './secrets.js'
+export { availableMemoryBytes, parseVmStat, type AvailableMemoryInput } from './memory.js'

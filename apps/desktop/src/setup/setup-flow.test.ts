@@ -9,6 +9,7 @@ import {
   isLastStep,
   reduceFlow,
   startIndex,
+  stepProgress,
 } from './setup-flow.js'
 
 describe('the setup flow state machine', () => {
@@ -69,5 +70,26 @@ describe('opening at a chosen step', () => {
   it('falls back to the usual start without one', () => {
     expect(initialFlow(['models'], false).index).toBe(1)
     expect(initialFlow(['models'], true).index).toBe(0)
+  })
+})
+
+describe('stepProgress', () => {
+  it('counts from step 1 and starts the bar empty', () => {
+    expect(stepProgress({ index: 0 })).toEqual({
+      position: 1,
+      total: FLOW_STEPS.length,
+      percent: 0,
+    })
+  })
+
+  it('reaches 100 percent on the last step', () => {
+    const last = stepProgress({ index: FLOW_STEPS.length - 1 })
+    expect(last.position).toBe(FLOW_STEPS.length)
+    expect(last.percent).toBe(100)
+  })
+
+  it('stays inside the flow for an out-of-range index', () => {
+    expect(stepProgress({ index: -4 }).position).toBe(1)
+    expect(stepProgress({ index: 99 }).position).toBe(FLOW_STEPS.length)
   })
 })

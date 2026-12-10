@@ -4,6 +4,7 @@ import {
   isTerminalTurnState,
   isSirusError,
   type EventStamper,
+  type RouteRecord,
   type Question,
   type RunTurn,
   type TurnDeps,
@@ -12,7 +13,7 @@ import {
   type TurnInput,
   type TurnStats,
 } from '@sirus/contracts'
-import { LOAD_CHOICE_ID } from './cold-model.js'
+import { CANCEL_CHOICE_ID, LOAD_CHOICE_ID } from './cold-model.js'
 import {
   escalationNote,
   shouldEscalate,
@@ -30,8 +31,16 @@ export interface Attempt {
 /** A question that, answered yes, switches the turn to another attempt. */
 export interface Offer {
   readonly question: Question
-  /** The attempt to run on a yes; `undefined` if it cannot be set up now. */
-  accept(): Promise<Attempt | undefined>
+  /**
+   * The attempt to run on a yes; `undefined` if it cannot be set up now. A throw is reported to
+   * the user as a note with its message. `signal` is the turn's: cancelling the turn aborts it.
+   */
+  accept(signal?: AbortSignal): Promise<Attempt | undefined>
+  /**
+   * Nothing else can run: the turn's first attempt is only a stand-in. Anything but a yes that
+   * works ends the turn instead of running it.
+   */
+  readonly required?: boolean
 }
 
 export interface RoutedPlan {
@@ -39,6 +48,10 @@ export interface RoutedPlan {
   readonly first: Attempt
   /** Progress notes shown before the run starts (why a model was not used). */
   readonly notes?: readonly string[]
+  /** The line saying how the turn was routed by the decision model, shown before the notes. */
+  readonly routeNote?: string
+  /** The same routing, as data, for the chip at the top of the turn. */
+  readonly route?: RouteRecord
   /** Asked before the first run, when the chosen model is not loaded. */
   readonly cold?: Offer
   /**
@@ -84,6 +97,10 @@ const isEnding = (event: TurnEvent): boolean =>
   event.type === 'final' || (event.type === 'turn.state' && isTerminalTurnState(event.state))
 
 const note = (ctx: Ctx, text: string): TurnEvent => ctx.stamp({ type: 'progress.note', text })
+
+/** A note that also says which model runs from here on, so every surface shows the real one. */
+const modelNote = (ctx: Ctx, text: string, attempt: Attempt): TurnEvent =>
+  ctx.stamp({ type: 'progress.note', text, model: attempt.input.model })
 
 /** Sum two runs' stats: a retried turn reports the work of both. */
 function addStats(a: TurnStats, b: TurnStats): TurnStats {
@@ -156,6 +173,9 @@ async function* putOffer(
   try {
     const answer = await askQuestion(ask, offer.question, signal)
     yield ctx.stamp({ type: 'question.answered', answer })
+    if (answer.source === 'user' && answer.choiceId === CANCEL_CHOICE_ID) {
+      return { cancelled: true }
+    }
     accepted = answer.source === 'user' && answer.choiceId === LOAD_CHOICE_ID
   } catch (error) {
     if (signal.aborted || (isSirusError(error) && error.code === 'cancelled')) {
@@ -163,7 +183,14 @@ async function* putOffer(
     }
   }
   yield ctx.stamp({ type: 'turn.state', state: 'working' })
-  return { cancelled: false, attempt: accepted ? await offer.accept() : undefined }
+  if (!accepted) return { cancelled: false, attempt: undefined }
+  try {
+    return { cancelled: false, attempt: await offer.accept(signal) }
+  } catch (error) {
+    if (signal.aborted) return { cancelled: true }
+    yield note(ctx, error instanceof Error ? error.message : String(error))
+  }
+  return { cancelled: false, attempt: undefined }
 }
 
 function* cancelledEnd(ctx: Ctx): Generator<TurnEvent, void> {
@@ -199,6 +226,14 @@ function* opening(ctx: Ctx): Generator<TurnEvent> {
     ...(input.userSkill === undefined ? {} : { userSkill: input.userSkill }),
   })
   yield ctx.stamp({ type: 'turn.state', state: 'working' })
+  if (ctx.plan.routeNote !== undefined) {
+    yield ctx.stamp({
+      type: 'progress.note',
+      text: ctx.plan.routeNote,
+      routing: true,
+      ...(ctx.plan.route === undefined ? {} : { route: ctx.plan.route }),
+    })
+  }
   for (const text of ctx.plan.notes ?? []) yield note(ctx, text)
 }
 
@@ -249,18 +284,19 @@ export async function* runRouted(plan: RoutedPlan, run: RunTurn): AsyncGenerator
     ...(first.input.parentId === undefined ? {} : { parentId: first.input.parentId }),
   })
   const ctx: Ctx = { plan, run, stamp }
-  const opened = plan.cold !== undefined || (plan.notes?.length ?? 0) > 0
+  const opened =
+    plan.cold !== undefined || plan.routeNote !== undefined || (plan.notes?.length ?? 0) > 0
   let attempt = first
   if (opened) yield* opening(ctx)
   if (plan.cold !== undefined) {
     const result = yield* putOffer(ctx, first, plan.cold)
-    if (result.cancelled) {
+    if (result.cancelled || (plan.cold.required === true && result.attempt === undefined)) {
       yield* cancelledEnd(ctx)
       return
     }
     if (result.attempt !== undefined) {
       attempt = result.attempt
-      yield note(ctx, `Using ${attempt.input.model.name}.`)
+      yield modelNote(ctx, `Using ${attempt.input.model.name}.`, attempt)
     }
   }
   const relayed = yield* relay(ctx, attempt, {
@@ -269,7 +305,7 @@ export async function* runRouted(plan: RoutedPlan, run: RunTurn): AsyncGenerator
   })
   const retry = yield* suggestRetry(ctx, attempt, relayed)
   if (retry !== undefined && retry !== 'cancelled') {
-    yield note(ctx, `Retrying with ${retry.input.model.name}.`)
+    yield modelNote(ctx, `Retrying with ${retry.input.model.name}.`, retry)
     const carry = finalStats(relayed.held)
     yield* relay(ctx, retry, {
       skipStart: true,

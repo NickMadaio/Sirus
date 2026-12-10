@@ -50,10 +50,39 @@ export function cancelled(state: LoopState, reason?: string): Outcome {
   return { ending: 'cancelled', summary: `Cancelled${why}. ${doneSoFar(state.ran)}` }
 }
 
+/** Which model the turn ran on and the window it asked for: what a context error is about. */
+export interface ModelWindow {
+  readonly model: string
+  readonly numCtx: number
+  /** There was no earlier chat: the prompt was the instructions, the tools and one message. */
+  readonly firstMessage: boolean
+}
+
+const thousands = (n: number): string => n.toLocaleString('en-US')
+
+/**
+ * The runtime's "prompt is longer than the context" in plain words: which model, how much
+ * window, and what to do. It never says the chat is too long unless there was a chat.
+ */
+function plainContextError(error: SirusError, window: ModelWindow): SirusError {
+  const what = window.firstMessage
+    ? 'the instructions, the tools and your message'
+    : 'the instructions, the tools and this chat'
+  const message =
+    `${window.model} could not take this request: its context is ${thousands(window.numCtx)} tokens, ` +
+    `and ${what} do not fit in that. Pick a model with a longer context, or get one from ` +
+    'Suggested models in Settings › Models.'
+  return new SirusError('context_overflow', message, {
+    details: { ...(error.details ?? {}), ...window, runtimeSaid: error.message },
+  })
+}
+
 /** Turn anything thrown into an outcome: abort and `cancelled` mean cancelled, the rest failed. */
-export function outcomeFromError(error: unknown, state: LoopState): Outcome {
+export function outcomeFromError(error: unknown, state: LoopState, window?: ModelWindow): Outcome {
   const sirus = toSirusError(error)
-  return sirus.code === 'cancelled' ? cancelled(state) : failed(state, sirus)
+  if (sirus.code === 'cancelled') return cancelled(state)
+  const overflow = sirus.code === 'context_overflow' && window !== undefined
+  return failed(state, overflow ? plainContextError(sirus, window) : sirus)
 }
 
 const PARTIAL_CHARS = 200

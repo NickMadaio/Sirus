@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { LoadedModel } from '@sirus/contracts'
 import {
   DEFAULT_KV_BYTES_PER_TOKEN,
+  checkFit,
   LOAD_OVERHEAD_BYTES,
   checkMemoryForLoad,
   estimateLoadBytes,
@@ -81,5 +82,32 @@ describe('checkMemoryForLoad', () => {
     })
     expect(result.freeBytes).toBe(15 * GIB)
     expect(result.ok).toBe(true)
+  })
+})
+
+describe('checkFit', () => {
+  const GIB_ = 1024 ** 3
+  const base = { budgetBytes: 12 * GIB_, loadedVramBytes: 2 * GIB_, availableBytes: 10 * GIB_ }
+
+  it('fits when both the budget and the free RAM have room', () => {
+    const result = checkFit({ ...base, neededBytes: 6 * GIB_ })
+    expect(result.fits).toBe(true)
+    expect(result.roomBytes).toBe(8.5 * GIB_)
+  })
+
+  it('is limited by the budget left after the loaded models', () => {
+    const result = checkFit({ ...base, neededBytes: 11 * GIB_, availableBytes: 64 * GIB_ })
+    expect(result).toMatchObject({ fits: false, roomBytes: 10 * GIB_, budgetLeftBytes: 10 * GIB_ })
+  })
+
+  it('is limited by free RAM less the 1.5 GiB margin', () => {
+    const result = checkFit({ ...base, neededBytes: 9 * GIB_ })
+    expect(result.fits).toBe(false)
+    expect(result.ramLeftBytes).toBe(8.5 * GIB_)
+  })
+
+  it('never goes below zero when little is free', () => {
+    const result = checkFit({ ...base, neededBytes: 1, availableBytes: 1 * GIB_ })
+    expect(result).toMatchObject({ fits: false, roomBytes: 0 })
   })
 })

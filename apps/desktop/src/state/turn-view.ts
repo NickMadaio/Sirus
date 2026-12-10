@@ -3,6 +3,7 @@ import type {
   Artifact,
   PermissionMode,
   Plan,
+  RouteRecord,
   Question,
   Source,
   TurnEnding,
@@ -36,6 +37,8 @@ export interface NoteView {
   readonly seq: number
   readonly text: string
   readonly stepId?: string
+  /** The line saying how the turn was routed: drawn quieter than the other notes. */
+  readonly routing?: true
 }
 
 export interface SubtaskView {
@@ -76,6 +79,8 @@ export interface TurnView {
   /** How much the turn asked first (from `turn.started`). */
   readonly permissionMode?: PermissionMode | undefined
   readonly model: string
+  /** How the turn was routed (from the routing note), for the chip at the top. */
+  readonly route?: RouteRecord | undefined
   readonly startedAt: string
   readonly state: TurnState
   readonly plan: Plan | null

@@ -410,8 +410,21 @@ export function createScriptedCore(options: ScriptedCoreOptions = {}): ScriptedC
     models: () => Promise.resolve({ models: [], errors: [] }),
     unloadModel: () =>
       Promise.reject(new SirusError('unsupported', 'No unload in the scripted core.')),
+    memoryStatus: () =>
+      Promise.reject(new SirusError('unsupported', 'No memory view in the scripted core.')),
+    loadModel: () => Promise.reject(new SirusError('unsupported', 'No load in the scripted core.')),
+    decisionStatus: () => ({ kind: 'idle' as const }),
+    warmDecisionModel: () => Promise.resolve({ kind: 'idle' as const }),
+    pullModel: () => {
+      throw new SirusError('unsupported', 'No pull in the scripted core.')
+    },
     screenAccess: () => Promise.resolve({ status: 'unavailable' as const }),
     requestScreenAccess: () => Promise.resolve({ status: 'unavailable' as const }),
+    computerPermissions: () => Promise.resolve({ status: 'unavailable' as const, reason: 'off' }),
+    requestComputerPermission: () =>
+      Promise.resolve({ status: 'unavailable' as const, reason: 'off' }),
+    resetComputerPermissions: () =>
+      Promise.resolve({ status: 'unavailable' as const, reason: 'off' }),
     health: () =>
       Promise.resolve({
         ok: true,

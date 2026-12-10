@@ -50,3 +50,10 @@ export const ArrowUpRightIcon = (p: IconProps) => (
     <path d="M5 11 11 5M6 5h5v5" />
   </Svg>
 )
+export const AccessibilityIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="8" cy="8" r="6" />
+    <circle cx="8" cy="5.2" r="0.9" />
+    <path d="M4.8 7h6.4M8 7.2v2.2M6.4 11.4 8 9.4l1.6 2" />
+  </Svg>
+)

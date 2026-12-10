@@ -8,9 +8,17 @@ const BY_CODE: Readonly<Record<string, { readonly title: string; readonly hint: 
     title: 'Not enough memory for this model',
     hint: 'Close other apps or pick a smaller model.',
   },
+  load_refused: {
+    title: "That model isn't loaded",
+    hint: 'Load it from the model list, or pick a model that is loaded.',
+  },
+  wont_fit: {
+    title: "That model won't fit in memory",
+    hint: 'Pick a smaller model, or close an app that holds one in memory.',
+  },
   context_overflow: {
-    title: 'This chat is too long for the model',
-    hint: 'Start a new chat to continue.',
+    title: "The model's context is too small",
+    hint: 'Pick a model with a longer context, or start a new chat if this one is long.',
   },
   timeout: { title: 'The model took too long', hint: 'Try again, or pick a faster model.' },
 }

@@ -1,5 +1,5 @@
 import { SirusError, type SirusErrorCode } from '@sirus/contracts'
-import { LoadRefusedError } from '@sirus/runtime'
+import { LoadRefusedError, WontFitError } from '@sirus/runtime'
 import { ZodError } from 'zod'
 
 /** A failure the HTTP layer reports as `{ error: { code, message } }`. */
@@ -36,7 +36,8 @@ const NOT_FOUND = /^No (session|project|running turn)\b/
 const NOT_WAITING = /\bnot waiting\b|^Nothing to confirm/
 
 function fromValidation(error: SirusError): HttpError {
-  const details = error.details as { conflict?: unknown } | undefined
+  const details = error.details as { conflict?: unknown; needsConfirm?: unknown } | undefined
+  if (details?.needsConfirm === true) return new HttpError(409, 'needs_confirm', error.message)
   if (details?.conflict === true) return new HttpError(409, 'conflict', error.message)
   if (NOT_FOUND.test(error.message)) return new HttpError(404, 'not_found', error.message)
   if (NOT_WAITING.test(error.message)) return new HttpError(409, 'conflict', error.message)
@@ -57,6 +58,7 @@ export function describeZodError(error: ZodError): string {
 export function toHttpError(error: unknown): HttpError {
   if (error instanceof HttpError) return error
   if (error instanceof ZodError) return new HttpError(400, 'bad_request', describeZodError(error))
+  if (error instanceof WontFitError) return new HttpError(409, 'wont_fit', error.message)
   if (error instanceof LoadRefusedError) return new HttpError(409, 'load_refused', error.message)
   if (error instanceof SirusError) {
     if (error.code === 'validation') return fromValidation(error)

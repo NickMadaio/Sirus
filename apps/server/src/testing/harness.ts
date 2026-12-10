@@ -10,6 +10,7 @@ import {
   type EventSourceLike,
   type Settings,
 } from '@sirus/app-api'
+import type { SirusCore } from '@sirus/runtime'
 import type { SetupDeps, SetupService } from '@sirus/setup'
 import { createBrainService, type BrainService } from '../brain-service.js'
 import { createBrowserService, type BrowserService } from '../browser-service.js'
@@ -26,7 +27,6 @@ export const DEV_ORIGIN = 'http://localhost:5173'
 
 export const DEFAULT_SETTINGS: Settings = {
   runtime: { kind: 'ollama', baseUrl: 'http://127.0.0.1:11434' },
-  orchestrator: false,
   search: { ddgs: true },
   shortcut: DEFAULT_SHORTCUT,
   workspaceRoots: [],
@@ -67,6 +67,8 @@ export interface TestServerOptions {
   readonly searchToolsFetch?: (url: string) => Promise<Response>
   /** False to act like a system with no keychain support. */
   readonly secretsSupported?: boolean
+  /** Serve this core (a real one around a fake Ollama) in place of the fake core. */
+  readonly serve?: SirusCore
 }
 
 /** `EventSource` over `fetch`, enough for the client's stream (Node has none). */
@@ -158,7 +160,7 @@ export async function startTestServer(options: TestServerOptions = {}): Promise<
   const searchTools = createSearchToolsService({ settings: store, manager: searchToolsManager })
   const secrets = createFakeSecrets(options.secretsSupported !== false)
   const server = createAppServer({
-    core,
+    core: options.serve ?? core,
     settingsStore: store,
     setup,
     brain,

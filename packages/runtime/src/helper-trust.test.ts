@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ExecResult } from '@sirus/platform'
-import { checkHelperTrust, type TrustDeps } from './helper-trust.js'
+import { cachedTrust, checkHelperTrust, type Trust, type TrustDeps } from './helper-trust.js'
 
 const UID = 501
 const FILE =
@@ -128,5 +128,53 @@ describe('helper trust', () => {
     const { value, calls } = deps({ [plain]: { kind: 'file', mode: 0o755 } })
     await checkHelperTrust(plain, value)
     expect(calls[0]?.[3]).toBe(plain)
+  })
+})
+
+describe('cachedTrust', () => {
+  const setup = (results: Trust[]) => {
+    let runs = 0
+    let stamp: string | undefined = 'a'
+    const check = cachedTrust(
+      () => {
+        runs += 1
+        return Promise.resolve(
+          results[Math.min(runs - 1, results.length - 1)] ?? { ok: true as const },
+        )
+      },
+      () => stamp,
+    )
+    return { check, runs: () => runs, setStamp: (s: string | undefined) => (stamp = s) }
+  }
+
+  it('checks a helper once while its file is unchanged', async () => {
+    const t = setup([{ ok: true }])
+    await t.check('/h')
+    await t.check('/h')
+    expect(t.runs()).toBe(1)
+  })
+
+  it('checks again when the file changes or the stamp cannot be read', async () => {
+    const t = setup([{ ok: true }])
+    await t.check('/h')
+    t.setStamp('b')
+    await t.check('/h')
+    t.setStamp(undefined)
+    await t.check('/h')
+    await t.check('/h')
+    expect(t.runs()).toBe(4)
+  })
+
+  it('never remembers a refusal', async () => {
+    const t = setup([{ ok: false, reason: 'x' }, { ok: true }])
+    expect(await t.check('/h')).toEqual({ ok: false, reason: 'x' })
+    expect(await t.check('/h')).toEqual({ ok: true })
+    expect(t.runs()).toBe(2)
+  })
+
+  it('shares one check between callers that overlap', async () => {
+    const t = setup([{ ok: true }])
+    await Promise.all([t.check('/h'), t.check('/h'), t.check('/h')])
+    expect(t.runs()).toBe(1)
   })
 })

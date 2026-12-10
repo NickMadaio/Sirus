@@ -77,6 +77,44 @@ describe('setup service: models', () => {
     expect(result.starterSet?.label.toLowerCase()).toContain('example')
   })
 
+  it('has no built-in model: nothing named in the answer but suggestions and the orchestrator', async () => {
+    const result = await createSetupService(
+      testDeps({ fetch: routedFetch(up), totalMemBytes: 16 * GIB }),
+    ).models()
+    expect(Object.keys(result)).not.toContain('builtin')
+  })
+
+  it('keeps suggesting models after some are installed, marking the installed ones', async () => {
+    const result = await createSetupService(
+      testDeps({
+        fetch: routedFetch(up),
+        totalMemBytes: 16 * GIB,
+        createProvider: () =>
+          fakeProvider({ models: [modelInfo('qwen3.5:4b')], loaded: [loadedModel('qwen3.5:4b')] }),
+      }),
+    ).models()
+    const four = result.starterSet?.models.find((m) => m.name === 'qwen3.5:4b')
+    expect(four?.installed).toBe(true)
+    expect(result.starterSet?.models.some((m) => !m.installed)).toBe(true)
+  })
+
+  it("offers SIRUS's orchestrator (the 0.8b on every machine) until installed", async () => {
+    const small = await createSetupService(
+      testDeps({ fetch: routedFetch(up), totalMemBytes: 16 * GIB }),
+    ).models()
+    expect(small.orchestrator).toMatchObject({ name: 'tev1:0.8b', installed: false })
+    expect(small.orchestrator?.approxMb).toBeGreaterThan(0)
+    // A big machine gets the same one: the 4b is only ever the user's own choice.
+    const big = await createSetupService(
+      testDeps({
+        fetch: routedFetch(up),
+        totalMemBytes: 32 * GIB,
+        createProvider: () => fakeProvider({ models: [modelInfo('tev1:0.8b')], loaded: [] }),
+      }),
+    ).models()
+    expect(big.orchestrator).toMatchObject({ name: 'tev1:0.8b', installed: true })
+  })
+
   it('lists installed models with their probe state', async () => {
     const store = (dir: string) => createProfileStore(dataDirs(dir).profiles)
     const deps = testDeps({
@@ -96,7 +134,7 @@ describe('setup service: models', () => {
     expect(by['a:1b']).toMatchObject({ loaded: true, probe: 'idle', embedding: false })
     expect(by['b:3b']).toMatchObject({ loaded: false, probe: 'probed' })
     expect(by['embed:s']?.embedding).toBe(true)
-    expect(result.starterSet).toBeUndefined()
+    expect(result.starterSet?.models.map((m) => m.installed)).toContain(false)
   })
 
   it('switches to a detected runtime and saves it', async () => {

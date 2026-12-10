@@ -18,6 +18,12 @@ export interface DefaultProfileInputs {
   readonly thinkingCapable?: boolean
 }
 
+/** The context a model is run at when nothing else says: its tier's default. */
+export function defaultNumCtx(info: ModelInfo): number {
+  return TIER_DEFAULTS[deriveTier({ parameterSize: info.parameterSize, sizeBytes: info.sizeBytes })]
+    .numCtx
+}
+
 function notRun(id: ProbeTestId): ProbeTestResult {
   return { id, name: id, pass: null, measure: {}, notes: ['not probed: default profile'] }
 }
@@ -30,7 +36,7 @@ function notRun(id: ProbeTestId): ProbeTestResult {
 export function createDefaultProfile(inputs: DefaultProfileInputs): ModelProfile {
   const { info } = inputs
   const tier = deriveTier({ parameterSize: info.parameterSize, sizeBytes: info.sizeBytes })
-  const numCtx = TIER_DEFAULTS[tier].numCtx
+  const numCtx = defaultNumCtx(info)
   const tests = Object.fromEntries(PROBE_TEST_IDS.map((id) => [id, notRun(id)])) as Record<
     ProbeTestId,
     ProbeTestResult

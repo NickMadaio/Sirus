@@ -6,6 +6,7 @@ import { isRunning } from '../state/turn-view.js'
 import { bridge } from '../ui/bridge.js'
 import { ErrorNote } from '../ui/ErrorNote.js'
 import { keyIntent } from '../ui/keys.js'
+import { useOrchestratorSwitch } from '../home/use-orchestrator-switch.js'
 import { fitTextarea } from './autogrow.js'
 import { BarAnswer } from './BarAnswer.js'
 import { BarField } from './BarField.js'
@@ -39,6 +40,7 @@ export function ChatBar({
   const [text, setText] = useState('')
   const [skill, setSkill] = useState<Skill>('auto')
   const [orchestrator, setOrchestrator] = useState<boolean | undefined>(undefined)
+  const orchestratorSwitch = useOrchestratorSwitch(store)
   const sending = useRef(false)
   const input = useRef<HTMLTextAreaElement>(null)
   const sessionId = store.selectedId.value
@@ -54,6 +56,11 @@ export function ChatBar({
     input.current?.focus()
     return store.connect()
   }, [store, initialSession])
+
+  // The setting changed (Settings, or this menu once saved): follow it, drop the local override.
+  useEffect(() => {
+    setOrchestrator(undefined)
+  }, [orchestratorSwitch.on])
 
   useLayoutEffect(() => {
     const field = input.current
@@ -117,12 +124,16 @@ export function ChatBar({
         <BarField
           text={text}
           skill={skill}
-          orchestrator={orchestrator ?? false}
+          orchestrator={orchestrator ?? orchestratorSwitch.on}
+          orchestratorNote={orchestratorSwitch.note}
           running={running}
           inputRef={input}
           onText={setText}
           onSkill={setSkill}
-          onOrchestrator={setOrchestrator}
+          onOrchestrator={(on) => {
+            setOrchestrator(on)
+            orchestratorSwitch.save(on)
+          }}
           onSubmit={() => void submit()}
           onStop={() => {
             if (turn !== null) void store.cancel(turn.turnId)

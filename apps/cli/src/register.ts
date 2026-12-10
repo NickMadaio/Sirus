@@ -2,6 +2,11 @@ import type { Command } from 'commander'
 import { chatCommand } from './commands/chat.js'
 import { buildContext, type CommandContext, type GlobalOptions } from './commands/context.js'
 import { modelsCommand } from './commands/models.js'
+import {
+  modelsLoadCommand,
+  modelsPullCommand,
+  modelsUnloadCommand,
+} from './commands/models-load.js'
 import { probeCommand } from './commands/probe.js'
 import { setupCommand } from './commands/setup.js'
 import { sessionsListCommand, sessionsShowCommand } from './commands/sessions.js'
@@ -37,6 +42,33 @@ export function registerCommands(
     .option('--json', 'machine-readable output')
     .action(async (options: { json?: boolean }, command: Command) => {
       await modelsCommand(contextFor(command, io, makeEnv), options)
+    })
+
+  const models = program.commands.find((entry) => entry.name() === 'models')
+  models
+    ?.command('load')
+    .description('load an installed model into memory, if it fits')
+    .argument('<model>', 'model name, as listed by "sirus models"')
+    .option(
+      '--num-ctx <tokens>',
+      'context window to load at (default: the tier default for the model)',
+    )
+    .action(async (model: string, options: { numCtx?: string }, command: Command) => {
+      await modelsLoadCommand(contextFor(command, io, makeEnv), model, options)
+    })
+  models
+    ?.command('unload')
+    .description('explains that unloading is done from the SIRUS app')
+    .argument('<model>', 'model name, as listed by "sirus models"')
+    .action(async (model: string, _options: unknown, command: Command) => {
+      await modelsUnloadCommand(contextFor(command, io, makeEnv), model)
+    })
+  models
+    ?.command('pull')
+    .description('download a model')
+    .argument('<model>', 'model name, like llama3.2:3b')
+    .action(async (model: string, _options: unknown, command: Command) => {
+      await modelsPullCommand(contextFor(command, io, makeEnv), model)
     })
 
   program

@@ -1,4 +1,5 @@
 import type { Settings, SetupModel, SetupModels } from '@sirus/app-api'
+import { decisionModelFor } from '@sirus/decision'
 import { createProfileStore } from '@sirus/models'
 import { dataDirs, summarizeModels, type ModelsReport } from '@sirus/runtime'
 import { createRuntimeProvider } from './provider.js'
@@ -57,12 +58,26 @@ export async function buildSetupModels(
   ])
   const anyReachable = runtimes.some((runtime) => runtime.reachable)
   const models = report.models.map((model) => toSetupModel(model, jobs))
+  const decision = decisionModelFor(settings.decisionModel)
   return {
     runtimes: [...runtimes],
     models,
+    ...(anyReachable && settings.runtime.kind === 'ollama'
+      ? {
+          orchestrator: {
+            ...decision,
+            installed: report.models.some((model) => model.name === decision.name),
+          },
+        }
+      : {}),
     ...(anyReachable ? {} : { install: { ...OLLAMA_INSTALL, steps: [...OLLAMA_INSTALL.steps] } }),
-    ...(anyReachable && models.length === 0
-      ? { starterSet: starterSetFor(deps.totalMemBytes) }
+    ...(anyReachable
+      ? {
+          starterSet: starterSetFor(
+            deps.totalMemBytes,
+            models.map((model) => model.name),
+          ),
+        }
       : {}),
     probing: jobs.running(),
   }

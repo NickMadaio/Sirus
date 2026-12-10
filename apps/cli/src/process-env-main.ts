@@ -1,4 +1,4 @@
-import { homedir, totalmem } from 'node:os'
+import { freemem, homedir, totalmem } from 'node:os'
 import { createInterface } from 'node:readline'
 import { randomIdGen, systemClock } from '@sirus/contracts'
 import { runTurn } from '@sirus/loop'
@@ -46,6 +46,7 @@ export function createProcessEnv(): CliEnv {
     cwd: process.cwd(),
     isTty: process.stdout.isTTY,
     totalMemBytes: totalmem(),
+    freeMemBytes: freemem,
     fetch: (url, init) => fetch(url, init),
     clock: systemClock,
     idGen: randomIdGen,

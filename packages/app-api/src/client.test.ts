@@ -75,6 +75,9 @@ describe('createAppClient requests', () => {
       'ollama',
     )
     expect(one.calls[1]?.init.method).toBe('PUT')
+    await client.patchSettings({ orchestrator: false })
+    expect(one.calls[2]?.init.method).toBe('PATCH')
+    expect(one.calls[2]?.init.body).toBe(JSON.stringify({ orchestrator: false }))
 
     const sessionFetch = fakeFetch(200, session)
     const sessions = createAppClient({ ...base, fetch: sessionFetch.fetch })

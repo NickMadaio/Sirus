@@ -11,11 +11,14 @@ import type {
   ProjectSummary,
   SessionSummary,
   Settings,
+  SettingsPatch,
   StartTurnBody,
   TurnEnvelope,
 } from './schemas.js'
 import type { BrainNotesQuery } from './brain-schemas.js'
 import type { BrowserInfo } from './browser-schemas.js'
+import type { LoadModelBody, PullInfo } from './model-schemas.js'
+import type { PermissionKind } from './screen-schemas.js'
 import type { SearchKeyProvider } from './search-keys-schemas.js'
 import type { SearchToolsInfo } from './search-tools-schemas.js'
 import type {
@@ -60,6 +63,8 @@ export interface StreamHandlers {
   readonly onBrowserStatus?: (info: BrowserInfo) => void
   /** The local search tools download moved on: progress, ready, failed or removed. */
   readonly onSearchToolsStatus?: (info: SearchToolsInfo) => void
+  /** The model download moved on: progress, done or failed. */
+  readonly onPullStatus?: (info: PullInfo) => void
 }
 
 type Out<Name extends RouteName> = z.output<(typeof ROUTES)[Name]['response']>
@@ -116,12 +121,32 @@ export interface SearchKeysClient {
 /** One method per endpoint; the UI codes against this, so a mock can stand in. */
 export interface AppClient {
   health(): Promise<Out<'health'>>
+  /** The decision model behind the orchestrator: which, installed or not, on or off. */
+  orchestrator(): Promise<Out<'orchestrator'>>
+  /** One sample decision (may load the model; only on the user's click). */
+  testOrchestrator(): Promise<Out<'orchestratorTest'>>
   /** Whether Screen Recording is allowed for SIRUS's helper (a check; no dialog). */
   screenAccess(): Promise<Out<'screenAccess'>>
   /** Raises the macOS Screen Recording prompt (only for the moment screen viewing is turned on). */
   requestScreenAccess(): Promise<Out<'screenAccessRequest'>>
+  /** Accessibility and Screen Recording as the helper sees them (a check; never a dialog). */
+  computerPermissions(): Promise<Out<'computerPermissions'>>
+  /** Raises the macOS dialog for one permission (what the Grant button does). */
+  requestComputerPermission(kind: PermissionKind): Promise<Out<'computerPermissionRequest'>>
+  /** Makes macOS forget SIRUS's grants so Grant starts clean (what "Reset and ask again" does). */
+  resetComputerPermissions(): Promise<Out<'computerPermissionsReset'>>
   models(): Promise<Out<'models'>>
-  unloadModel(model: string): Promise<Out<'unloadModel'>>
+  unloadModel(model: string, confirmed?: boolean): Promise<Out<'unloadModel'>>
+  /** Memory, the GPU budget, and every loaded model with who loaded it. */
+  systemMemory(): Promise<Out<'systemMemory'>>
+  /** Load an installed model if it fits. Rejects with 409 `wont_fit` when it would not. */
+  loadModel(body: LoadModelBody): Promise<Out<'loadModel'>>
+  /** Where the model download stands. */
+  pullInfo(): Promise<Out<'pullInfo'>>
+  /** Start a download (returns at once; watch `onPullStatus`). Only on the user's explicit click. */
+  pullModel(model: string): Promise<Out<'pullModel'>>
+  /** Stop the running download. */
+  cancelPull(): Promise<Out<'cancelPull'>>
   projects(): Promise<Out<'projects'>>
   createProject(body: CreateProjectBody): Promise<ProjectSummary>
   renameProject(id: string, name: string): Promise<ProjectSummary>
@@ -143,6 +168,8 @@ export interface AppClient {
   createSkill(body: CreateSkillBody): Promise<SkillInfo>
   settings(): Promise<Settings>
   putSettings(settings: Settings): Promise<Settings>
+  /** Save only these settings; the saved ones are the base, not a screen's copy of them. */
+  patchSettings(patch: SettingsPatch): Promise<Settings>
   readonly setup: SetupClient
   readonly brain: BrainClient
   readonly browser: BrowserClient
@@ -232,10 +259,21 @@ export function createAppClient(options: AppClientOptions): AppClient {
 
   return {
     health: () => call('health'),
+    orchestrator: () => call('orchestrator'),
+    testOrchestrator: () => call('orchestratorTest'),
     screenAccess: () => call('screenAccess'),
     requestScreenAccess: () => call('screenAccessRequest'),
+    computerPermissions: () => call('computerPermissions'),
+    requestComputerPermission: (kind) => call('computerPermissionRequest', { body: { kind } }),
+    resetComputerPermissions: () => call('computerPermissionsReset'),
     models: () => call('models'),
-    unloadModel: (model) => call('unloadModel', { body: { model } }),
+    unloadModel: (model, confirmed) =>
+      call('unloadModel', { body: confirmed === true ? { model, confirmed } : { model } }),
+    systemMemory: () => call('systemMemory'),
+    loadModel: (body) => call('loadModel', { body }),
+    pullInfo: () => call('pullInfo'),
+    pullModel: (model) => call('pullModel', { body: { model } }),
+    cancelPull: () => call('cancelPull'),
     projects: () => call('projects'),
     createProject: (body) => call('createProject', { body }),
     renameProject: (id, name) => call('renameProject', { params: { id }, body: { name } }),
@@ -257,6 +295,7 @@ export function createAppClient(options: AppClientOptions): AppClient {
     createSkill: (body) => call('createSkill', { body }),
     settings: () => call('settings'),
     putSettings: (settings) => call('putSettings', { body: settings }),
+    patchSettings: (patch) => call('patchSettings', { body: patch }),
     setup: {
       status: () => call('setupStatus'),
       completeStep: (step) => call('setupCompleteStep', { params: { step } }),
@@ -312,6 +351,7 @@ export function createAppClient(options: AppClientOptions): AppClient {
         onProjectChanged: handlers.onProjectChanged,
         onProjectRemoved: handlers.onProjectRemoved,
         onBrowserStatus: handlers.onBrowserStatus,
+        onPullStatus: handlers.onPullStatus,
         onSearchToolsStatus: handlers.onSearchToolsStatus,
       }),
   }

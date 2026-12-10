@@ -1,5 +1,6 @@
 import {
   CallModeSchema,
+  LocalModelNameSchema,
   ModelCapabilitiesSchema,
   ModelTierSchema,
   PermissionModeSchema,
@@ -59,16 +60,25 @@ export const ModelSummarySchema = z.object({
   family: z.string().min(1).optional(),
   capabilities: ModelCapabilitiesSchema,
   loaded: z.boolean(),
-  /** SIRUS itself loaded this model, so it may offer to unload it. Never true for another app's. */
+  /** SIRUS itself loaded this model, so it unloads without asking. Another app's needs a confirm. */
   ownedBySirus: z.boolean().default(false),
   contextLength: z.number().int().positive().optional(),
   /** Memory the loaded model holds, in bytes: what unloading it frees. */
   loadedBytes: Count.optional(),
   profile: ModelProfileSummarySchema.optional(),
+  /** For a model that is not loaded: what loading it takes and whether it fits right now. */
+  loadFit: z.object({ needsBytes: Count, fits: z.boolean() }).optional(),
 })
 export type ModelSummary = z.infer<typeof ModelSummarySchema>
 
-export const UnloadModelBodySchema = z.object({ model: z.string().min(1).max(256) })
+export const UnloadModelBodySchema = z.object({
+  model: z.string().min(1).max(256),
+  /**
+   * The user said yes to unloading a model another app loaded. Without it the server refuses
+   * such a model, so nothing automatic can free another app's memory.
+   */
+  confirmed: z.boolean().optional(),
+})
 export type UnloadModelBody = z.infer<typeof UnloadModelBodySchema>
 
 export const UnloadedSchema = z.object({ unloaded: z.literal(true), model: z.string() })
@@ -116,7 +126,13 @@ export const SettingsSchema = z.object({
     baseUrl: z.string(),
   }),
   defaultModel: z.string().optional(),
-  orchestrator: z.boolean(),
+  /**
+   * Orchestrator mode: a decision model picks the skill and model for each turn. Not set: on when
+   * the decision model is installed.
+   */
+  orchestrator: z.boolean().optional(),
+  /** The decision model, when the user wants one other than SIRUS's own pick. */
+  decisionModel: LocalModelNameSchema.optional(),
   search: z.object({
     searxngUrl: z.string().optional(),
     /** Use the local search tools (uv and ddgs) once installed. */
@@ -170,6 +186,10 @@ export const SettingsSchema = z.object({
   setup: SetupRecordSchema.optional(),
 })
 export type Settings = z.infer<typeof SettingsSchema>
+
+/** A change to some settings: the keys given replace the saved ones, the rest are left alone. */
+export const SettingsPatchSchema = SettingsSchema.partial()
+export type SettingsPatch = z.infer<typeof SettingsPatchSchema>
 
 export const DEFAULT_SHORTCUT = 'Control+Option+Space'
 

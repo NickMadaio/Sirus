@@ -79,7 +79,7 @@ describe('checkLoadSafety', () => {
   it('never lets allowLoad reload a loaded model at a context that would evict another app model', () => {
     const result = checkLoadSafety({
       ...base,
-      numCtx: 131072,
+      numCtx: 150000,
       loaded: [loadedModel('m:4b', 8192), loadedModel('big:30b', 8192)],
       totalMemBytes: 32 * GIB,
       allowLoad: true,
@@ -136,5 +136,28 @@ describe('checkLoadSafety', () => {
     if (result.proceed) throw new Error('expected a refusal')
     expect(result.refusal).toContain('big:30b')
     expect(result.refusal).not.toContain('SIRUS loaded')
+  })
+
+  describe('with the free memory known (the same fit check as the loader)', () => {
+    it('refuses a cold load that does not fit in free memory, even when allowed', () => {
+      const result = checkLoadSafety({
+        ...base,
+        info: modelInfo('big:14b', { sizeBytes: 14 * GIB }),
+        roster: [modelInfo('big:14b', { sizeBytes: 14 * GIB })],
+        allowLoad: true,
+        availableBytes: 6 * GIB,
+      })
+      expect(result).toMatchObject({ proceed: false, overridable: false, reason: 'not_allowed' })
+      expect(result.proceed ? '' : result.refusal).toMatch(/needs about .* GB.*only .* GB/)
+    })
+
+    it('lets a load through that fits, and does not check a model that is already loaded', () => {
+      expect(checkLoadSafety({ ...base, allowLoad: true, availableBytes: 40 * GIB })).toMatchObject(
+        { proceed: true },
+      )
+      expect(
+        checkLoadSafety({ ...base, loaded: [loadedModel('m:4b', 16384)], availableBytes: 1 }),
+      ).toEqual({ proceed: true, notice: undefined })
+    })
   })
 })

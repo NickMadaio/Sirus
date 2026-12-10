@@ -1,4 +1,6 @@
 import {
+  LoadRequestSchema,
+  SirusError,
   type ChatRequest,
   type IdGen,
   type ModelProvider,
@@ -10,6 +12,7 @@ import { type FetchLike, type HttpCall, requestJson, streamLines } from './http.
 import { mapOllamaStatus } from './ollama-errors.js'
 import { toLoadedModels, toModelDetails, toModelInfos } from './ollama-models.js'
 import { buildOllamaBody } from './ollama-request.js'
+import { pullProgress } from './ollama-pull.js'
 import { ollamaChunks } from './ollama-chunks.js'
 import { OllamaPs, OllamaShow, OllamaTags } from './ollama-wire.js'
 import { type Timeouts, resolveTimeouts } from './timeouts.js'
@@ -40,6 +43,9 @@ export function createOllamaProvider(options: OllamaProviderOptions): ModelProvi
   const doFetch: FetchLike = options.fetch ?? ((url, init) => fetch(url, init))
   const timeouts = resolveTimeouts(options.timeouts)
   const ids = options.ids ?? randomIdGen
+  // Loading and downloading are long by nature: they wait as long as a first chat token may.
+  const loadTimeouts: Timeouts = { ...timeouts, connectMs: timeouts.firstTokenMs }
+  const pullTimeouts: Timeouts = { ...timeouts, idleMs: timeouts.firstTokenMs }
 
   const call = (path: string, init: RequestInit, signal: AbortSignal | undefined): HttpCall => ({
     fetch: doFetch,
@@ -72,6 +78,40 @@ export function createOllamaProvider(options: OllamaProviderOptions): ModelProvi
     async showModel(name, signal) {
       const init = { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ model: name }) }
       return toModelDetails(name, await requestJson(call('/api/show', init, signal), OllamaShow))
+    },
+    async loadModel(load, signal) {
+      // One schema for every surface: 0 would unload, and a negative number other than -1 is not
+      // a keep-alive; the context must be in range too.
+      const checked = LoadRequestSchema.safeParse(load)
+      if (!checked.success) {
+        const detail = checked.error.issues.map(
+          (issue) => `${issue.path.join('.')}: ${issue.message}`,
+        )
+        throw new SirusError('validation', `A load needs a valid request (${detail.join('; ')}).`)
+      }
+      const init = {
+        method: 'POST',
+        headers: JSON_HEADERS,
+        body: JSON.stringify({
+          model: load.model,
+          prompt: '',
+          stream: false,
+          keep_alive: load.keepAliveSeconds,
+          options: { num_ctx: load.numCtx },
+        }),
+      }
+      // A cold load can take minutes: the wait is the first-byte limit, not the metadata one.
+      const slow = { ...call('/api/generate', init, signal), timeouts: loadTimeouts }
+      await requestJson(slow, OllamaUnloaded)
+    },
+    pullModel(name, signal) {
+      const init = {
+        method: 'POST',
+        headers: JSON_HEADERS,
+        body: JSON.stringify({ model: name, stream: true }),
+      }
+      const long = { ...call('/api/pull', init, signal), timeouts: pullTimeouts }
+      return pullProgress(streamLines(long))
     },
     async unloadModel(name, signal) {
       const init = {

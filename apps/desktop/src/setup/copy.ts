@@ -37,6 +37,3 @@ export const STEP_COPY: Readonly<
 
 export const PROBE_NOTE =
   'Probing learns what each model can do. SIRUS only probes models that are already loaded. To probe another one, you will be asked first.'
-
-export const DOWNLOAD_NOTE =
-  'SIRUS never downloads a model on its own. Copy a command and run it in a terminal when you want one.'

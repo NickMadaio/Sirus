@@ -10,6 +10,7 @@ import { createOwnership, probeModel } from '@sirus/models'
 import { cacheSecrets, createSecretStore, nodeExec } from '@sirus/platform'
 import { createBrainSource, createSirusCore, resolveSirusHome } from '@sirus/runtime'
 import { createSearchToolsManager } from '@sirus/search-tools'
+import { decisionModelFor } from '@sirus/decision'
 import { createSetupService, type SetupDeps } from '@sirus/setup'
 import { checkHost, createSearchLimits } from '@sirus/web'
 import { APP_ORIGINS, type ServerArgs } from './args.js'
@@ -99,8 +100,10 @@ export async function startServer(options: RunOptions): Promise<RunningServer> {
   // The scraper's daily count and bot-check block, and Tavily's cooldown, belong to the process:
   // a settings save rebuilds the core but must not reset them. They are kept in search-state.json.
   const searchLimits = createSearchLimits({ file: join(dataDir, 'search-state.json') })
+  const coreConfigFor = (settings: Parameters<typeof toCoreConfig>[0]) =>
+    toCoreConfig(settings, dataDir, env, home, decisionModelFor(settings.decisionModel).name)
   const build = (settings: Parameters<typeof toCoreConfig>[0]) => {
-    const config = toCoreConfig(settings, dataDir, env, home)
+    const config = coreConfigFor(settings)
     // The default workspace is made the first time a core needs it.
     if (settings.workspaceRoots.every((root) => root === '')) {
       mkdirSync(defaultWorkspace(home), { recursive: true })
@@ -125,8 +128,7 @@ export async function startServer(options: RunOptions): Promise<RunningServer> {
     },
     // First-run progress and the brain's path do not touch the running core: save them at once.
     affectsCore: (previous, next) =>
-      JSON.stringify(toCoreConfig(previous, dataDir, env, home)) !==
-      JSON.stringify(toCoreConfig(next, dataDir, env, home)),
+      JSON.stringify(coreConfigFor(previous)) !== JSON.stringify(coreConfigFor(next)),
     // A change waits for the running reply instead of racing it (see `createCoreSwitch`).
     guard: (work) => (holder.current === undefined ? work() : holder.current.whileIdle(work)),
     onSaved: (settings) => {
@@ -163,6 +165,7 @@ export async function startServer(options: RunOptions): Promise<RunningServer> {
     secrets,
     version: options.version,
     allowedOrigins: [...APP_ORIGINS, ...args.devOrigins],
+    runtimeFetch: (url, init) => fetch(url, init),
     logger: options.logger,
   })
   const { port, token } = await server.listen(args.port ?? 0)

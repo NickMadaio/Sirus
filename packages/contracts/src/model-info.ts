@@ -25,6 +25,8 @@ export const ModelInfoSchema = z.strictObject({
   family: z.string().min(1).optional(),
   parameterSize: z.string().min(1).optional(),
   quantization: z.string().min(1).optional(),
+  /** The runtime reports it as hosted elsewhere (a cloud model), not run on this machine. */
+  remote: z.boolean().optional(),
 })
 
 export type ModelInfo = Contract<typeof ModelInfoSchema>
@@ -65,6 +67,11 @@ export const ModelDetailsSchema = z.strictObject({
   capabilities: ModelCapabilitiesSchema,
   /** The context length the model was trained for, in tokens. */
   maxContext: z.number().int().positive(),
+  /**
+   * Bytes of KV cache one context token costs, worked out from the model's layers, KV heads and
+   * head size (16-bit cache). Absent when the runtime does not report the architecture.
+   */
+  kvBytesPerToken: z.number().positive().optional(),
 })
 
 export type ModelDetails = Contract<typeof ModelDetailsSchema>

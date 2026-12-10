@@ -8,7 +8,7 @@ export {
   writeSettingsFile,
 } from './settings-file.js'
 export { TRY_IT_QUESTION, statusOf, withSetupFinished, withStepCompleted } from './setup-state.js'
-export { STARTER_TIERS, STARTER_LABEL, OLLAMA_INSTALL, starterSetFor } from './starter-set.js'
+export { SUGGESTIONS, STARTER_LABEL, OLLAMA_INSTALL, starterSetFor } from './starter-set.js'
 export { detectRuntimes, runtimeAddresses, runtimeSettingsFor } from './runtime-detect.js'
 export { SCAN_EXPLANATION, defaultBrainPath, expandHome } from './brain-step.js'
 export { KEYS_NOTE, FALLBACK_NOTE } from './search-step.js'

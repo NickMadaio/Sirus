@@ -248,6 +248,41 @@ describe('settings to core config', () => {
     })
   })
 
+  it('passes the roles through as the user set them, with no built-in small role', () => {
+    expect(toCoreConfig(DEFAULT_SETTINGS, '/data', {}, '/h').roles).toBeUndefined()
+    const mixed = toCoreConfig(
+      { ...DEFAULT_SETTINGS, roles: { large: 'big:70b' } },
+      '/data',
+      {},
+      '/h',
+    )
+    expect(mixed.roles).toEqual({ large: 'big:70b' })
+  })
+
+  it('hands the core the decision model, on Ollama only', () => {
+    const config = toCoreConfig(DEFAULT_SETTINGS, '/data', {}, '/h', 'tev1:0.8b')
+    expect(config.decision).toEqual({ model: 'tev1:0.8b', warm: true })
+    const other = toCoreConfig(
+      {
+        ...DEFAULT_SETTINGS,
+        runtime: { kind: 'openai-compatible', baseUrl: 'http://127.0.0.1:1234' },
+      },
+      '/data',
+      {},
+      '/h',
+      'tev1:0.8b',
+    )
+    expect(other.decision).toBeUndefined()
+    expect(toCoreConfig(DEFAULT_SETTINGS, '/data', {}, '/h').decision).toBeUndefined()
+  })
+
+  it('warms the decision model unless the orchestrator is switched off', () => {
+    const off = { ...DEFAULT_SETTINGS, orchestrator: false }
+    expect(toCoreConfig(off, '/d', {}, '/h', 'tev1:0.8b').decision?.warm).toBe(false)
+    const on = { ...DEFAULT_SETTINGS, orchestrator: true }
+    expect(toCoreConfig(on, '/d', {}, '/h', 'tev1:0.8b').decision?.warm).toBe(true)
+  })
+
   it('passes the search switches to the core, on unless false', () => {
     const off = toCoreConfig(
       { ...DEFAULT_SETTINGS, search: { ddgs: true, cloudKeyless: false, browserFallback: false } },

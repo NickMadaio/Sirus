@@ -1,12 +1,27 @@
-import { SirusError, parseContract, toIsoTimestamp, type AskRequest } from '@sirus/contracts'
+import {
+  PullModelNameSchema,
+  SirusError,
+  parseContract,
+  toIsoTimestamp,
+  type AskRequest,
+  type PullProgress,
+  type SystemMemory,
+} from '@sirus/contracts'
 import { createOwnership, OWNERSHIP_POLL_MS, type Ownership } from '@sirus/models'
 import type { UndoResult } from '@sirus/tools'
 import { createActiveTurns } from './active-turns.js'
 import type { AnswerResult } from './answers.js'
 import { assemble, type Assembly, type SirusCoreDeps } from './assemble.js'
 import { SirusCoreConfigSchema, type SirusCoreConfig, type SirusCoreConfigInput } from './config.js'
+import { memoryStatus } from './memory-status.js'
+import { createDecisionWarmup, type WarmState } from './decision-warmup.js'
+import { createModelLoader, type LoadResult } from './model-loader.js'
 import { summarizeModels, type ModelsReport } from './models-summary.js'
-import type { ScreenAccessReport } from './computer-kit.js'
+import type {
+  ComputerPermissionsReport,
+  PermissionKind,
+  ScreenAccessReport,
+} from './computer-kit.js'
 import { createPendingAsks } from './pending-asks.js'
 import { createCoreSkills, type SirusCoreSkills } from './user-skills/core-skills.js'
 import { createCoreProjects, listProjectsWithCounts, requireProject } from './core-projects.js'
@@ -18,6 +33,8 @@ import {
 import { trackOwnership } from './owned-provider.js'
 import { createRosterCache, forgetMissing } from './roster-cache.js'
 import { appFolders, createInstalledApps } from './installed-apps.js'
+import { decisionDeps, decisionWarmBackend } from './decision-wiring.js'
+import { decisionLoadVia } from './decision-load.js'
 import { createRouting } from './routing.js'
 import { createSessionNotes } from './session-memory.js'
 import {
@@ -91,16 +108,42 @@ export interface SirusCore {
   undo(turnId?: string): Promise<UndoResult>
   models(): Promise<ModelsReport>
   /**
-   * Unload one model that SIRUS itself loaded, now. Refused (a `validation` error marked as a
-   * conflict) when SIRUS did not load it, when it is not loaded, when a turn is running, or when
-   * the runtime has nothing to unload. It never touches any other model.
+   * Unload one model now. Refused (a `validation` error marked as a conflict) when it is not
+   * loaded, when a turn is running, or when the runtime has nothing to unload. A model SIRUS did
+   * not load is refused too, unless the user confirmed it (`confirmed: true`). Nothing in SIRUS
+   * sets that flag by itself. It never touches any other model.
    */
-  unloadModel(name: string): Promise<void>
+  unloadModel(name: string, options?: UnloadOptions): Promise<void>
+  /** Total and available memory, the GPU budget, and every loaded model with who loaded it. */
+  memoryStatus(): Promise<SystemMemory>
+  /**
+   * Load one installed model now, if it fits (`WontFitError` otherwise, nothing loaded). A model
+   * that is already loaded is left as it is. A model SIRUS loads becomes SIRUS's to unload.
+   */
+  loadModel(model: string, numCtx?: number): Promise<LoadResult>
+  /** Whether the decision model is loaded and ready, loading, or why it is not. */
+  decisionStatus(): WarmState
+  /**
+   * Load the decision model through the model loader (the fit check and the ownership claim, like
+   * any model) and say how it went. Resolves when the load settles; a turn never calls it.
+   */
+  warmDecisionModel(): Promise<WarmState>
+  /**
+   * Download a model, yielding progress; the installed list is refreshed at the end. Call only
+   * on an explicit user action. The name is checked (`name` or `name:tag`, never a URL or path).
+   */
+  pullModel(name: string, signal?: AbortSignal): AsyncIterable<PullProgress>
   health(): Promise<Health>
   /** Whether Screen Recording is allowed for the helper (a check; no dialog). */
   screenAccess(): Promise<ScreenAccessReport>
   /** Asks macOS to show its Screen Recording prompt; the answer is the status afterwards. */
   requestScreenAccess(): Promise<ScreenAccessReport>
+  /** Accessibility and Screen Recording as the helper sees them (a check; no dialog). */
+  computerPermissions(): Promise<ComputerPermissionsReport>
+  /** Raises the macOS dialog for one permission; the answer is where both stand afterwards. */
+  requestComputerPermission(kind: PermissionKind): Promise<ComputerPermissionsReport>
+  /** Makes macOS forget SIRUS's Accessibility and Screen Recording entries; answers with the status afterwards. */
+  resetComputerPermissions(): Promise<ComputerPermissionsReport>
   /** Hear every turn event and session change as it happens. Returns the unsubscribe. */
   subscribe(listener: (event: CoreEvent) => void): () => void
   /** Cancel running turns and flush the trace. */
@@ -153,6 +196,8 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
   const active = createActiveTurns()
   const pending = createPendingAsks()
   let claimed: ReadonlySet<string> = new Set()
+  /** Unloads in progress: a turn cannot start while the runtime is dropping a model. */
+  let unloading = 0
   let listeners: readonly ((event: CoreEvent) => void)[] = []
 
   const emit = (event: CoreEvent): void => {
@@ -169,6 +214,33 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
     const running = turn === undefined ? undefined : { state: turn.state, turnId: turn.turnId }
     return toSummary(await store.read(id), running)
   }
+  const loader = createModelLoader({
+    provider: assembly.provider,
+    ownership,
+    roster,
+    profiles: assembly.profiles,
+    totalMemBytes: assembly.totalMemBytes,
+    availableMemBytes: assembly.availableMemBytes,
+    now: () => assembly.clock.now(),
+    keepAliveSeconds: config.keepAliveSeconds,
+  })
+  const decisionModel = config.decision?.model
+  const warmBackend = decisionWarmBackend(config, deps.fetch)
+  const warmup =
+    decisionModel === undefined || warmBackend === undefined
+      ? undefined
+      : createDecisionWarmup({
+          model: decisionModel,
+          loader,
+          via: decisionLoadVia(warmBackend),
+          presence: async () => {
+            const found = (await roster.list()).find((info) => info.name === decisionModel)
+            return found === undefined ? 'missing' : found.remote === true ? 'remote' : 'here'
+          },
+          now: () => assembly.clock.now(),
+        })
+  // Warmed once the core is up, not during a turn: a turn never waits on it.
+  if (config.decision?.warm === true) void warmup?.start()
   const routing = createRouting({
     provider: assembly.provider,
     roster,
@@ -177,6 +249,8 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
     keepAliveSeconds: config.keepAliveSeconds,
     roles: config.roles,
     policy: config.routerPolicy,
+    decision: decisionDeps(config, deps.fetch),
+    warmup,
     computerAvailable: assembly.kit.computer.availability.available,
     screenAvailable: assembly.kit.computer.screenAvailability.available,
     installedApps: createInstalledApps({
@@ -205,6 +279,7 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
     pending,
     routing,
     ownership,
+    loader,
     notes: deps.brain === undefined ? undefined : createSessionNotes(deps.brain),
     publish: (sessionId, event) => {
       emit({ type: 'turn', sessionId, event })
@@ -265,6 +340,7 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
       listProjects: () => listProjectsWithCounts(store, projectStore),
     },
     async startTurn(sessionId, rawOptions) {
+      if (unloading > 0) throw conflict('A model is being unloaded. Try again in a moment.')
       if (claimed.has(sessionId) || active.bySession(sessionId) !== undefined) {
         throw new SirusError('validation', 'This session already has a turn running.', {
           details: { conflict: true },
@@ -301,19 +377,51 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
       })
     },
     undo: (turnId) => assembly.checkpoints.undo(turnId),
-    models: () =>
-      summarizeModels(assembly.provider, assembly.profiles, ownership, assembly.clock.now()),
-    unloadModel: (name) =>
-      unloadOwned({
+    models: async () =>
+      summarizeModels(assembly.provider, assembly.profiles, ownership, assembly.clock.now(), {
+        totalMemBytes: assembly.totalMemBytes,
+        availableBytes: await assembly.availableMemBytes(),
+      }),
+    unloadModel: async (name, options) => {
+      // Held from the first look to the runtime's answer, so a turn cannot start on the model.
+      unloading += 1
+      try {
+        await unloadModel({
+          provider: assembly.provider,
+          ownership,
+          busy: () => claimed.size > 0 || active.count() > 0,
+          name,
+          confirmed: options?.confirmed === true,
+          nowMs: assembly.clock.now(),
+        })
+      } finally {
+        unloading -= 1
+      }
+    },
+    memoryStatus: () =>
+      memoryStatus({
         provider: assembly.provider,
         ownership,
-        busy: () => claimed.size > 0 || active.count() > 0,
-        name,
+        totalMemBytes: assembly.totalMemBytes,
+        availableMemBytes: assembly.availableMemBytes,
         nowMs: assembly.clock.now(),
       }),
+    loadModel: (model, numCtx) => loader.load(model, numCtx),
+    decisionStatus: () => warmup?.state() ?? { kind: 'idle' },
+    warmDecisionModel: () => warmup?.start() ?? Promise.resolve({ kind: 'idle' }),
+    pullModel: (name, signal) =>
+      pullInstalled(
+        assembly.provider,
+        roster,
+        parseContract(PullModelNameSchema, name, 'model name'),
+        signal,
+      ),
     health: () => checkHealth(assembly, config),
     screenAccess: () => assembly.kit.computer.screenAccess(),
     requestScreenAccess: () => assembly.kit.computer.requestScreenAccess(),
+    computerPermissions: () => assembly.kit.computer.permissions(),
+    requestComputerPermission: (kind) => assembly.kit.computer.requestPermission(kind),
+    resetComputerPermissions: () => assembly.kit.computer.resetPermissions(),
     subscribe(listener) {
       listeners = [...listeners, listener]
       return () => {
@@ -348,6 +456,19 @@ function watchOwnership(assembly: Assembly, ownership: Ownership): () => void {
   }
 }
 
+async function* pullInstalled(
+  provider: Assembly['provider'],
+  roster: Pick<ReturnType<typeof createRosterCache>, 'refresh'>,
+  name: string,
+  signal: AbortSignal | undefined,
+): AsyncGenerator<PullProgress> {
+  if (provider.kind !== 'ollama' || provider.pullModel === undefined) {
+    throw new SirusError('unsupported', 'This runtime has no model downloads. Add the model there.')
+  }
+  yield* provider.pullModel(name, signal)
+  await roster.refresh().catch(() => undefined)
+}
+
 function conflict(message: string): SirusError {
   return new SirusError('validation', message, { details: { conflict: true } })
 }
@@ -358,11 +479,18 @@ interface UnloadInput {
   /** Asked after the runtime was read, so a turn that began meanwhile still counts. */
   readonly busy: () => boolean
   readonly name: string
+  /** The user said yes to unloading a model another app loaded. */
+  readonly confirmed: boolean
   readonly nowMs: number
 }
 
-/** The checks, in order, before SIRUS asks the runtime to drop a model. Only its own. */
-async function unloadOwned(input: UnloadInput): Promise<void> {
+/** The user's own words on an unload: only they can unlock another app's model. */
+export interface UnloadOptions {
+  readonly confirmed?: boolean
+}
+
+/** The checks, in order, before SIRUS asks the runtime to drop a model. */
+async function unloadModel(input: UnloadInput): Promise<void> {
   const { provider, ownership, name } = input
   if (provider.kind !== 'ollama' || provider.unloadModel === undefined) {
     throw conflict('This runtime keeps nothing resident, so there is nothing to unload.')
@@ -370,8 +498,10 @@ async function unloadOwned(input: UnloadInput): Promise<void> {
   const loaded = await provider.loadedModels()
   ownership.observe(loaded, input.nowMs)
   if (!loaded.some((model) => model.name === name)) throw conflict(`${name} is not loaded.`)
-  if (!ownership.isOwned(name)) {
-    throw conflict(`SIRUS did not load ${name}, so it will not unload it.`)
+  if (!input.confirmed && !ownership.isOwned(name)) {
+    throw new SirusError('validation', `Another app loaded ${name}. Confirm to unload it.`, {
+      details: { conflict: true, needsConfirm: true },
+    })
   }
   if (input.busy()) {
     throw conflict(`A chat is still running, so ${name} was left loaded.`)

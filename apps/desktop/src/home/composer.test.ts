@@ -36,6 +36,14 @@ function draw(overrides: Partial<Parameters<typeof Composer>[0]> = {}) {
   return { onSend, onStop, box: screen.getByLabelText('Message') as HTMLTextAreaElement }
 }
 
+describe('buildTurnBody and the orchestrator flag', () => {
+  it('sends no flag unless the user used the switch, so the saved setting applies', () => {
+    expect('orchestrator' in buildTurnBody('hi', 'auto', undefined, undefined)).toBe(false)
+    expect(buildTurnBody('hi', 'auto', undefined, false).orchestrator).toBe(false)
+    expect(buildTurnBody('hi', 'auto', undefined, true).orchestrator).toBe(true)
+  })
+})
+
 describe('buildTurnBody', () => {
   it('trims and includes only what is set', () => {
     expect(buildTurnBody('  hi  ', 'code', undefined, true)).toEqual({
@@ -63,7 +71,6 @@ describe('Composer key handling', () => {
     expect(onSend).toHaveBeenCalledWith({
       text: 'research this',
       skill: 'auto',
-      orchestrator: false,
       model: 'qwen3:32b',
     })
     expect(box.value).toBe('')
@@ -245,11 +252,16 @@ describe('ModelPicker', () => {
     expect(['Fast', 'Balanced', 'Large'].map((t) => screen.getByText(t))).toHaveLength(3)
     expect(screen.getByText('64k ctx · 19.8 GB')).toBeTruthy()
     expect(screen.getByText('42.5 GB')).toBeTruthy()
-    expect(screen.getByLabelText('loaded')).toBeTruthy()
+    expect(screen.getAllByLabelText('loaded')).toHaveLength(2)
     expect(screen.getAllByLabelText('not loaded')).toHaveLength(2)
     const options = screen.getAllByRole('option')
-    expect(options.map((o) => o.getAttribute('aria-selected'))).toEqual(['false', 'true', 'false'])
-    expect(options[1]?.querySelector('.opt-check')).not.toBeNull()
+    expect(options.map((o) => o.getAttribute('aria-selected'))).toEqual([
+      'false',
+      'false',
+      'true',
+      'false',
+    ])
+    expect(options[2]?.querySelector('.opt-check')).not.toBeNull()
   })
 
   it('closes on pick, Escape (returning focus) and outside click', () => {
@@ -274,17 +286,17 @@ describe('ModelPicker', () => {
     open()
     const list = screen.getByRole('listbox')
     const options = screen.getAllByRole('option')
-    expect(document.activeElement).toBe(options[1])
-    fireEvent.keyDown(list, { key: 'ArrowDown' })
     expect(document.activeElement).toBe(options[2])
     fireEvent.keyDown(list, { key: 'ArrowDown' })
-    expect(document.activeElement).toBe(options[2])
+    expect(document.activeElement).toBe(options[3])
+    fireEvent.keyDown(list, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(options[3])
     fireEvent.keyDown(list, { key: 'Home' })
     expect(document.activeElement).toBe(options[0])
     fireEvent.keyDown(list, { key: 'ArrowUp' })
     expect(document.activeElement).toBe(options[0])
     fireEvent.keyDown(list, { key: 'End' })
-    expect(document.activeElement).toBe(options[2])
+    expect(document.activeElement).toBe(options[3])
     fireEvent.keyDown(list, { key: 'Enter' })
     expect(onChange).toHaveBeenCalledWith('llama3.3:70b')
     expect(screen.queryByRole('listbox')).toBeNull()
@@ -294,5 +306,80 @@ describe('ModelPicker', () => {
     render(h(ModelPicker, { models: [], value: undefined, onChange: vi.fn() }))
     open()
     expect(screen.getByText('No models found yet')).toBeTruthy()
+  })
+})
+
+describe('Composer picking a model that is not loaded', () => {
+  const GIB = 1024 ** 3
+  const base = {
+    capabilities: { tools: true, vision: false, thinking: false, embedding: false },
+    ownedBySirus: false,
+  } as const
+  const models: readonly ModelSummary[] = [
+    { ...base, name: 'hot:4b', sizeBytes: 3 * GIB, loaded: true, contextLength: 8192 },
+    {
+      ...base,
+      name: 'cold:2b',
+      sizeBytes: 2 * GIB,
+      loaded: false,
+      loadFit: { needsBytes: 4 * GIB, fits: true },
+    },
+    {
+      ...base,
+      name: 'huge:70b',
+      sizeBytes: 40 * GIB,
+      loaded: false,
+      loadFit: { needsBytes: 50 * GIB, fits: false },
+    },
+  ]
+  const pick = (name: string): void => {
+    fireEvent.click(screen.getByRole('button', { name: /Model:/ }))
+    fireEvent.click(screen.getByRole('option', { name: new RegExp(name) }))
+  }
+
+  it('loads a model that fits at once, shows it, and holds the send until it is loaded', async () => {
+    let finish: (value: string | null) => void = () => undefined
+    const onLoadModel = vi.fn(
+      () =>
+        new Promise<string | null>((resolve) => {
+          finish = resolve
+        }),
+    )
+    const { onSend, box } = draw({ models, defaultModel: 'hot:4b', onLoadModel })
+    pick('cold:2b')
+    expect(onLoadModel).toHaveBeenCalledWith('cold:2b')
+    const chip = screen.getByRole('button', { name: 'Loading cold:2b…' })
+    expect(chip.querySelector('.spinner')).not.toBeNull()
+    fireEvent.input(box, { target: { value: 'hello' } })
+    expect((screen.getByRole('button', { name: 'Send' }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(onSend).not.toHaveBeenCalled()
+    finish(null)
+    await waitFor(() => {
+      expect((screen.getByRole('button', { name: 'Send' }) as HTMLButtonElement).disabled).toBe(
+        false,
+      )
+    })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(onSend).toHaveBeenCalledWith(expect.objectContaining({ model: 'cold:2b' }))
+  })
+
+  it('says why a load failed and lets the send through', async () => {
+    const onLoadModel = vi.fn(() => Promise.resolve('Nothing fits right now.'))
+    const { box } = draw({ models, defaultModel: 'hot:4b', onLoadModel })
+    pick('cold:2b')
+    await waitFor(() => {
+      expect(screen.getByRole('alert').textContent).toMatch(/Nothing fits right now/)
+    })
+    fireEvent.input(box, { target: { value: 'hello' } })
+    expect((screen.getByRole('button', { name: 'Send' }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it("does not try to load a model that won't fit, and loaded ones need no load", () => {
+    const onLoadModel = vi.fn(() => Promise.resolve(null))
+    draw({ models, defaultModel: 'cold:2b', onLoadModel })
+    pick('huge:70b')
+    pick('hot:4b')
+    expect(onLoadModel).not.toHaveBeenCalled()
   })
 })

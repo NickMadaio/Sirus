@@ -10,6 +10,9 @@ import type { SearchToolsService } from './search-tools-service.js'
 import { HttpError, toHttpError } from './errors.js'
 import { toApiProject, toApiSession } from './mappers.js'
 import { createHandlers, type Handler } from './handlers.js'
+import { freeModelDiskBytes } from './disk-space.js'
+import { createOrchestratorService, type OrchestratorService } from './orchestrator-service.js'
+import { createPullService, type PullService } from './pull-service.js'
 import { parseJson, readBody, requireJsonBody, sendError, sendJson } from './http.js'
 import { compileRoutes, resolveRoute, type RouteMatch } from './router.js'
 import {
@@ -36,6 +39,12 @@ export interface AppServerOptions {
   readonly brain: BrainService
   readonly browser: BrowserService
   readonly searchTools: SearchToolsService
+  /** The model download; made from the core when not given. */
+  readonly pull?: PullService
+  /** Replace the orchestrator's decision-model status (tests). */
+  readonly orchestrator?: OrchestratorService
+  /** How the orchestrator service reaches the runtime (the version check, the sample call). */
+  readonly runtimeFetch?: (url: string, init?: RequestInit) => Promise<Response>
   readonly secrets: SecretStore
   readonly version: string
   /** Origins that may call the API besides callers that send none. */
@@ -91,7 +100,17 @@ export function createAppServer(options: AppServerOptions): AppServer {
   const logger = options.logger ?? noLogger
   const origins: ReadonlySet<string> = new Set(options.allowedOrigins)
   const routes = compileRoutes()
-  const handlers = createHandlers(options)
+  const pull =
+    options.pull ??
+    createPullService(options.core, Date.now, { freeDiskBytes: () => freeModelDiskBytes() })
+  const orchestrator =
+    options.orchestrator ??
+    createOrchestratorService({
+      core: options.core,
+      settingsStore: options.settingsStore,
+      ...(options.runtimeFetch === undefined ? {} : { fetch: options.runtimeFetch }),
+    })
+  const handlers = createHandlers({ ...options, pull, orchestrator })
   let streams: ReadonlySet<SseConnection> = new Set()
   let http: Server | undefined
 
@@ -119,12 +138,16 @@ export function createAppServer(options: AppServerOptions): AppServer {
       unsubscribe()
       unsubscribeBrowser()
       unsubscribeSearchTools()
+      unsubscribePull()
     })
     const unsubscribeBrowser = options.browser.subscribe((info) => {
       connection.browser(info)
     })
     const unsubscribeSearchTools = options.searchTools.subscribe((info) => {
       connection.searchTools(info)
+    })
+    const unsubscribePull = pull.subscribe((info) => {
+      connection.pull(info)
     })
     const inOrder = projectFrames()
     const unsubscribe = options.core.subscribe((event) => {
@@ -207,6 +230,7 @@ export function createAppServer(options: AppServerOptions): AppServer {
       return { port: (server.address() as AddressInfo).port, token }
     },
     async close() {
+      pull.close()
       for (const connection of streams) connection.end()
       const server = http
       http = undefined

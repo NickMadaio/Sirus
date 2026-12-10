@@ -10,10 +10,26 @@ export const LOAD_OVERHEAD_BYTES = 2 * GIB
  * Rough KV-cache cost of one context token, in bytes. Real cost depends on the
  * model's layers, KV heads and cache type; 128 KiB/token is deliberately on
  * the high side for the 3-32B models SIRUS targets, so the check errs towards
- * "does not fit" rather than a swap-to-disk surprise. Pass `kvBytesPerToken`
- * when the model's real figure is known.
+ * "does not fit" rather than a swap-to-disk surprise. Only a blanket default now:
+ * SIRUS sizes a load with the model's own figure, else `estimateKvBytesPerToken`.
  */
 export const DEFAULT_KV_BYTES_PER_TOKEN = 128 * KIB
+
+const MIN_KV_BYTES_PER_TOKEN = 48 * KIB
+const MAX_KV_BYTES_PER_TOKEN = 320 * KIB
+const KV_BASE_BYTES = 48 * KIB
+const KV_BYTES_PER_WEIGHT_GIB = 24 * KIB
+
+/**
+ * KV cost per token when the model's architecture is unknown: it grows with the weights (more
+ * layers and wider heads), from a small model's ~50 KiB to a large one's ~320 KiB. Conservative
+ * against real figures (a 3B is ~110 KiB, an 8B ~130 KiB, a 70B ~320 KiB). Prefer the real
+ * number from `/api/show` (`ModelDetails.kvBytesPerToken`) when it is known.
+ */
+export function estimateKvBytesPerToken(sizeBytes: number): number {
+  const scaled = KV_BASE_BYTES + (sizeBytes / GIB) * KV_BYTES_PER_WEIGHT_GIB
+  return Math.round(Math.min(MAX_KV_BYTES_PER_TOKEN, Math.max(MIN_KV_BYTES_PER_TOKEN, scaled)))
+}
 
 export interface MemoryCheckInput {
   readonly model: string
@@ -91,5 +107,47 @@ export function checkMemoryForLoad(input: MemoryCheckInput): MemoryCheck {
     neededBytes,
     freeBytes,
     wouldEvict: pickEvictions(others, neededBytes - freeBytes),
+  }
+}
+
+/** Memory the machine keeps for the system and other apps after a load (1.5 GiB). */
+export const AVAILABLE_MARGIN_BYTES = 1.5 * GIB
+
+export interface FitInput {
+  /** What the load needs: weights, KV cache and overhead (see `estimateLoadBytes`). */
+  readonly neededBytes: number
+  /** The GPU-usable memory (see `gpuBudgetBytes`). */
+  readonly budgetBytes: number
+  /** Memory the loaded models already hold in the GPU budget. */
+  readonly loadedVramBytes: number
+  /** Memory the operating system could give a new process right now. */
+  readonly availableBytes: number
+}
+
+export interface FitResult {
+  readonly fits: boolean
+  readonly neededBytes: number
+  /** The room a load has: the smaller of what is left of the budget and the free RAM less margin. */
+  readonly roomBytes: number
+  /** What is left of the GPU budget after the loaded models. */
+  readonly budgetLeftBytes: number
+  /** Free RAM less the safety margin. */
+  readonly ramLeftBytes: number
+}
+
+/**
+ * Whether a load fits: it must fit inside the GPU budget that the loaded models have not taken,
+ * and inside the RAM that is free less a margin. Pure; nothing is loaded or unloaded here.
+ */
+export function checkFit(input: FitInput): FitResult {
+  const budgetLeftBytes = Math.max(0, input.budgetBytes - input.loadedVramBytes)
+  const ramLeftBytes = Math.max(0, input.availableBytes - AVAILABLE_MARGIN_BYTES)
+  const roomBytes = Math.min(budgetLeftBytes, ramLeftBytes)
+  return {
+    fits: input.neededBytes <= roomBytes,
+    neededBytes: input.neededBytes,
+    roomBytes,
+    budgetLeftBytes,
+    ramLeftBytes,
   }
 }

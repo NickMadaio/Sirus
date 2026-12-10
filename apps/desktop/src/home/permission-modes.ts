@@ -13,12 +13,14 @@ export const MODES: readonly ModeInfo[] = [
   {
     id: 'ask',
     label: 'Ask every time',
-    blurb: 'Asks before every action, even reading a page.',
+    blurb:
+      'Asks before every action, even reading a page. In apps, asks for each app and before any send, delete, submit, payment or settings change.',
   },
   {
     id: 'smart',
     label: 'Ask for changes',
-    blurb: 'Reads the web and your files freely. Asks before changing things.',
+    blurb:
+      'Reads the web and your files freely. Asks before changing things. In apps, asks once per app, then only before payments and deleting.',
   },
   {
     id: 'edits',
@@ -34,7 +36,7 @@ export const MODES: readonly ModeInfo[] = [
     id: 'auto',
     label: "Don't ask",
     blurb:
-      'Runs everything without asking, except passwords, your keychain and outside the project folder.',
+      'Runs everything without asking, except passwords, your keychain and outside the project folder. In apps, only payment buttons it can recognise ask.',
   },
 ]
 
@@ -91,5 +93,6 @@ export const ALWAYS_PROTECTED: readonly string[] = [
   'Password, one-time code, card and file fields on web pages',
   "Reading SIRUS's keychain entries from a command",
   'Private and local network addresses you did not type',
-  'Using a Mac app you have not allowed, and payments in apps',
+  'Payments and purchases in apps, which ask in every mode',
+  'Operating SIRUS itself, and apps on the never-use list (password managers, banking)',
 ]
