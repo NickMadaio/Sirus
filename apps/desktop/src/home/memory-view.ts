@@ -19,12 +19,9 @@ export function memoryBar(memory: SystemMemory): MemoryBar {
   return { sirusPct, otherPct, freePct: Math.min(freePct, 100 - sirusPct - otherPct) }
 }
 
-/** One plain line under the bar. */
-export function memorySummary(memory: SystemMemory): string {
-  return (
-    `${formatBytes(memory.availableBytes)} free of ${formatBytes(memory.totalBytes)} · ` +
-    `SIRUS ${formatBytes(memory.sirusBytes)} · other apps ${formatBytes(memory.otherBytes)}`
-  )
+/** The headline over the memory bar: what is free of what the machine has. */
+export function memoryHeadline(memory: SystemMemory): string {
+  return `${formatBytes(memory.availableBytes)} free of ${formatBytes(memory.totalBytes)}`
 }
 
 /** How a model stands for loading, for a picker row: size and whether it would fit now. */

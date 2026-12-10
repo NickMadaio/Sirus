@@ -1,6 +1,6 @@
 import type { ModelSummary, SystemMemory } from '@sirus/app-api'
 import { describe, expect, it } from 'vitest'
-import { canUnload, fitHint, memoryBar, memorySummary, ownerLabel } from './memory-view.js'
+import { canUnload, fitHint, memoryBar, memoryHeadline, ownerLabel } from './memory-view.js'
 
 const GIB = 1024 ** 3
 const memory: SystemMemory = {
@@ -35,9 +35,9 @@ describe('memoryBar', () => {
   })
 })
 
-describe('memorySummary', () => {
-  it('says free, SIRUS and other apps in one line', () => {
-    expect(memorySummary(memory)).toMatch(/free of .* SIRUS .* other apps/)
+describe('memoryHeadline', () => {
+  it('says what is free of the machine total', () => {
+    expect(memoryHeadline(memory)).toBe('8.0 GB free of 32.0 GB')
   })
 })
 
