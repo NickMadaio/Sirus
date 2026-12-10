@@ -39,11 +39,11 @@ describe('fitContext', () => {
   })
 
   it('halves the context until the load fits', () => {
-    // 2 GiB + 2 GiB overhead + ctx x 112 KiB; 5 GiB of room allows 8K (0.875 GiB) but not 16K (1.75).
-    const input = { ...base, availableBytes: 6.5 * GIB, kvBytesPerToken: 112 * KIB }
+    // 2 GiB + 2 GiB overhead + ctx x 112 KiB; 6 GiB of room allows 16K (1.75 GiB) but not 32K (3.5).
+    const input = { ...base, availableBytes: 7.5 * GIB, kvBytesPerToken: 112 * KIB }
     expect(loadFit(input).fits).toBe(false)
     const result = fitContext(input)
-    expect(result.numCtx).toBe(8192)
+    expect(result.numCtx).toBe(16384)
     expect(result.fit.fits).toBe(true)
   })
 
@@ -51,6 +51,6 @@ describe('fitContext', () => {
     const result = fitContext({ ...base, availableBytes: 3 * GIB, kvBytesPerToken: 112 * KIB })
     expect(result.numCtx).toBe(32768)
     expect(result.fit.fits).toBe(false)
-    expect(MIN_LOAD_NUM_CTX).toBe(8192)
+    expect(MIN_LOAD_NUM_CTX).toBe(16384)
   })
 })

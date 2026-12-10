@@ -7,8 +7,11 @@ import {
   type FitResult,
 } from '@sirus/provider'
 
-/** The smallest context SIRUS will shrink a load to so that it fits. */
-export const MIN_LOAD_NUM_CTX = 8192
+/**
+ * The smallest context SIRUS will shrink a load to so that it fits. A turn's system prompt and
+ * tool list alone take several thousand tokens, so below 16K an agent turn runs out of room.
+ */
+export const MIN_LOAD_NUM_CTX = 16384
 
 export interface LoadFitInput {
   readonly sizeBytes: number

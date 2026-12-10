@@ -92,7 +92,7 @@ function setup(options: Options = {}) {
 
 describe('model loader context and refusal copy', () => {
   it('loads at a lower context when the usual one would not fit', async () => {
-    const t = setup({ sizeBytes: 2 * GIB, total: 32 * GIB, available: 6.5 * GIB })
+    const t = setup({ sizeBytes: 2 * GIB, total: 32 * GIB, available: 7.5 * GIB })
     const found = await t.loader.assess('small:2b')
     expect(found.fit.fits).toBe(true)
     expect(found.numCtx).toBeLessThan(found.reducedFrom ?? 0)
@@ -113,7 +113,7 @@ describe('model loader context and refusal copy', () => {
       installed: ['big:8b', 'tiny:1b', 'mid:3b'],
       sizes: { 'big:8b': 8 * GIB, 'tiny:1b': 1 * GIB, 'mid:3b': 3 * GIB },
       total: 32 * GIB,
-      available: 8 * GIB,
+      available: 10 * GIB,
       loaded: [loadedModel('theirs:8b', 4096)],
     })
     const found = await t.loader.assess('big:8b')

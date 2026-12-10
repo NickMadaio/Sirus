@@ -105,7 +105,7 @@ describe('a composer turn on a model that is not loaded (real core, fake Ollama 
   })
 
   it('lowers the context instead of refusing when a smaller window is what fits', async () => {
-    const s = await scene({ models, loaded: THEIRS }, 6.5)
+    const s = await scene({ models, loaded: THEIRS }, 7.5)
     const session = await s.server.client.createSession({})
     const { turnId } = await s.server.client.startTurn(session.id, {
       text: 'hello',
@@ -113,7 +113,7 @@ describe('a composer turn on a model that is not loaded (real core, fake Ollama 
     })
     await until(() => questionsOf(s.turns).length === 1)
     const [question] = questionsOf(s.turns)
-    expect(question?.prompt).toMatch(/8K-token context instead of 32K/)
+    expect(question?.prompt).toMatch(/16K-token context instead of 32K/)
     await s.server.client.answer(turnId, {
       kind: 'question',
       askId: question?.id ?? '',
@@ -121,7 +121,7 @@ describe('a composer turn on a model that is not loaded (real core, fake Ollama 
     })
     await until(() => s.turns.some((e) => e.event.type === 'final'))
     const warm = s.fake.requests().find((r) => r.path === '/api/generate')
-    expect(warm?.body.options).toMatchObject({ num_ctx: 8192 })
+    expect(warm?.body.options).toMatchObject({ num_ctx: 16384 })
   })
 
   it('explains a model that cannot fit, with the numbers and whose models stay', async () => {
