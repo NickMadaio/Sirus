@@ -280,3 +280,12 @@ export {
   type JsonSchema,
 } from './json-schema.js'
 export { SurfaceClaimSchema, type SurfaceClaim } from './surface-claim.js'
+export {
+  MODEL_OWNERS,
+  MemoryModelSchema,
+  ModelOwnerSchema,
+  SystemMemorySchema,
+  type MemoryModel,
+  type ModelOwner,
+  type SystemMemory,
+} from './system-memory.js'

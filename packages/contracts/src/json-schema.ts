@@ -6,6 +6,7 @@ import { LoadedModelSchema, ModelDetailsSchema, ModelInfoSchema } from './model-
 import { ModelProfileSchema } from './model-profile.js'
 import { AnswerSchema, QuestionSchema } from './question.js'
 import { SurfaceClaimSchema } from './surface-claim.js'
+import { SystemMemorySchema } from './system-memory.js'
 import { TaskRecordSchema } from './task-record.js'
 import { ToolCallSchema } from './tool-call.js'
 import { ToolResultSchema } from './tool-result.js'
@@ -36,6 +37,7 @@ const CONTRACTS = {
   Question: QuestionSchema,
   SirusErrorData: SirusErrorDataSchema,
   SurfaceClaim: SurfaceClaimSchema,
+  SystemMemory: SystemMemorySchema,
   TaskRecord: TaskRecordSchema,
   ToolCall: ToolCallSchema,
   ToolResult: ToolResultSchema,
