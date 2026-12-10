@@ -3,7 +3,6 @@ import { lookup as dnsLookup } from 'node:dns/promises'
 import { totalmem } from 'node:os'
 import { join } from 'node:path'
 import {
-  SirusError,
   randomIdGen,
   systemClock,
   type Clock,
@@ -13,6 +12,7 @@ import {
   type RunTurn,
   type ToolDefinition,
 } from '@sirus/contracts'
+import type { BrowserManager } from '@sirus/browser'
 import { runTurn } from '@sirus/loop'
 import { createProfileStore, type Ownership, type ProfileStore } from '@sirus/models'
 import {
@@ -22,6 +22,7 @@ import {
   type ExecFn,
   type OsInfo,
   type Platform,
+  type SecretStore,
 } from '@sirus/platform'
 import { createPolicyGate, type ProtectedPathSpec } from '@sirus/policy'
 import {
@@ -39,18 +40,14 @@ import {
 import { createJsonlTraceSink, type JsonlTraceSink } from '@sirus/trace'
 import { createSocialSearch, createSocialSearchTool, type WebSearchFn } from '@sirus/social'
 import {
-  createBraveProvider,
-  createDdgsProvider,
   createPageReader,
   createPinnedFetch,
   createSearchChain,
-  createSearxngProvider,
-  createTavilyProvider,
   createWebTools,
-  detectSearxng,
+  type LookupAll,
   type PageReader,
   type SearchChain,
-  type SearchProvider,
+  type SearchLimits,
   type WebClock,
 } from '@sirus/web'
 import {
@@ -59,7 +56,9 @@ import {
   withUrlProvenance,
   type UrlProvenance,
 } from './url-provenance.js'
+import { createBrowserKit, type BrowserKit } from './browser-kit.js'
 import { createGetTimeTool } from './chat-tools.js'
+import { searchProviders } from './search-wiring.js'
 import { computerAvailability, screenAvailability } from './computer-availability.js'
 import { createComputerKit, type ComputerKitOptions } from './computer-kit.js'
 import type { SirusCoreConfig } from './config.js'
@@ -90,6 +89,8 @@ export interface SirusCoreDeps {
   readonly realpath?: (path: string) => string
   /** Paces page reads; tests pass one that does not wait. */
   readonly webClock?: WebClock
+  /** The SIRUS version, for the User-Agent of reference lookups. */
+  readonly version?: string
   /** Offer exactly these tools in every turn, whatever the skill (demos and tests). */
   readonly tools?: readonly ToolDefinition[]
   /**
@@ -108,6 +109,15 @@ export interface SirusCoreDeps {
    * alive across rebuilds, so a model is not forgotten when the settings change.
    */
   readonly ownership?: Ownership
+  /**
+   * A browser the caller keeps alive across cores (the server owns one so a download survives a
+   * settings change). Without it the core makes its own and stops it on `close`.
+   */
+  readonly browser?: BrowserManager
+  /** Where the user's search keys are kept (the OS keychain); read each time a search runs. */
+  readonly secrets?: SecretStore
+  /** The scraper's and Tavily's limits, kept by a server across core rebuilds and saved to disk. */
+  readonly searchLimits?: SearchLimits
   /** Replace how the computer helper is started and found (tests). Nothing real runs otherwise. */
   readonly computerHelper?: Pick<ComputerKitOptions, 'connect' | 'exists' | 'sleep' | 'trust'>
 }
@@ -149,6 +159,8 @@ export interface Assembly {
   /** The coding tools and policy gate for one turn's folders (made once per distinct scope). */
   readonly scoped: (scope: ScopeRoots) => ScopedTools
   readonly reader: PageReader
+  /** SIRUS's own browser: tools, the render fallback and the approval rules. */
+  readonly browser: BrowserKit
   /** Where this turn's addresses came from; the policy asks about page links nobody offered. */
   readonly provenance: UrlProvenance
   readonly dirs: DataDirs
@@ -181,42 +193,6 @@ function buildProvider(config: SirusCoreConfig, deps: SirusCoreDeps): ModelProvi
 
 type WebFetch = (input: string, init?: RequestInit) => Promise<Response>
 
-/** SearXNG: the configured URL, else whatever answers on the usual local ports (found on first use). */
-function lazySearxng(url: string | undefined, fetch: WebFetch): SearchProvider {
-  let found: Promise<SearchProvider | undefined> | undefined
-  const find = (): Promise<SearchProvider | undefined> =>
-    url === undefined
-      ? detectSearxng({ fetch })
-      : Promise.resolve(createSearxngProvider({ baseUrl: url, fetch }))
-  return {
-    id: 'searxng',
-    async search(query, options) {
-      found ??= find()
-      const provider = await found
-      if (provider === undefined) {
-        found = undefined
-        throw new SirusError('unsupported', 'No SearXNG is running here.')
-      }
-      return provider.search(query, options)
-    },
-  }
-}
-
-/** The search order: SearXNG, then keyed APIs the user supplied, then keyless ddgs. */
-function searchProviders(
-  config: SirusCoreConfig,
-  fetch: WebFetch,
-  exec: ExecFn,
-): readonly SearchProvider[] {
-  const { braveApiKey, tavilyApiKey } = config.search
-  return [
-    lazySearxng(config.searxngUrl, fetch),
-    ...(braveApiKey === undefined ? [] : [createBraveProvider({ apiKey: braveApiKey, fetch })]),
-    ...(tavilyApiKey === undefined ? [] : [createTavilyProvider({ apiKey: tavilyApiKey, fetch })]),
-    ...(config.ddgs ? [createDdgsProvider({ exec })] : []),
-  ]
-}
-
 /** The web search chain in the shape the social search takes (it does not depend on @sirus/web). */
 export function socialWebSearch(chain: SearchChain): WebSearchFn {
   return async (query, options) => {
@@ -245,6 +221,8 @@ const PROTECTED_DATA_ENTRIES = [
   // The app grants and the helper: a model that could edit these could grant itself any app.
   'computer-grants.json',
   'helpers',
+  // The browser's profile holds cookies and sessions, and its binary is what SIRUS launches.
+  'browser',
 ] as const
 
 /**
@@ -265,12 +243,13 @@ function buildPolicy(
   provenance: UrlProvenance,
   deps: SirusCoreDeps,
   scope: ScopeRoots,
+  browser: BrowserKit,
 ) {
   const env: Env = { ...platform.env, HOME: platform.env.HOME ?? platform.os.homeDir }
   const gate = createPolicyGate({
     workspaceRoots: scope.roots,
     protectedPaths: dataProtectedPaths(config.dataDir),
-    urlTools: { read_page: 'url' },
+    urlTools: { read_page: 'url', browser_open: 'url' },
     env,
     realpath: deps.realpath ?? realpathSync,
     ...(config.rules === undefined ? {} : { rules: config.rules }),
@@ -287,7 +266,7 @@ function buildPolicy(
           return Promise.resolve(lines.length === 0 ? decision : { ...decision, lines })
         },
       }
-  return withUrlProvenance(policy, provenance)
+  return browser.guard(withUrlProvenance(policy, provenance))
 }
 
 /** Build every part a turn needs, once. The data folder is created on first write, not here. */
@@ -308,12 +287,37 @@ export function assemble(config: SirusCoreConfig, deps: SirusCoreDeps = {}): Ass
   // Pages are untrusted addresses: read them through a fetch pinned to a vetted public address.
   // Tests that inject `fetch` get no DNS check, since nothing real is contacted.
   const provenance = createUrlProvenance()
+  const lookup: LookupAll = (host, opts) =>
+    deps.fetch === undefined ? dnsLookup(host, opts) : Promise.resolve([])
+  const browser = createBrowserKit({
+    enabled: config.browser?.enabled === true,
+    dataDir: config.dataDir,
+    platform: platform.os.platform,
+    provenance,
+    lookup,
+    // The download list and archive are fetched from Google's own hosts, not through the page reader.
+    fetch: (url, init) => globalThis.fetch(url, init),
+    now: () => clock.now(),
+    shared: deps.browser,
+  })
   const reader = createPageReader({
     fetch: deps.fetch === undefined ? createPinnedFetch() : fetch,
-    ...(deps.fetch === undefined ? { lookup: (host, opts) => dnsLookup(host, opts) } : {}),
+    ...(deps.fetch === undefined ? { lookup } : {}),
     ...(deps.webClock === undefined ? {} : { clock: deps.webClock }),
+    ...(browser.escalate === undefined ? {} : { escalate: browser.escalate }),
   })
-  const search = createSearchChain(searchProviders(config, fetch, platform.exec))
+  const search = createSearchChain(
+    searchProviders({
+      config,
+      fetch,
+      exec: platform.exec,
+      browser: browser.manager,
+      version: deps.version ?? '0.0.0',
+      ...(deps.secrets === undefined ? {} : { secrets: deps.secrets }),
+      ...(deps.searchLimits === undefined ? {} : { limits: deps.searchLimits }),
+      ...(deps.webClock === undefined ? {} : { clock: deps.webClock }),
+    }),
+  )
   const social = createSocialSearchTool(
     createSocialSearch({
       fetch,
@@ -351,7 +355,7 @@ export function assemble(config: SirusCoreConfig, deps: SirusCoreDeps = {}): Ass
     const known = scopes.get(key)
     if (known !== undefined) return known
     const made: ScopedTools = {
-      policy: buildPolicy(config, platform, provenance, deps, scope),
+      policy: buildPolicy(config, platform, provenance, deps, scope, browser),
       coding: codingFor(scope.roots),
       awareness: awarenessFor(scope),
     }
@@ -375,6 +379,7 @@ export function assemble(config: SirusCoreConfig, deps: SirusCoreDeps = {}): Ass
       computer,
       awareness: scoped(defaultScope).awareness,
       screen: computer.screenTools(),
+      browser: () => browser.tools(),
     },
     skills: createSkillStore({
       globalDir:
@@ -389,6 +394,7 @@ export function assemble(config: SirusCoreConfig, deps: SirusCoreDeps = {}): Ass
       dataDir: config.dataDir,
     }),
     reader,
+    browser,
     provenance,
     dirs,
     runTurn: deps.runTurn ?? runTurn,

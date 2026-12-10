@@ -21,6 +21,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@sirus/browser": "workspace:*",
     "@sirus/computer": "workspace:*",
     "@sirus/contracts": "workspace:*",
     "@sirus/loop": "workspace:*",
@@ -30,6 +31,7 @@
     "@sirus/policy": "workspace:*",
     "@sirus/provider": "workspace:*",
     "@sirus/router": "workspace:*",
+    "@sirus/search-tools": "workspace:*",
     "@sirus/social": "workspace:*",
     "@sirus/tools": "workspace:*",
     "@sirus/trace": "workspace:*",

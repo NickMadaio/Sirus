@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { SirusError } from '@sirus/contracts'
 import { createBraveProvider, createTavilyProvider } from './api-providers.js'
-import { createDdgsProvider, detectDdgs } from './ddgs.js'
+import { createDdgsProvider, DDGS_SCRIPT, detectDdgs } from './ddgs.js'
 import { createSearchChain } from './search-chain.js'
 import { createSearxngProvider, detectSearxng } from './searxng.js'
 import { DDGS_STDOUT, SEARXNG_JSON } from './__fixtures__/pages.js'
@@ -144,31 +144,71 @@ describe('ddgs', () => {
     (stdout: string): ExecFn =>
     () =>
       Promise.resolve({ code: 0, stdout, stderr: '' })
+  const managedUv = () => ({
+    command: '/data/uv',
+    cwd: '/data/tools',
+    requirementsFile: '/data/tools/ddgs-requirements.txt',
+    env: { PATH: '/usr/bin', HOME: '/home/u', UV_CACHE_DIR: '/data/cache' },
+  })
+  const search = (exec: ExecFn) => createDdgsProvider({ exec, managedUv }).search('q', { limit: 1 })
 
-  it('runs uv with the script on stdin and filters relative links', async () => {
-    const calls: { command: string; args: readonly string[]; input: string | undefined }[] = []
+  it('runs the managed uv isolated, pinned and hash-checked, with the script on stdin', async () => {
+    const calls: { command: string; args: readonly string[]; options: unknown }[] = []
     const exec: ExecFn = (command, args, options) => {
-      calls.push({ command, args, input: options?.input })
+      calls.push({ command, args, options })
       return ok(DDGS_STDOUT)(command, args, options)
     }
-    const results = await createDdgsProvider({ exec }).search('q', { limit: 5, timeRange: 'month' })
+    const provider = createDdgsProvider({ exec, managedUv })
+    const results = await provider.search('q', { limit: 5, timeRange: 'month' })
     expect(results.map((r) => r.url)).toEqual(['https://example.com/a', 'https://example.com/b'])
-    expect(calls[0]?.args.slice(0, 5)).toEqual(['run', '--quiet', '--with', 'ddgs', 'python'])
-    expect(JSON.parse(calls[0]?.input ?? '')).toMatchObject({
-      query: 'q',
-      limit: 5,
-      timelimit: 'm',
+    expect(calls).toHaveLength(1)
+    expect(calls[0]?.command).toBe('/data/uv')
+    expect(calls[0]?.args).toEqual([
+      'run',
+      '--isolated',
+      '--no-config',
+      '--managed-python',
+      '--python',
+      '3.12',
+      '--no-project',
+      '--quiet',
+      '--with-requirements',
+      '/data/tools/ddgs-requirements.txt',
+      'python',
+      '-I',
+      '-c',
+      DDGS_SCRIPT,
+    ])
+    expect(calls[0]?.options).toMatchObject({
+      cwd: '/data/tools',
+      inheritEnv: false,
+      env: { PATH: '/usr/bin', HOME: '/home/u', UV_CACHE_DIR: '/data/cache' },
     })
+    const input = (calls[0]?.options as { input: string }).input
+    expect(JSON.parse(input)).toMatchObject({ query: 'q', limit: 5, timelimit: 'm' })
   })
 
-  it('says clearly when uv is missing', async () => {
+  it('is unavailable until the managed uv is installed, and never reaches for PATH', async () => {
+    const calls: string[] = []
+    const exec: ExecFn = (command) => {
+      calls.push(command)
+      return Promise.resolve({ code: 0, stdout: DDGS_STDOUT, stderr: '' })
+    }
+    const provider = createDdgsProvider({ exec, managedUv: () => undefined })
+    expect(await provider.isAvailable?.()).toBe(false)
+    await expect(provider.search('q', { limit: 1 })).rejects.toThrow(/not installed/)
+    expect(calls).toEqual([])
+    expect(await createDdgsProvider({ exec, managedUv }).isAvailable?.()).toBe(true)
+    expect(await detectDdgs({ exec, managedUv: () => undefined })).toBeUndefined()
+  })
+
+  it('says clearly when the uv binary has gone missing', async () => {
     const exec: ExecFn = () => Promise.reject(new SirusError('unsupported', 'uv: ENOENT'))
-    await expect(createDdgsProvider({ exec }).search('q', { limit: 1 })).rejects.toThrow(/needs uv/)
-    expect(await detectDdgs({ exec })).toBeUndefined()
+    await expect(search(exec)).rejects.toThrow(/uv, which is not installed/)
+    expect(await detectDdgs({ exec, managedUv })).toBeUndefined()
   })
 
   it('reports script errors, bad output and non-zero exits', async () => {
-    const search = (exec: ExecFn) => createDdgsProvider({ exec }).search('q', { limit: 1 })
     await expect(search(ok('{"error":"RatelimitException: slow down"}'))).rejects.toThrow(
       /Ratelimit/,
     )
@@ -181,10 +221,17 @@ describe('ddgs', () => {
     await expect(search(other)).rejects.toMatchObject({ code: 'timeout' })
   })
 
-  it('detects uv when it runs', async () => {
-    expect((await detectDdgs({ exec: ok('uv 0.12') }))?.id).toBe('ddgs')
+  it('detects the managed uv by asking it for its version, isolated', async () => {
+    const calls: { args: readonly string[]; options: unknown }[] = []
+    const exec: ExecFn = (_command, args, options) => {
+      calls.push({ args, options })
+      return Promise.resolve({ code: 0, stdout: 'uv 0.13', stderr: '' })
+    }
+    expect((await detectDdgs({ exec, managedUv }))?.id).toBe('ddgs')
+    expect(calls[0]?.args).toEqual(['--version'])
+    expect(calls[0]?.options).toMatchObject({ cwd: '/data/tools', inheritEnv: false })
     const bad: ExecFn = () => Promise.resolve({ code: 1, stdout: '', stderr: '' })
-    expect(await detectDdgs({ exec: bad })).toBeUndefined()
+    expect(await detectDdgs({ exec: bad, managedUv })).toBeUndefined()
   })
 })
 
@@ -217,6 +264,18 @@ describe('search chain', () => {
       'three:answered',
     ])
     expect(chain.providerIds).toEqual(['one', 'two', 'three', 'four'])
+  })
+
+  it('skips a provider that says it is unavailable, without counting it as tried', async () => {
+    const away: SearchProvider = {
+      id: 'away',
+      isAvailable: () => Promise.resolve(false),
+      search: () => Promise.reject(new Error('never called')),
+    }
+    const chain = createSearchChain([away, provider('here', () => Promise.resolve(hit))])
+    const outcome = await chain.search('q', { limit: 5 })
+    expect(outcome.attempts.map((a) => a.provider)).toEqual(['here'])
+    expect(outcome.skipped).toEqual(['away'])
   })
 
   it('returns no provider when all fail, and rethrows cancels', async () => {

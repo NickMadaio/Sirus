@@ -33,8 +33,10 @@ export interface SetupDeps {
   readonly clock: Clock
   /** Resolves a host name to its addresses (to refuse SearXNG addresses that lead to metadata). */
   readonly lookup?: LookupAll
-  /** Runs programs without a shell. Used only to look for `uv`. */
+  /** Runs programs without a shell (the permissions step uses it). */
   readonly exec: ExecFn
+  /** True once SIRUS's own local search tools are installed (the server knows; default false). */
+  readonly localToolsReady?: () => boolean
   readonly probe: typeof probeModel
   /** The model provider for the saved runtime. Default: the real adapters. */
   readonly createProvider?: (runtime: Settings['runtime'], fetch: FetchLike) => ModelProvider

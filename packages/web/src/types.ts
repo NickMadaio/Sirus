@@ -12,6 +12,8 @@ export const SearchResultSchema = z.strictObject({
   snippet: z.string(),
   engine: z.string().min(1).optional(),
   publishedAt: z.string().min(1).optional(),
+  /** True for reference lookups (an encyclopedia, an answer box): leads to read, not a ranked web search. */
+  referenceOnly: z.boolean().optional(),
 })
 
 export type SearchResult = Readonly<z.infer<typeof SearchResultSchema>>
@@ -25,6 +27,8 @@ export interface SearchOptions {
 /** One way to run a web search. Providers throw `SirusError` when they cannot answer. */
 export interface SearchProvider {
   readonly id: string
+  /** When it resolves false the chain skips this provider without counting it as tried. */
+  isAvailable?(): Promise<boolean>
   search(query: string, options: SearchOptions): Promise<readonly SearchResult[]>
 }
 
@@ -34,6 +38,11 @@ export type ExecFn = (
   args: readonly string[],
   options?: {
     readonly input?: string
+    readonly cwd?: string
+    /** Added to the process environment for this one run (the whole environment when `inheritEnv` is false). */
+    readonly env?: Readonly<Record<string, string>>
+    /** False runs the program with only `env`, none of the parent's variables. Defaults to true. */
+    readonly inheritEnv?: boolean
     readonly timeoutMs?: number
     readonly signal?: AbortSignal
   },

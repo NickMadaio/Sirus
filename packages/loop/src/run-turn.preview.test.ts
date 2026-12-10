@@ -138,3 +138,31 @@ describe('result paths', () => {
     expect(resultsOf(events)[0]).toMatchObject({ paths: ['/a', '/b'] })
   })
 })
+
+describe('result source', () => {
+  const searchTool = (data: unknown) =>
+    defineTool({
+      name: 'web_search',
+      description: 'Search.',
+      inputSchema: z.object({}),
+      tier: 'auto',
+      sideEffects: 'none',
+      run: () => Promise.resolve(toolOk('1. A', { data })),
+    })
+  const run = (data: unknown) =>
+    createHarness({
+      script: [callNative('s', 'web_search', {}), say('ok')],
+      deps: { tools: createToolRegistry([searchTool(data)]) },
+    }).run()
+
+  it('forwards which source answered a search', async () => {
+    expect(resultsOf(await run({ provider: 'tavily-keyless', results: [] }))[0]).toMatchObject({
+      source: 'tavily-keyless',
+    })
+  })
+
+  it('leaves out a source that is missing or not a plain id', async () => {
+    expect(resultsOf(await run({ results: [] }))[0]).not.toHaveProperty('source')
+    expect(resultsOf(await run({ provider: 'Evil <b>' }))[0]).not.toHaveProperty('source')
+  })
+})

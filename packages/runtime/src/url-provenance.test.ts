@@ -58,6 +58,18 @@ describe('provenance', () => {
     expect(p.known('t1', 'https://user.test/a')).toBe(false)
   })
 
+  it('tells an address the user typed from one a search returned', () => {
+    const p = createUrlProvenance()
+    p.begin('t1', 'open http://192.168.1.5/admin')
+    p.noteSearchResults('t1', ['https://found.test/b'])
+    expect(p.typed('t1', 'http://192.168.1.5/admin#x')).toBe(true)
+    expect(p.typed('t1', 'https://found.test/b')).toBe(false)
+    expect(p.known('t1', 'https://found.test/b')).toBe(true)
+    expect(p.typed('t2', 'http://192.168.1.5/admin')).toBe(false)
+    p.end('t1')
+    expect(p.typed('t1', 'http://192.168.1.5/admin')).toBe(false)
+  })
+
   it('ignores search results for a turn that was never begun', () => {
     const p = createUrlProvenance()
     p.noteSearchResults('ghost', ['https://x.test/'])

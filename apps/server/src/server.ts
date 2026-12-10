@@ -2,8 +2,11 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net'
 import { STREAM_PATH } from '@sirus/app-api'
 import type { ProjectWithCount, SirusCore } from '@sirus/runtime'
+import type { SecretStore } from '@sirus/platform'
 import type { SetupService } from '@sirus/setup'
 import type { BrainService } from './brain-service.js'
+import type { BrowserService } from './browser-service.js'
+import type { SearchToolsService } from './search-tools-service.js'
 import { HttpError, toHttpError } from './errors.js'
 import { toApiProject, toApiSession } from './mappers.js'
 import { createHandlers, type Handler } from './handlers.js'
@@ -31,6 +34,9 @@ export interface AppServerOptions {
   readonly settingsStore: SettingsStore
   readonly setup: SetupService
   readonly brain: BrainService
+  readonly browser: BrowserService
+  readonly searchTools: SearchToolsService
+  readonly secrets: SecretStore
   readonly version: string
   /** Origins that may call the API besides callers that send none. */
   readonly allowedOrigins: readonly string[]
@@ -111,6 +117,14 @@ export function createAppServer(options: AppServerOptions): AppServer {
     const connection = openSse(ctx.response, ctx.cors, options.heartbeatMs ?? HEARTBEAT_MS, () => {
       streams = new Set([...streams].filter((entry) => entry !== connection))
       unsubscribe()
+      unsubscribeBrowser()
+      unsubscribeSearchTools()
+    })
+    const unsubscribeBrowser = options.browser.subscribe((info) => {
+      connection.browser(info)
+    })
+    const unsubscribeSearchTools = options.searchTools.subscribe((info) => {
+      connection.searchTools(info)
     })
     const inOrder = projectFrames()
     const unsubscribe = options.core.subscribe((event) => {

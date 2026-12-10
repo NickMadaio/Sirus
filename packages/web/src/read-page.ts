@@ -4,10 +4,12 @@ import { fetchPage, type FetchResult, type UrlGuard } from './fetch-page.js'
 import type { FetchFn } from './types.js'
 
 export const DEFAULT_MAX_PAGE_CHARS = 200_000
-/** The most times one URL may be sent to a heavier layer (the M5 rendered read). */
+/** The most times one URL may be sent to a heavier layer. */
 export const MAX_ESCALATIONS_PER_URL = 2
+/** The rendered read (SIRUS's own browser) is slow and heavy: one render per URL. */
+export const MAX_RENDERS_PER_URL = 1
 
-/** Hook for the rendered read: returns the page's HTML after scripts ran. Not implemented yet (M5). */
+/** Hook for the rendered read: returns the page's HTML after scripts ran. Throws when it cannot. */
 export type EscalateFn = (url: string, signal?: AbortSignal) => Promise<string>
 
 export interface ReadPageOptions {

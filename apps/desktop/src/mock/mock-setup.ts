@@ -147,7 +147,7 @@ export function createMockSetup(mode: MockSetupMode, now: () => number): SetupCl
     fallback: {
       enabled: state.ddgs,
       ready: true,
-      note: 'With no SearXNG, SIRUS uses a keyless DuckDuckGo search. It needs the "uv" tool installed.',
+      note: 'With no key, no SearXNG and no local search tools, SIRUS sends your search words to Tavily, a cloud service. Local search tools (installed from Settings) run on this computer and are tried first.',
     },
     keys: {
       supported: false,

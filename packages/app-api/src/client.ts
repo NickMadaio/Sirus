@@ -15,6 +15,9 @@ import type {
   TurnEnvelope,
 } from './schemas.js'
 import type { BrainNotesQuery } from './brain-schemas.js'
+import type { BrowserInfo } from './browser-schemas.js'
+import type { SearchKeyProvider } from './search-keys-schemas.js'
+import type { SearchToolsInfo } from './search-tools-schemas.js'
 import type {
   RuntimeChoice,
   SetupAccountsBody,
@@ -53,6 +56,10 @@ export interface StreamHandlers {
   readonly onProjectChanged?: (project: ProjectSummary) => void
   /** A project was removed; its chats moved to General. */
   readonly onProjectRemoved?: (projectId: string) => void
+  /** The browser download moved on: progress, ready, failed or removed. */
+  readonly onBrowserStatus?: (info: BrowserInfo) => void
+  /** The local search tools download moved on: progress, ready, failed or removed. */
+  readonly onSearchToolsStatus?: (info: SearchToolsInfo) => void
 }
 
 type Out<Name extends RouteName> = z.output<(typeof ROUTES)[Name]['response']>
@@ -83,6 +90,29 @@ export interface BrainClient {
   backlinks(path: string): Promise<Out<'brainBacklinks'>>
 }
 
+/** SIRUS's own browser: where it stands, and the explicit download and removal. */
+export interface BrowserClient {
+  info(): Promise<Out<'browser'>>
+  /** Start the download (returns at once; watch `onBrowserStatus`). Rejects with 409 while the setting is off. */
+  install(): Promise<Out<'browserInstall'>>
+  remove(): Promise<Out<'browserRemove'>>
+}
+
+/** The local search tools (uv, then ddgs): where they stand, and the explicit download and removal. */
+export interface SearchToolsClient {
+  info(): Promise<Out<'searchTools'>>
+  /** Start the download (returns at once; watch `onSearchToolsStatus`). Nothing downloads any other way. */
+  install(): Promise<Out<'searchToolsInstall'>>
+  remove(): Promise<Out<'searchToolsRemove'>>
+}
+
+/** The user's own search keys in the OS keychain. Only whether a key is set ever comes back. */
+export interface SearchKeysClient {
+  list(): Promise<Out<'searchKeys'>>
+  set(provider: SearchKeyProvider, key: string): Promise<Out<'putSearchKey'>>
+  remove(provider: SearchKeyProvider): Promise<Out<'deleteSearchKey'>>
+}
+
 /** One method per endpoint; the UI codes against this, so a mock can stand in. */
 export interface AppClient {
   health(): Promise<Out<'health'>>
@@ -111,6 +141,9 @@ export interface AppClient {
   putSettings(settings: Settings): Promise<Settings>
   readonly setup: SetupClient
   readonly brain: BrainClient
+  readonly browser: BrowserClient
+  readonly searchTools: SearchToolsClient
+  readonly searchKeys: SearchKeysClient
   stream(
     onEvent: (envelope: TurnEnvelope) => void,
     onSession: (session: SessionSummary) => void,
@@ -246,6 +279,21 @@ export function createAppClient(options: AppClientOptions): AppClient {
       note: (path) => call('brainNote', { query: { path } }),
       backlinks: (path) => call('brainBacklinks', { query: { path } }),
     },
+    browser: {
+      info: () => call('browser'),
+      install: () => call('browserInstall'),
+      remove: () => call('browserRemove'),
+    },
+    searchTools: {
+      info: () => call('searchTools'),
+      install: () => call('searchToolsInstall'),
+      remove: () => call('searchToolsRemove'),
+    },
+    searchKeys: {
+      list: () => call('searchKeys'),
+      set: (provider, key) => call('putSearchKey', { params: { provider }, body: { key } }),
+      remove: (provider) => call('deleteSearchKey', { params: { provider } }),
+    },
     stream: (onEvent, onSession, handlers = {}) =>
       openStream({
         baseUrl: options.baseUrl,
@@ -257,6 +305,8 @@ export function createAppClient(options: AppClientOptions): AppClient {
         onSessionRemoved: handlers.onSessionRemoved,
         onProjectChanged: handlers.onProjectChanged,
         onProjectRemoved: handlers.onProjectRemoved,
+        onBrowserStatus: handlers.onBrowserStatus,
+        onSearchToolsStatus: handlers.onSearchToolsStatus,
       }),
   }
 }

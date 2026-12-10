@@ -143,7 +143,7 @@ describe('SetupFlow', () => {
     next('Skip')
     await screen.findByRole('heading', { level: 2, name: 'Search' })
     expect(await screen.findByText(/Coming soon/)).toBeTruthy()
-    fireEvent.click(screen.getByLabelText(/keyless DuckDuckGo fallback/))
+    fireEvent.click(screen.getByLabelText(/local DuckDuckGo search tools/))
     fireEvent.input(screen.getByPlaceholderText('http://127.0.0.1:8888'), {
       target: { value: 'http://127.0.0.1:8888' },
     })

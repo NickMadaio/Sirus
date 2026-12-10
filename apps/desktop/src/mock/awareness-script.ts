@@ -10,6 +10,8 @@ interface Call {
   readonly ms: number
   readonly paths?: readonly string[]
   readonly untrusted?: boolean
+  /** Which search source answered (a `web_search` result). */
+  readonly source?: string
 }
 
 export const FOUND_PATHS = [
@@ -33,6 +35,7 @@ export async function* runCall(
     untrusted: call.untrusted ?? false,
     durationMs: call.ms,
     ...(call.paths === undefined ? {} : { paths: call.paths }),
+    ...(call.source === undefined ? {} : { source: call.source }),
   }
 }
 

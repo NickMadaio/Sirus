@@ -8,14 +8,12 @@ import {
 import { baseSettings, routedFetch } from './testing/fakes.js'
 
 const RESULTS = { results: [] }
-const exec = (code: number) => () => Promise.resolve({ code, stdout: '', stderr: '' })
-const noExec = exec(1)
 const url = (base: string) => `${base}/search?format=json&q=test`
 
 describe('checkSearch', () => {
   it('finds a SearXNG on the usual local ports, in order', async () => {
     const fetch = routedFetch({ [url('http://127.0.0.1:8080')]: RESULTS })
-    const result = await checkSearch({ fetch, exec: exec(0) }, baseSettings)
+    const result = await checkSearch({ fetch, localToolsReady: () => true }, baseSettings)
     expect(result.searxng).toEqual({
       found: true,
       url: 'http://127.0.0.1:8080',
@@ -25,7 +23,10 @@ describe('checkSearch', () => {
   })
 
   it('reports none found, and the keyless fallback state', async () => {
-    const result = await checkSearch({ fetch: routedFetch({}), exec: exec(1) }, baseSettings)
+    const result = await checkSearch(
+      { fetch: routedFetch({}), localToolsReady: () => false },
+      baseSettings,
+    )
     expect(result.searxng.found).toBe(false)
     expect(result.fallback).toMatchObject({ enabled: true, ready: false })
     expect(result.keys.supported).toBe(false)
@@ -35,7 +36,7 @@ describe('checkSearch', () => {
   it('tries only the address the user gave', async () => {
     const fetch = routedFetch({ [url('https://search.example.net')]: RESULTS })
     const result = await checkSearch(
-      { fetch, exec: exec(0) },
+      { fetch, localToolsReady: () => true },
       baseSettings,
       'https://search.example.net/',
     )
@@ -43,10 +44,10 @@ describe('checkSearch', () => {
     expect(fetch.calls().every((c) => c.startsWith('https://search.example.net'))).toBe(true)
   })
 
-  it('treats a missing uv as "not ready" when the program cannot run at all', async () => {
-    const boom = () => Promise.reject(new Error('ENOENT'))
-    const result = await checkSearch({ fetch: routedFetch({}), exec: boom }, baseSettings)
+  it('does not count a uv on PATH: the tools are ready only when SIRUS has installed them', async () => {
+    const result = await checkSearch({ fetch: routedFetch({}) }, baseSettings)
     expect(result.fallback.ready).toBe(false)
+    expect(result.fallback.note).toContain('sends your search words to Tavily')
   })
 
   it('refuses an address that is not http(s)', () => {
@@ -90,9 +91,7 @@ describe('search addresses that are never contacted', () => {
 
   it.each(blocked)('refuses %s before any request, in a check and in a save', async (address) => {
     const fetch = routedFetch({})
-    await expect(checkSearch({ fetch, exec: noExec }, baseSettings, address)).rejects.toThrow(
-      /not allowed/,
-    )
+    await expect(checkSearch({ fetch }, baseSettings, address)).rejects.toThrow(/not allowed/)
     await expect(assertSearchHostAllowed(address)).rejects.toThrow(/not allowed/)
     expect(fetch.calls()).toEqual([])
   })
@@ -123,7 +122,7 @@ describe('search addresses that are never contacted', () => {
         new Response(null, { status: 302, headers: { location: 'http://169.254.169.254/' } }),
       )
     }
-    const result = await checkSearch({ fetch, exec: noExec }, baseSettings, 'http://127.0.0.1:9')
+    const result = await checkSearch({ fetch }, baseSettings, 'http://127.0.0.1:9')
     expect(result.searxng.found).toBe(false)
     expect(seen.length).toBeGreaterThan(0)
     expect(seen.every((init) => init?.redirect === 'manual')).toBe(true)

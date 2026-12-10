@@ -72,6 +72,11 @@ export const TurnEventSchema = z.discriminatedUnion('type', [
     summary: z.string(),
     /** Paths a search found, for a compact list on the card (a few dozen at most). */
     paths: z.array(z.string().max(1000)).max(50).optional(),
+    /** Which source answered, for a search (`tavily`, `browser`, `wikipedia`): a small badge on the card. */
+    source: z
+      .string()
+      .regex(/^[a-z0-9-]{1,40}$/)
+      .optional(),
     untrusted: z.boolean(),
     durationMs: z.number().nonnegative(),
     error: ToolErrorSchema.optional(),

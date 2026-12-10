@@ -114,7 +114,15 @@ export const SettingsSchema = z.object({
   }),
   defaultModel: z.string().optional(),
   orchestrator: z.boolean(),
-  search: z.object({ searxngUrl: z.string().optional(), ddgs: z.boolean() }),
+  search: z.object({
+    searxngUrl: z.string().optional(),
+    /** Use the local search tools (uv and ddgs) once installed. */
+    ddgs: z.boolean(),
+    /** Use Tavily's keyless search; the query goes to Tavily's cloud. On unless false. */
+    cloudKeyless: z.boolean().optional(),
+    /** Let SIRUS's own browser read a results page as the last resort. On unless false. */
+    browserFallback: z.boolean().optional(),
+  }),
   /** Global shortcut. Default `Control+Option+Space`; Option+Space clashes with ChatGPT. */
   shortcut: z.string().min(1),
   brainPath: z.string().optional(),
@@ -125,6 +133,11 @@ export const SettingsSchema = z.object({
   computerUse: z.boolean().optional(),
   /** Let SIRUS read the front window as text when asked (macOS only; read-only). Off unless true. */
   screen: z.object({ enabled: z.boolean() }).optional(),
+  /**
+   * SIRUS's own headless browser (reads JavaScript-heavy pages, clicks through sites). Off unless
+   * true. Turning it on downloads nothing by itself: the download starts from `POST /api/browser/install`.
+   */
+  browser: z.object({ enabled: z.boolean() }).optional(),
   /**
    * Skills the user switched off by name: left out of the prompt and refused by `use_skill`.
    * `trustedProjects` are the ids of projects whose own `.sirus/skills` may be used (none by default).

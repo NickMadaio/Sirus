@@ -137,7 +137,7 @@ describe('HomeApp', () => {
     goTo('Brain')
     expect(screen.getByText('Chosen in setup.')).toBeTruthy()
     goTo('Web search')
-    fireEvent.click(screen.getByLabelText('Use DuckDuckGo as a fallback'))
+    fireEvent.click(screen.getByRole('switch', { name: 'Use local search tools' }))
     fireEvent.input(screen.getByLabelText('SearXNG URL', { exact: false }), {
       target: { value: 'http://localhost:8080' },
     })

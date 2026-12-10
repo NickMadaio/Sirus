@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ToolCardView } from '../state/turn-view.js'
-import { doneTitle } from './tool-labels.js'
+import { doneTitle, sourceBadge } from './tool-labels.js'
 
 const card = (name: string, args: Record<string, unknown> = {}): ToolCardView => ({
   kind: 'tool',
@@ -50,5 +50,49 @@ describe('doneTitle', () => {
     expect(doneTitle(card('read_file'))).toBeNull()
     expect(doneTitle({ ...card('front_app'), status: 'running' })).toBeNull()
     expect(doneTitle({ ...card('front_app'), status: 'error' })).toBeNull()
+  })
+})
+
+describe('doneTitle for the browser tools', () => {
+  it('words each browser step as something done', () => {
+    expect(doneTitle(card('browser_open', { url: 'https://www.acme.example/releases' }))).toBe(
+      'Opened acme.example',
+    )
+    expect(doneTitle(card('browser_open', { url: 'not a url' }))).toBe('Opened a page')
+    expect(doneTitle(card('browser_snapshot'))).toBe('Looked at the page')
+    expect(doneTitle(card('browser_click', { ref: 'e4' }))).toBe('Clicked on the page')
+    expect(doneTitle(card('browser_type', { ref: 'e2', text: 'secret' }))).toBe(
+      'Typed into a field',
+    )
+    expect(doneTitle(card('browser_select', { ref: 'e3', value: 'Large' }))).toBe('Chose “Large”')
+    expect(doneTitle(card('browser_select', { ref: 'e3' }))).toBe('Chose an option')
+    expect(doneTitle(card('browser_back'))).toBe('Went back')
+    expect(doneTitle(card('browser_read'))).toBe('Read the page')
+    expect(doneTitle(card('browser_other'))).toBeNull()
+  })
+
+  it('never puts what was typed into the title', () => {
+    expect(doneTitle(card('browser_type', { ref: 'e2', text: 'hunter2' }))).not.toContain('hunter2')
+  })
+})
+
+describe('sourceBadge', () => {
+  const search = (source: string | undefined, status: ToolCardView['status'] = 'ok') => ({
+    ...card('web_search'),
+    status,
+    ...(source === undefined ? {} : { source }),
+  })
+
+  it('says who answered a search', () => {
+    expect(sourceBadge(search('tavily-keyless'))).toBe('via Tavily')
+    expect(sourceBadge(search('browser'))).toBe('via browser')
+    expect(sourceBadge(search('ddg-instant'))).toBe('via DuckDuckGo')
+    expect(sourceBadge(search('something-new'))).toBe('via something-new')
+  })
+
+  it('is absent without a source, for other tools and for failed searches', () => {
+    expect(sourceBadge(search(undefined))).toBeNull()
+    expect(sourceBadge(search('brave', 'error'))).toBeNull()
+    expect(sourceBadge({ ...card('read_page'), source: 'brave' })).toBeNull()
   })
 })

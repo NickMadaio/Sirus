@@ -20,6 +20,8 @@ export interface ShellAssessment {
 }
 
 const ASSIGNING_BUILTINS = new Set(['export', 'declare', 'typeset', 'local', 'readonly'])
+/** SIRUS keeps the user's search keys in the OS keychain under this service; no command may name it. */
+const KEYCHAIN_SERVICE = /app\.sirus\.desktop/i
 const FORK_BOMBS = [/:\s*\(\s*\)\s*\{[^}]*:\s*\|\s*:/, /(\w+)\s*\(\)\s*\{[^}]*\b\1\b\s*\|\s*\1\b/]
 
 /** The environment after this command: plain `A=/` lines and `export A=/` set variables. */
@@ -78,6 +80,11 @@ function wholeLineFindings(source: string, parsed: ParsedShell): readonly Part[]
   if (FORK_BOMBS.some((pattern) => pattern.test(source))) {
     parts.push(
       withText(denyFinding('Blocked: this is a fork bomb, which freezes the computer'), source),
+    )
+  }
+  if (KEYCHAIN_SERVICE.test(source)) {
+    parts.push(
+      withText(denyFinding("Blocked: this reaches for SIRUS's own keychain entries"), source),
     )
   }
   if (parsed.unparseable) {

@@ -137,7 +137,11 @@ describe('settings to core config', () => {
     expect(defaultSettings({ SIRUS_SEARXNG_URL: 'http://s:1' }).search.searxngUrl).toBe(
       'http://s:1',
     )
-    expect(defaultSettings({}).search).toEqual({ ddgs: true })
+    expect(defaultSettings({}).search).toEqual({
+      ddgs: true,
+      cloudKeyless: true,
+      browserFallback: true,
+    })
   })
 
   it('builds config with keys from the environment, never the settings', () => {
@@ -149,7 +153,12 @@ describe('settings to core config', () => {
         workspaceRoots: ['/w', ''],
       },
       '/data',
-      { SIRUS_BRAVE_API_KEY: 'b', SIRUS_TAVILY_API_KEY: 't', SIRUS_OPENAI_API_KEY: 'k' },
+      {
+        SIRUS_BRAVE_API_KEY: 'b',
+        SIRUS_TAVILY_API_KEY: 't',
+        SIRUS_EXA_API_KEY: 'e',
+        SIRUS_OPENAI_API_KEY: 'k',
+      },
       '/home/u',
     )
     expect(config).toEqual({
@@ -158,13 +167,35 @@ describe('settings to core config', () => {
       workspaceRoots: ['/w'],
       searxngUrl: 'http://s:1',
       ddgs: false,
-      search: { braveApiKey: 'b', tavilyApiKey: 't' },
+      search: {
+        braveApiKey: 'b',
+        tavilyApiKey: 't',
+        exaApiKey: 'e',
+        cloudKeyless: true,
+        browserFallback: true,
+      },
       defaultModel: 'm',
       social: { x: false },
       computer: { enabled: false },
       screen: { enabled: false },
+      browser: { enabled: false },
       skills: { disabled: [], trustedProjects: [] },
     })
+  })
+
+  it('passes the search switches to the core, on unless false', () => {
+    const off = toCoreConfig(
+      { ...DEFAULT_SETTINGS, search: { ddgs: true, cloudKeyless: false, browserFallback: false } },
+      '/data',
+      {},
+      '/h',
+    )
+    expect(off.search).toEqual({ cloudKeyless: false, browserFallback: false })
+  })
+
+  it('passes the browser switch to the core', () => {
+    const on = toCoreConfig({ ...DEFAULT_SETTINGS, browser: { enabled: true } }, '/data', {}, '/h')
+    expect(on).toMatchObject({ browser: { enabled: true } })
   })
 
   it('passes social X, roles and the router policy to the core', () => {

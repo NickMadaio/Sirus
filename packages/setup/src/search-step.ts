@@ -2,17 +2,18 @@ import type { Settings, SetupSearch, SetupSearchBody } from '@sirus/app-api'
 import { SirusError } from '@sirus/contracts'
 import { SEARXNG_PROBE_URLS, detectSearxng } from '@sirus/web'
 import type { FetchLike } from '@sirus/provider'
-import type { ExecFn } from '@sirus/platform'
 import { lookup as dnsLookup } from 'node:dns/promises'
 import { isIP } from 'node:net'
 import type { LookupAll } from '@sirus/web'
 
 export const KEYS_NOTE =
-  'Brave and Tavily keys are coming soon. They will be kept in your computer’s keychain, never in a file. ' +
-  'Until then, SIRUS reads SIRUS_BRAVE_API_KEY or SIRUS_TAVILY_API_KEY from your environment if you set one.'
+  'Brave, Tavily and Exa keys are read from SIRUS_BRAVE_API_KEY, SIRUS_TAVILY_API_KEY or SIRUS_EXA_API_KEY in your environment. ' +
+  'They are never written to a file. Storage in your computer’s keychain is coming.'
 
 export const FALLBACK_NOTE =
-  'With no SearXNG, SIRUS uses a keyless DuckDuckGo search. It needs the "uv" tool installed.'
+  'With no search key, no SearXNG and no local search tools, SIRUS sends your search words to Tavily, a cloud service, ' +
+  'for its free keyless search, then falls back to Wikipedia. You can turn that off in Settings. ' +
+  'Optional local search tools (about 100 MB, installed from Settings) add a DuckDuckGo search that runs on this computer and is tried before Tavily.'
 
 /** An http(s) URL with no spaces, or a validation error. */
 export function checkSearchUrl(input: string): string {
@@ -83,21 +84,14 @@ export async function assertSearchHostAllowed(
   }
 }
 
-async function uvReady(exec: ExecFn): Promise<boolean | undefined> {
-  try {
-    return (await exec('uv', ['--version'], { timeoutMs: 3000 })).code === 0
-  } catch {
-    return false
-  }
-}
-
 interface SearchDeps {
   readonly fetch: FetchLike
-  readonly exec: ExecFn
   readonly lookup?: LookupAll
+  /** True once SIRUS's own search tools are installed. Nothing on PATH counts. */
+  readonly localToolsReady?: () => boolean
 }
 
-/** Look for a SearXNG (a given address, or the usual local ports) and see if the fallback can run. */
+/** Look for a SearXNG (a given address, or the usual local ports) and see if the local search tools are installed. */
 export async function checkSearch(
   deps: SearchDeps,
   settings: Settings,
@@ -112,7 +106,7 @@ export async function checkSearch(
     searxng: { found, ...(foundUrl === undefined ? {} : { url: foundUrl }), tried },
     fallback: {
       enabled: settings.search.ddgs,
-      ready: await uvReady(deps.exec),
+      ready: deps.localToolsReady?.() ?? false,
       note: FALLBACK_NOTE,
     },
     keys: { supported: false, note: KEYS_NOTE },
@@ -142,8 +136,11 @@ async function firstAnswering(
 export function withSearchChoice(settings: Settings, body: SetupSearchBody): Settings {
   const raw = body.searxngUrl?.trim() ?? ''
   const searxngUrl = raw === '' ? undefined : checkSearchUrl(raw)
+  const kept = Object.fromEntries(
+    Object.entries(settings.search).filter(([key]) => key !== 'searxngUrl'),
+  ) as Settings['search']
   return {
     ...settings,
-    search: { ...(searxngUrl === undefined ? {} : { searxngUrl }), ddgs: body.ddgs },
+    search: { ...kept, ...(searxngUrl === undefined ? {} : { searxngUrl }), ddgs: body.ddgs },
   }
 }

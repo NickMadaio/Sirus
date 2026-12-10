@@ -29,6 +29,7 @@ export function toCoreConfig(
 ): SirusCoreConfigInput {
   const brave = present(env.SIRUS_BRAVE_API_KEY)
   const tavily = present(env.SIRUS_TAVILY_API_KEY)
+  const exa = present(env.SIRUS_EXA_API_KEY)
   const apiKey = present(env.SIRUS_OPENAI_API_KEY)
   const searxng = present(settings.search.searxngUrl)
   const roots = settings.workspaceRoots.filter((root) => root !== '')
@@ -45,6 +46,9 @@ export function toCoreConfig(
     search: {
       ...(brave === undefined ? {} : { braveApiKey: brave }),
       ...(tavily === undefined ? {} : { tavilyApiKey: tavily }),
+      ...(exa === undefined ? {} : { exaApiKey: exa }),
+      cloudKeyless: settings.search.cloudKeyless !== false,
+      browserFallback: settings.search.browserFallback !== false,
     },
     ...(settings.defaultModel === undefined || settings.defaultModel === ''
       ? {}
@@ -52,6 +56,7 @@ export function toCoreConfig(
     social: { x: settings.socialX === true },
     computer: { enabled: settings.computerUse === true },
     screen: { enabled: settings.screen?.enabled === true },
+    browser: { enabled: settings.browser?.enabled === true },
     skills: {
       disabled: settings.skills?.disabled ?? [],
       trustedProjects: settings.skills?.trustedProjects ?? [],

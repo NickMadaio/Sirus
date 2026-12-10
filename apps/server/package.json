@@ -17,12 +17,15 @@
   },
   "dependencies": {
     "@sirus/app-api": "workspace:*",
+    "@sirus/browser": "workspace:*",
     "@sirus/contracts": "workspace:*",
     "@sirus/memory": "workspace:*",
     "@sirus/models": "workspace:*",
     "@sirus/platform": "workspace:*",
     "@sirus/runtime": "workspace:*",
+    "@sirus/search-tools": "workspace:*",
     "@sirus/setup": "workspace:*",
+    "@sirus/web": "workspace:*",
     "zod": "^4.6.7"
   }
 }

@@ -15,7 +15,7 @@ import { FolderChip } from './folder-chip.js'
 import { NeedsView } from './NeedsView.js'
 import { originOf, type SettingsOrigin } from './settings-motion.js'
 import { SettingsPage } from './settings-page.js'
-import type { SkillsApi } from './settings-sections/types.js'
+import type { SkillsApi, WebApi } from './settings-sections/types.js'
 import { Sidebar, type SidebarView } from './Sidebar.js'
 import { Thread } from './Thread.js'
 
@@ -61,6 +61,12 @@ export function HomeApp({
     list: (id) => store.client.skills(id),
     create: (body) => store.client.createSkill(body),
     projects: store.projectRows.value.map(({ id, name }) => ({ id, name })),
+  }
+  const webApi: WebApi = {
+    browser: store.browser.value,
+    searchTools: store.searchTools.value,
+    client: store.client,
+    refresh: () => store.refreshWeb(),
   }
   const chip = session === undefined ? null : chipFor(session.state)
 
@@ -231,6 +237,7 @@ export function HomeApp({
           models={store.models.value}
           onSave={(next) => store.saveSettings(next)}
           skillsApi={skillsApi}
+          web={webApi}
           onRunSetup={() => {
             setSheet(false)
             setRerunSetup(true)

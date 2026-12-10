@@ -67,7 +67,7 @@ export function spctlFinding({ parsed }: HandlerInput): Finding {
 }
 
 const SECURITY_DENIED =
-  /^(delete-.*|remove-.*|dump-keychain|export|unlock-keychain|set-keychain-password|authorizationdb)$/
+  /^(delete-.*|remove-.*|dump-keychain|export|import|find-(generic|internet)-password|find-key|unlock-keychain|set-keychain-password|authorizationdb)$/
 
 export function securityFinding({ parsed }: HandlerInput): Finding {
   const sub = parsed.args[0] ?? ''

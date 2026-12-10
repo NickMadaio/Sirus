@@ -71,6 +71,29 @@ describe('web_search', () => {
     )
     expect(result.content).toContain('[2] Other')
     expect(result.content).toContain('via fake')
+    expect(result.data).toMatchObject({
+      provider: 'fake',
+      results: [{ title: 'Caching', source: 'fake' }, { source: 'fake' }],
+    })
+  })
+
+  it('marks reference-only answers and says so', async () => {
+    const wiki: SearchProvider = {
+      id: 'wikipedia',
+      search: () =>
+        Promise.resolve([
+          {
+            title: 'Ollama',
+            url: 'https://en.wikipedia.org/wiki/Ollama',
+            snippet: 's',
+            referenceOnly: true,
+          },
+        ]),
+    }
+    const result = await setup({}, [wiki]).search.run({ query: 'q', limit: 5 }, ctx())
+    expect(result.content).toContain('[1] Ollama (reference)')
+    expect(result.content).toContain('Only reference sources answered')
+    expect(result.data).toMatchObject({ results: [{ source: 'wikipedia', referenceOnly: true }] })
   })
 
   it('errors when nothing is configured, results are empty, or providers fail', async () => {
@@ -80,12 +103,28 @@ describe('web_search', () => {
     const noHits = await setup({}, [empty]).search.run({ query: 'q', limit: 5 }, ctx())
     expect(noHits).toMatchObject({ ok: false, untrusted: true })
     expect(noHits.content).toContain('No results')
+    const away: SearchProvider = {
+      id: 'away',
+      isAvailable: () => Promise.resolve(false),
+      search: () => Promise.resolve([]),
+    }
+    const skipped = await setup({}, [away]).search.run({ query: 'q', limit: 5 }, ctx())
+    expect(skipped).toMatchObject({ ok: false, untrusted: true })
+    expect(skipped.content).toContain('No search source is switched on')
+    expect(skipped.content).toContain('Tavily, Exa or Brave')
+    expect(skipped.content).toContain('local search tools')
+    expect(skipped.content).toContain("SIRUS's own browser")
+    const stillEmpty = await setup({}, [away, empty]).search.run({ query: 'q', limit: 5 }, ctx())
+    expect(stillEmpty.content).toContain('No results')
+    expect(stillEmpty.content).toContain('Tavily, Exa or Brave')
     const down: SearchProvider = {
       id: 'd',
       search: () => Promise.reject(new SirusError('timeout', 'slow')),
     }
     const failed = await setup({}, [down]).search.run({ query: 'q', limit: 5 }, ctx())
     expect(failed.content).toContain('d: slow')
+    expect(failed.content).toContain('Tavily, Exa or Brave')
+    expect(failed.content).toContain('local search tools')
   })
 })
 
@@ -225,7 +264,7 @@ describe('page reader politeness', () => {
     expect(reader.titleOf(`${PAGE}#frag`)).toContain('Caching Headers')
   })
 
-  it('caps escalations at two per URL', async () => {
+  it('renders a URL at most once, and reuses that render for later reads', async () => {
     let escalated = 0
     const escalate = () => {
       escalated += 1
@@ -244,7 +283,66 @@ describe('page reader politeness', () => {
       await reader.read(url)
       void clock.sleep(10)
     }
-    expect(escalated).toBe(2)
+    expect(escalated).toBe(1)
+  })
+})
+
+describe('rendered reads', () => {
+  const url = 'https://docs.test/spa'
+  const make = (escalate: () => Promise<string>) =>
+    createPageReader({
+      fetch: fakeFetch({ [url]: { body: JS_SHELL_HTML } }).fetch,
+      clock: fakeClock(),
+      respectRobots: false,
+      negativeCacheTtlMs: 1,
+      escalate,
+    })
+
+  it('keeps a good render so the same page is read again without rendering again', async () => {
+    let escalated = 0
+    const reader = make(() => {
+      escalated += 1
+      return Promise.resolve(ARTICLE_HTML)
+    })
+    const first = await reader.read(url)
+    const second = await reader.read(url)
+    expect(first).toMatchObject({ verdict: 'ok', layer: 'render' })
+    expect(second).toMatchObject({ verdict: 'ok', layer: 'render' })
+    expect(escalated).toBe(1)
+  })
+
+  it('does not try a second render after one failed, and falls back to the plain read', async () => {
+    let escalated = 0
+    const reader = make(() => {
+      escalated += 1
+      return Promise.reject(new Error('browser not ready'))
+    })
+    expect((await reader.read(url)).verdict).toBe('js_shell')
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    expect((await reader.read(url)).verdict).toBe('js_shell')
+    expect(escalated).toBe(1)
+  })
+
+  it('forgets the oldest kept renders beyond a limit', async () => {
+    let escalated = 0
+    const routes = Object.fromEntries(
+      Array.from({ length: 34 }, (_, i) => [
+        `https://docs.test/p${String(i)}`,
+        { body: JS_SHELL_HTML },
+      ]),
+    )
+    const reader = createPageReader({
+      fetch: fakeFetch(routes).fetch,
+      clock: fakeClock(),
+      respectRobots: false,
+      negativeCacheTtlMs: 1,
+      escalate: () => {
+        escalated += 1
+        return Promise.resolve(ARTICLE_HTML)
+      },
+    })
+    for (let i = 0; i < 34; i += 1) await reader.read(`https://docs.test/p${String(i)}`)
+    expect(escalated).toBe(34)
   })
 })
 

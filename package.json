@@ -2,6 +2,10 @@
   "name": "sirus-monorepo",
   "version": "0.0.0",
   "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/NickMadaio/Sirus"
+  },
   "type": "module",
   "description": "SIRUS: a model-agnostic agent harness for local LLMs.",
   "packageManager": "pnpm@12.28.0",

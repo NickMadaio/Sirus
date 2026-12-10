@@ -11,6 +11,10 @@ export interface ExecOptions {
   /** Written to the process's stdin, then stdin is closed. */
   readonly input?: string
   readonly cwd?: string
+  /** Added to the process environment for this one run (the whole environment when `inheritEnv` is false). */
+  readonly env?: Readonly<Record<string, string>>
+  /** False runs the program with only `env`, none of the parent's variables. Defaults to true. */
+  readonly inheritEnv?: boolean
   /** Kill the process after this long. Defaults to 10 seconds. */
   readonly timeoutMs?: number
   readonly signal?: AbortSignal

@@ -32,6 +32,11 @@ export interface ToolKit {
   readonly awareness: readonly ToolDefinition[]
   /** `look_at_screen`, only when the user turned screen viewing on. */
   readonly screen: readonly ToolDefinition[]
+  /**
+   * The `browser_*` tools, only while the browser is on and installed. A function, because the
+   * browser can be downloaded while the core is running.
+   */
+  readonly browser?: () => readonly ToolDefinition[]
 }
 
 /** The skills that remember: chat, code and research (computer works through the screen). */
@@ -60,12 +65,12 @@ export function toolsForSkill(
       const reason = availability.available ? 'Computer use is not ready.' : availability.reason
       throw new SirusError('unsupported', reason)
     }
-    return createToolRegistry([...computerTools, ...aware])
+    return createToolRegistry([...computerTools, ...(kit.browser?.() ?? []), ...aware])
   }
   if (skill === 'chat') return createToolRegistry([kit.getTime, ...aware])
   if (skill === 'code') return createToolRegistry([...kit.coding, ...aware])
   const reader = kit.coding.filter((tool) => tool.spec.name === 'read_document')
-  return createToolRegistry([...kit.web, ...reader, ...aware])
+  return createToolRegistry([...kit.web, ...reader, ...(kit.browser?.() ?? []), ...aware])
 }
 
 const CODE_PROMPT = [

@@ -525,6 +525,10 @@
             "maxLength": 1000
           }
         },
+        "source": {
+          "type": "string",
+          "pattern": "^[a-z0-9-]{1,40}$"
+        },
         "untrusted": {
           "type": "boolean"
         },

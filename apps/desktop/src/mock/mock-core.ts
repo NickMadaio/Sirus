@@ -12,6 +12,8 @@ import {
 } from '@sirus/app-api'
 import type { TurnEvent, TurnEventPayload } from '@sirus/contracts'
 import { sessionRunning } from '../state/selectors.js'
+import { browserScript } from './browser-script.js'
+import { createMockSearchKeys } from './mock-search-keys.js'
 import { awarenessScript } from './awareness-script.js'
 import { codeScript } from './code-script.js'
 import { memoryScript } from './memory-script.js'
@@ -20,6 +22,8 @@ import { researchScript } from './research-script.js'
 import { GENERAL_ID, SEED_MODELS, SEED_SETTINGS } from './seed.js'
 import { createMockProjects } from './mock-projects.js'
 import { createMockBrain } from './mock-brain.js'
+import { createMockBrowser } from './mock-browser.js'
+import { createMockSearchTools } from './mock-search-tools.js'
 import { createMockSkills } from './mock-skills.js'
 import { createMockSetup, type MockSetupMode } from './mock-setup.js'
 import type { AskReply, Script } from './script-kit.js'
@@ -64,6 +68,7 @@ const CANCELLED_ENDING: readonly TurnEventPayload[] = [
 
 const CODE_HINT = /\b(code|fix|bug|test|refactor|function|compile|build)\b/i
 const MEMORY_HINT = /\b(remember|memory)\b/i
+const BROWSER_HINT = /\b(browser|browse|release notes|javascript)\b/i
 const AWARE_HINT = /\b(my mac|battery|disk space|find (my )?files?)\b/i
 
 export function pickScript(body: StartTurnBody): Script {
@@ -73,6 +78,7 @@ export function pickScript(body: StartTurnBody): Script {
   if (body.skill === undefined || body.skill === 'auto') {
     if (MEMORY_HINT.test(body.text)) return memoryScript
     if (AWARE_HINT.test(body.text)) return awarenessScript
+    if (BROWSER_HINT.test(body.text)) return browserScript
   }
   return CODE_HINT.test(body.text) ? codeScript : researchScript
 }
@@ -112,6 +118,8 @@ export function createMockCore(options: MockOptions = {}): AppClient {
   let sessions: ReadonlyMap<string, MockSession> = new Map()
   let turns: ReadonlyMap<string, RunningTurn> = new Map()
   let settings: Settings = SEED_SETTINGS
+  const mockBrowser = createMockBrowser(() => settings.browser?.enabled === true)
+  const mockSearchTools = createMockSearchTools(() => settings.search.ddgs)
   /** What the real core does with a leading `/name`: the turn follows that skill. */
   const slashSkill = (body: StartTurnBody): string | undefined => {
     if (body.userSkill !== undefined) return body.userSkill
@@ -411,6 +419,9 @@ export function createMockCore(options: MockOptions = {}): AppClient {
       }),
     setup: createMockSetup(options.setup ?? 'done', now),
     brain: createMockBrain(now),
+    browser: mockBrowser.client,
+    searchTools: mockSearchTools.client,
+    searchKeys: createMockSearchKeys(),
     skills: (projectId) => run(() => mockSkills.list(projectId)),
     createSkill: (body) => run(() => mockSkills.create(body)),
     settings: () => run(() => settings),
@@ -424,12 +435,18 @@ export function createMockCore(options: MockOptions = {}): AppClient {
       sessionListeners.add(onSession)
       const offChanged = projects.onChanged((project) => handlers?.onProjectChanged?.(project))
       const offRemoved = projects.onRemoved((id) => handlers?.onProjectRemoved?.(id))
+      const offBrowser = mockBrowser.onStatus((info) => handlers?.onBrowserStatus?.(info))
+      const offSearchTools = mockSearchTools.onStatus((info) =>
+        handlers?.onSearchToolsStatus?.(info),
+      )
       queueMicrotask(() => handlers?.onStatus?.('open'))
       return () => {
         turnListeners.delete(onEvent)
         sessionListeners.delete(onSession)
         offChanged()
         offRemoved()
+        offBrowser()
+        offSearchTools()
         handlers?.onStatus?.('closed')
       }
     },

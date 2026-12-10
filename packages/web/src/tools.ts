@@ -42,11 +42,30 @@ export interface WebToolDeps {
 
 function formatSearch(query: string, outcome: SearchOutcome): string {
   const lines = outcome.results.flatMap((result, i) => [
-    `[${i + 1}] ${result.title}`,
+    `[${i + 1}] ${result.title}${result.referenceOnly === true ? ' (reference)' : ''}`,
     `    ${result.url}`,
     ...(result.snippet === '' ? [] : [`    ${result.snippet.replace(/\s+/g, ' ').trim()}`]),
   ])
-  return [`Search results for "${query}" (via ${outcome.provider ?? 'none'}):`, ...lines].join('\n')
+  const note = outcome.results.some((result) => result.referenceOnly === true)
+    ? ['Only reference sources answered. They are leads, not a full web search.']
+    : []
+  return [
+    `Search results for "${query}" (via ${outcome.provider ?? 'none'}):`,
+    ...lines,
+    ...note,
+  ].join('\n')
+}
+
+/** What a model sees as data: each result names the provider that found it. */
+function resultData(outcome: SearchOutcome): readonly object[] {
+  const source = outcome.provider ?? 'none'
+  return outcome.results.map((result) => ({
+    title: result.title,
+    url: result.url,
+    snippet: result.snippet,
+    source,
+    ...(result.referenceOnly === true ? { referenceOnly: true } : {}),
+  }))
 }
 
 function createSearchTool(deps: WebToolDeps): ToolDefinition {
@@ -69,22 +88,38 @@ function createSearchTool(deps: WebToolDeps): ToolDefinition {
       if (outcome.provider === undefined) return searchFailure(outcome)
       return toolOk(formatSearch(input.query, outcome), {
         untrusted: true,
-        data: { provider: outcome.provider, results: outcome.results },
+        data: { provider: outcome.provider, results: resultData(outcome) },
       })
     },
   })
 }
 
+/** Shown when every search source failed or found nothing: what the user can switch on. */
+export const SEARCH_OPTIONS_NOTE =
+  'To get web results the user can turn on one of: a search key (Tavily, Exa or Brave, free to get), ' +
+  'the built-in free search through Tavily (Settings, Search), the local search tools (Settings, Search, Install), ' +
+  "or SIRUS's own browser (Settings, Web)."
+
 function searchFailure(outcome: SearchOutcome): ReturnType<typeof toolError> {
-  const failed = outcome.attempts.filter((attempt) => attempt.outcome === 'failed')
-  if (failed.length === 0) {
+  const nothingOn = outcome.attempts.length === 0
+  const idle = nothingOn || (outcome.skipped?.length ?? 0) > 0
+  if (outcome.attempts.every((attempt) => attempt.outcome === 'empty')) {
+    if (idle) {
+      const lead = nothingOn
+        ? 'No search source is switched on.'
+        : 'No results found, and some search sources are not switched on.'
+      return toolError('tool_failed', `${lead} ${SEARCH_OPTIONS_NOTE}`, { untrusted: true })
+    }
     return toolError('tool_failed', 'No results found. Try different words.', {
       content: 'No results found. Try different words or a broader query.',
       untrusted: true,
     })
   }
-  const detail = failed.map((a) => `${a.provider}: ${a.detail ?? 'failed'}`).join('; ')
-  return toolError('tool_failed', `Search failed (${detail}).`, { untrusted: true })
+  const tried = outcome.attempts
+    .map((a) => `${a.provider}: ${a.outcome === 'empty' ? 'no results' : (a.detail ?? 'failed')}`)
+    .join('; ')
+  const message = `Search failed (${tried}). ${SEARCH_OPTIONS_NOTE}`
+  return toolError('tool_failed', message, { untrusted: true })
 }
 
 function pageHeader(page: PageRead): string {

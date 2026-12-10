@@ -14,3 +14,12 @@ export type {
   Platform,
   PlatformOptions,
 } from './types.js'
+export {
+  cacheSecrets,
+  createMacKeychain,
+  createSecretStore,
+  SECRET_SERVICE,
+  unsupportedSecretStore,
+  type SecretCacheOptions,
+  type SecretStore,
+} from './secrets.js'

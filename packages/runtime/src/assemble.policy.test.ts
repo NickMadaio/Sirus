@@ -67,6 +67,7 @@ describe('the assembled policy', () => {
       '/d/mcp-tasks',
       '/d/computer-grants.json',
       '/d/helpers',
+      '/d/browser',
     ])
   })
 

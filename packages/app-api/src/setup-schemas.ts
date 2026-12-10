@@ -184,7 +184,7 @@ export const SetupSearchSchema = z.object({
   fallback: z.object({
     /** Whether the keyless fallback is switched on in settings. */
     enabled: z.boolean(),
-    /** Whether `uv` (which the fallback needs) was found; unknown when it was not checked. */
+    /** Whether SIRUS's own local search tools are installed (a `uv` on PATH does not count). */
     ready: z.boolean().optional(),
     note: z.string(),
   }),

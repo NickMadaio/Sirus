@@ -13,6 +13,8 @@ export interface SearchOutcome {
   readonly provider: string | undefined
   readonly results: readonly SearchResult[]
   readonly attempts: readonly SearchAttempt[]
+  /** Providers that were switched off or not set up, so were not asked. */
+  readonly skipped?: readonly string[]
 }
 
 export interface SearchChain {
@@ -30,13 +32,23 @@ export function createSearchChain(providers: readonly SearchProvider[]): SearchC
     providerIds: providers.map((provider) => provider.id),
     async search(query, options) {
       const attempts: SearchAttempt[] = []
+      const skipped: string[] = []
       for (const provider of providers) {
         if (options.signal?.aborted === true) throw new SirusError('cancelled', 'Search cancelled.')
         try {
+          if (provider.isAvailable !== undefined && !(await provider.isAvailable())) {
+            skipped.push(provider.id)
+            continue
+          }
           const raw = await provider.search(query, options)
           const results = dedupeResults(raw).slice(0, options.limit)
           if (results.length > 0) {
-            return { provider: provider.id, results, attempts: [...attempts, answered(provider)] }
+            return {
+              provider: provider.id,
+              results,
+              attempts: [...attempts, answered(provider)],
+              skipped,
+            }
           }
           attempts.push({ provider: provider.id, outcome: 'empty' })
         } catch (error) {
@@ -44,7 +56,7 @@ export function createSearchChain(providers: readonly SearchProvider[]): SearchC
           attempts.push({ provider: provider.id, outcome: 'failed', detail: describe(error) })
         }
       }
-      return { provider: undefined, results: [], attempts }
+      return { provider: undefined, results: [], attempts, skipped }
     },
   }
 }
