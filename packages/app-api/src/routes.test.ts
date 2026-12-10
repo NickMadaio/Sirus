@@ -42,7 +42,9 @@ describe('ROUTES', () => {
     expect(table).toContain('POST /api/models/load')
     expect(table).toContain('POST /api/models/pull')
     expect(table).toContain('DELETE /api/models/pull')
-    expect(table).toHaveLength(54)
+    expect(table).toContain('GET /api/computer/permissions')
+    expect(table).toContain('POST /api/computer/permissions/request')
+    expect(table).toHaveLength(56)
   })
 
   it('carries body schemas only where the doc has bodies', () => {

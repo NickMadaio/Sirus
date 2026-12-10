@@ -1,0 +1,560 @@
+/*
+ * Tiles on black. The look of Settings and Setup: a near-black page, a big title with one grey
+ * line under it, 22px section headings, and choices as large rounded tiles in a two-column grid.
+ * A tile has a coloured icon on the left and a glyph on the right: a grey "+" when off, a green
+ * tick on a deep green fill when on. This file loads last, so it wins over the earlier rules.
+ */
+:root {
+  --tile-r: 22px;
+  --tile-h: 60px;
+  --tile-fill: rgb(255 255 255 / 0.055);
+  --tile-fill-hover: rgb(255 255 255 / 0.085);
+  --tile-line: rgb(255 255 255 / 0.09);
+  --tile-on-fill: rgb(22 101 52 / 0.34);
+  --tile-on-line: rgb(74 222 128 / 0.6);
+  --tile-on-ink: #4ade80;
+  --grey: #8b8f99;
+  --tile-cols: repeat(auto-fill, minmax(300px, 1fr));
+}
+
+/* ── Settings page ─────────────────────────────────────────────────────────────── */
+.settings-page {
+  background: #000;
+}
+.s-nav {
+  background: #000;
+  border-right: 1px solid rgb(255 255 255 / 0.07);
+}
+.s-nav-title {
+  font: 700 30px/1.1 var(--font-sans);
+}
+.s-group-label {
+  font: 600 12px var(--font-sans);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--grey);
+}
+.s-nav-row {
+  border-radius: 12px;
+  padding: 9px 12px;
+}
+.s-nav-row::before {
+  display: none;
+}
+.s-nav-row.is-on {
+  background: rgb(255 255 255 / 0.1);
+  color: #fff;
+}
+.s-nav-foot {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-top: auto;
+  padding: 0 12px;
+}
+.s-nav-foot .s-version {
+  margin: 0;
+  padding: 0;
+}
+.s-nav-link {
+  color: var(--grey);
+  font-size: 11px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.s-nav-link:hover {
+  color: #fff;
+}
+.s-content {
+  max-width: 920px;
+  gap: 34px;
+  padding-top: 52px;
+}
+.s-head h1 {
+  font: 700 34px/1.1 var(--font-sans);
+  letter-spacing: -0.03em;
+}
+.s-head p {
+  margin-top: 8px;
+  color: var(--grey);
+  font-size: 15px;
+}
+.s-body {
+  gap: 34px;
+}
+.s-card {
+  gap: 14px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.s-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+.s-card h3 {
+  font: 600 22px/1.2 var(--font-sans);
+  letter-spacing: -0.015em;
+}
+.s-card-hint {
+  color: var(--grey);
+  font-size: 13px;
+}
+.s-blurb {
+  margin-top: -6px;
+  color: var(--grey);
+  font-size: 13.5px;
+}
+.s-privacy,
+.tile-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0 0;
+  color: var(--grey);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.s-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--grey);
+}
+.private-line {
+  margin: 0;
+  color: var(--grey);
+  font-size: 12px;
+}
+
+/* White is the one filled button, as on the Home pill. */
+.settings-page .pill-accent,
+.setup .pill-accent {
+  background: #fff;
+  border-color: #fff;
+  color: #000;
+  box-shadow: none;
+}
+.settings-page .pill-accent:hover:not(:disabled),
+.setup .pill-accent:hover:not(:disabled) {
+  background: #e4e4e7;
+  border-color: #e4e4e7;
+  box-shadow: none;
+}
+.settings-page .pill-accent:disabled,
+.setup .pill-accent:disabled {
+  background: rgb(255 255 255 / 0.3);
+  color: #000;
+}
+
+/* ── Tiles ─────────────────────────────────────────────────────────────────────── */
+.pill-grid,
+.pill-grid:has(.is-check),
+.tile-grid {
+  display: grid;
+  grid-template-columns: var(--tile-cols);
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  overflow: visible;
+  list-style: none;
+}
+.tile-cell {
+  display: flex;
+  min-width: 0;
+}
+.pill-card,
+.pill-card.is-check,
+.tile {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--tile-h);
+  padding: 10px 18px 10px 14px;
+  border: 1px solid var(--tile-line);
+  border-radius: var(--tile-r);
+  background: var(--tile-fill);
+  box-shadow: none;
+  color: var(--text);
+  text-align: left;
+  transition:
+    background-color var(--t-fast) var(--ease),
+    border-color var(--t-fast) var(--ease);
+}
+.pill-card:hover,
+.pill-card.is-check:hover,
+.tile:hover:not(:disabled) {
+  background: var(--tile-fill-hover);
+  border-color: rgb(255 255 255 / 0.16);
+}
+.pill-card.is-on,
+.pill-card.is-check.is-on,
+.tile.is-on {
+  background: var(--tile-on-fill);
+  border-color: var(--tile-on-line);
+  box-shadow: none;
+}
+.pill-card.is-on:hover,
+.tile.is-on:hover {
+  background: rgb(22 101 52 / 0.42);
+}
+.pill-card.is-disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+.tile:disabled {
+  cursor: default;
+}
+.pill-card-icon,
+.tile-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 13px;
+  color: rgb(var(--page-rgb, 200 205 220));
+  background: rgb(var(--page-rgb, 200 205 220) / 0.14);
+  box-shadow: none;
+}
+.pill-card-text,
+.tile-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.pill-card-title,
+.tile-title {
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.pill-card-sub,
+.tile-sub {
+  color: var(--grey);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.tile-path {
+  overflow: hidden;
+  color: var(--grey);
+  font: 11px var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pill-card-mark,
+.tile-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  color: var(--grey);
+}
+.pill-card.is-on .pill-card-mark,
+.tile.is-on .tile-mark,
+.tile.is-on .tile-mark {
+  color: var(--tile-on-ink);
+}
+/* Colourful icons: each tile in a row takes the next tint. */
+.pill-grid > :nth-child(4n + 1),
+.tile-grid > :nth-child(4n + 1) {
+  --page-rgb: 120 170 255;
+}
+.pill-grid > :nth-child(4n + 2),
+.tile-grid > :nth-child(4n + 2) {
+  --page-rgb: 190 160 255;
+}
+.pill-grid > :nth-child(4n + 3),
+.tile-grid > :nth-child(4n + 3) {
+  --page-rgb: 255 170 120;
+}
+.pill-grid > :nth-child(4n + 4),
+.tile-grid > :nth-child(4n + 4) {
+  --page-rgb: 110 220 160;
+}
+.monogram {
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  color: rgb(var(--mono-rgb));
+  background: rgb(var(--mono-rgb) / 0.16);
+  font: 700 12px var(--font-sans);
+}
+
+/* Permission tiles carry their own buttons. */
+.perm-grid {
+  grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+}
+.perm-tile {
+  flex-wrap: wrap;
+  list-style: none;
+}
+.perm-tile .tile-text {
+  flex-basis: 150px;
+}
+.perm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.perm-actions .pill {
+  padding: 8px 14px;
+}
+.perm-status {
+  align-self: flex-start;
+  margin-top: 4px;
+  padding: 2px 10px;
+  border-radius: var(--r-pill);
+  background: rgb(255 255 255 / 0.07);
+  color: var(--grey);
+  font: 600 11px var(--font-sans);
+}
+.perm-tile[data-status='granted'] .perm-status {
+  background: rgb(74 222 128 / 0.16);
+  color: var(--tile-on-ink);
+}
+.perm-tile[data-status='needs_restart'] .perm-status,
+.perm-tile[data-status='not_granted'] .perm-status {
+  background: rgb(245 200 107 / 0.14);
+  color: var(--orange);
+}
+.perm-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Toggle rows and skills use the same tile, with the glyph in place of the switch. */
+.s-toggle,
+.sk-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: var(--tile-h);
+  margin: 0 0 10px;
+  padding: 10px 18px 10px 16px;
+  border: 1px solid var(--tile-line);
+  border-radius: var(--tile-r);
+  background: var(--tile-fill);
+}
+.s-toggle + .s-toggle {
+  border-top: 1px solid var(--tile-line);
+  border-radius: var(--tile-r);
+}
+.sk-list {
+  gap: 10px;
+  border-top: 0;
+}
+.sk-row {
+  margin: 0;
+}
+.s-toggle:hover:not(.is-disabled),
+.sk-row-toggle:hover {
+  background: var(--tile-fill-hover);
+}
+.s-toggle:has(.switch-on),
+.sk-row:has(.switch-on) {
+  background: var(--tile-on-fill);
+  border-color: var(--tile-on-line);
+}
+.s-toggle-title,
+.sk-name {
+  font-size: 14.5px;
+  font-weight: 600;
+}
+.settings-page .s-toggle-switch,
+.settings-page .sk-switch {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.settings-page .s-toggle-switch::after,
+.settings-page .sk-switch::after {
+  content: '+';
+  position: static;
+  width: auto;
+  height: auto;
+  background: none;
+  box-shadow: none;
+  transform: none;
+  color: var(--grey);
+  font: 300 26px/1 var(--font-sans);
+}
+.settings-page .s-toggle-switch.switch-on::after,
+.settings-page .sk-switch.switch-on::after {
+  content: '✓';
+  color: var(--tile-on-ink);
+  font: 600 18px/1 var(--font-sans);
+}
+
+/* ── Setup ─────────────────────────────────────────────────────────────────────── */
+.setup {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  background: #000;
+  --page-rgb: 200 205 220;
+}
+.setup-card {
+  width: min(760px, 100%);
+  border: 1px solid rgb(255 255 255 / 0.09);
+  border-radius: 28px;
+  background: #0a0a0c;
+  box-shadow: none;
+}
+.setup-body h2 {
+  font: 700 34px/1.1 var(--font-sans);
+  letter-spacing: -0.03em;
+}
+.setup-eyebrow {
+  color: var(--grey);
+}
+.setup-blurb {
+  color: var(--grey);
+  font-size: 15px;
+}
+.setup-h {
+  margin-top: var(--sp-4);
+  font: 600 20px/1.2 var(--font-sans);
+  letter-spacing: -0.01em;
+  text-transform: none;
+  color: var(--text);
+}
+.setup-row {
+  min-height: var(--tile-h);
+  padding: 10px 18px 10px 16px;
+  border: 1px solid var(--tile-line);
+  border-radius: var(--tile-r);
+  background: var(--tile-fill);
+}
+.setup-row:hover {
+  background: var(--tile-fill-hover);
+}
+.setup-row-stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+.setup-row-line {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.setup-row-main strong {
+  font-size: 14.5px;
+}
+.setup-ask,
+.setup-ok {
+  border-radius: 18px;
+}
+.setup-dot-done .setup-dot-mark {
+  border-color: var(--tile-on-line);
+  background: var(--tile-on-fill);
+  color: var(--tile-on-ink);
+}
+.setup-dot-current .setup-dot-mark {
+  border-color: #fff;
+  background: #fff;
+  color: #000;
+  box-shadow: none;
+}
+.setup-track-fill {
+  background: var(--tile-on-ink);
+}
+.setup-foot {
+  background: none;
+  border-radius: 0 0 28px 28px;
+}
+.setup-foot .pill-accent {
+  background: #fff;
+  border-color: #fff;
+}
+.setup-tag {
+  color: var(--grey);
+  border-color: var(--tile-line);
+  background: rgb(255 255 255 / 0.05);
+}
+.setup .field input,
+.setup .field select {
+  border-radius: 14px;
+}
+.brain-finder {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+@media (max-width: 720px) {
+  .perm-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.setup .brain-finder {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.brain-finder .tile-grid {
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+}
+
+/* The page header is plain text on black: no sticky band. */
+.s-head {
+  position: static;
+  margin: 0;
+  padding: 0;
+}
+.s-head::before {
+  display: none;
+}
+.sk-project-head {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: var(--tile-h);
+  padding: 10px 18px 10px 16px;
+  border: 1px solid var(--tile-line);
+  border-radius: var(--tile-r);
+  background: var(--tile-fill);
+}
+.sk-project-head:has(.switch-on) {
+  background: var(--tile-on-fill);
+  border-color: var(--tile-on-line);
+}
+.sk-project-head h4 {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 600;
+}
+.sk-project {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}

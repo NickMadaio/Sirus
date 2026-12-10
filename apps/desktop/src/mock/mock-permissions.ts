@@ -1,6 +1,9 @@
 import type { ComputerPermissions, PermissionKind } from '@sirus/app-api'
 
-type Grants = { readonly accessibility: boolean; readonly screenRecording: boolean }
+interface Grants {
+  readonly accessibility: boolean
+  readonly screenRecording: boolean
+}
 
 /** The two macOS permissions as `?mock` shows them: off until Grant is pressed, then on. */
 export function createMockPermissions(): {

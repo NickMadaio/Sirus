@@ -4,15 +4,20 @@ import { LockIcon } from '../ui/icons-settings.js'
 
 interface CardProps {
   readonly title: string
+  /** A short grey note at the right of the heading. */
+  readonly hint?: string | undefined
   readonly blurb?: string | undefined
   readonly children: ComponentChildren
 }
 
 /** A rounded card: a heading, one line about it, then its controls. */
-export function SettingsCard({ title, blurb, children }: CardProps) {
+export function SettingsCard({ title, hint, blurb, children }: CardProps) {
   return (
     <section class="s-card">
-      <h3>{title}</h3>
+      <div class="s-card-head">
+        <h3>{title}</h3>
+        {hint !== undefined && <span class="s-card-hint">{hint}</span>}
+      </div>
       {blurb !== undefined && <p class="s-blurb">{blurb}</p>}
       {children}
     </section>

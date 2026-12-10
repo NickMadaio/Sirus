@@ -14,6 +14,7 @@ export function AccessSection({ permissionsApi }: SectionProps) {
   return (
     <SettingsCard
       title="macOS permissions"
+      hint="Checked again every few seconds"
       blurb="SIRUS only asks macOS when you press Grant. Turning one on lets SIRUS use it only where you also allow it."
     >
       <PermissionsPanel api={permissionsApi} />

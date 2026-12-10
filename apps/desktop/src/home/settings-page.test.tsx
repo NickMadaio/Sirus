@@ -46,7 +46,8 @@ describe('SettingsPage frame', () => {
   it('shows the grouped nav and the first page', () => {
     draw()
     expect(screen.getByRole('heading', { name: 'Settings' })).toBeTruthy()
-    for (const group of ['App', 'Personalization', 'Support']) expect(screen.getByText(group)).toBeTruthy()
+    for (const group of ['App', 'Personalization', 'Support'])
+      expect(screen.getByText(group)).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Shortcut and chat bar' })).toBeTruthy()
   })
 

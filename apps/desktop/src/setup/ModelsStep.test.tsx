@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import type { AppClient, SetupProbeResult } from '@sirus/app-api'
+import type { AppClient, SetupProbeBody, SetupProbeResult } from '@sirus/app-api'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createMockCore } from '../mock/mock-core.js'
@@ -26,7 +26,7 @@ function deferred(): Deferred {
 /** A mock core whose named-model probe answers when the test says so. */
 function clientWith(probe: AppClient['setup']['probe']): AppClient {
   const core = createMockCore({ speed: Infinity, setup: 'fresh' })
-  const original = core.setup.probe
+  const original = (body?: SetupProbeBody): Promise<SetupProbeResult> => core.setup.probe(body)
   return {
     ...core,
     setup: {

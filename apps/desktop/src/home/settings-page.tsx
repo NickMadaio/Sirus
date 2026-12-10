@@ -15,7 +15,13 @@ import { pageInfo, type PageId } from './settings-pages.js'
 import { pageTint } from './settings-tints.js'
 import { SectionFor } from './settings-sections/index.js'
 import { SCREEN_REQUESTED_EVENT } from './screen-access-row.js'
-import type { ModelsApi, PermissionsApi, ScreenApi, SkillsApi, WebApi } from './settings-sections/types.js'
+import type {
+  ModelsApi,
+  PermissionsApi,
+  ScreenApi,
+  SkillsApi,
+  WebApi,
+} from './settings-sections/types.js'
 import { SettingsSaveBar } from './settings-savebar.js'
 import { useEscape, useInertSiblings } from './settings-shell.js'
 
@@ -218,7 +224,8 @@ export function SettingsPage(props: Props) {
             />
           </div>
           <p class="s-footer sp-rise" style={{ '--i': 3 }}>
-            Changes apply when you press Save.
+            <span>Changes apply when you press Save.</span>
+            <span>Private by design. On-device at the core.</span>
           </p>
         </div>
         {dirty && (

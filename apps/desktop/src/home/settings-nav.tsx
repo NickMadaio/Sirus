@@ -71,7 +71,18 @@ export function SettingsNav({ current, inShell, onSelect, onHome }: Props) {
           </div>
         ))}
       </nav>
-      <span class="s-version">SIRUS {APP_VERSION}</span>
+      <div class="s-nav-foot">
+        <span class="s-version">SIRUS {APP_VERSION}</span>
+        <button
+          type="button"
+          class="s-nav-link"
+          onClick={() => {
+            onSelect('about')
+          }}
+        >
+          Learn more
+        </button>
+      </div>
     </aside>
   )
 }

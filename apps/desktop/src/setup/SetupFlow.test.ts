@@ -165,9 +165,9 @@ describe('SetupFlow', () => {
     next('Skip')
     expect(await screen.findByRole('heading', { level: 2, name: 'Accounts' })).toBeTruthy()
     expect(screen.getAllByText('Later')).toHaveLength(2)
-    const toggle = (await screen.findByRole('checkbox', {
+    const toggle = await screen.findByRole<HTMLInputElement>('checkbox', {
       name: 'Include X in social search',
-    })) as HTMLInputElement
+    })
     expect(toggle.checked).toBe(false)
     fireEvent.click(toggle)
     await waitFor(async () => {
@@ -202,9 +202,9 @@ describe('SetupFlow', () => {
         onTryIt: vi.fn(),
       }),
     )
-    const toggle = (await screen.findByRole('checkbox', {
+    const toggle = await screen.findByRole<HTMLInputElement>('checkbox', {
       name: 'Include X in social search',
-    })) as HTMLInputElement
+    })
     fireEvent.click(toggle)
     expect((await screen.findByRole('alert')).textContent).toContain('Could not save.')
     await waitFor(() => {

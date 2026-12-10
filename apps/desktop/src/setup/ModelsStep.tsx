@@ -1,4 +1,4 @@
-import type { AppClient, DetectedRuntime, SetupModel, SetupModels } from '@sirus/app-api'
+import type { AppClient, DetectedRuntime, SetupModels } from '@sirus/app-api'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { Async } from './Async.js'
 import { BuiltinRow } from './BuiltinRow.js'
