@@ -8,7 +8,7 @@ describe('groupModels', () => {
     const groups = groupModels(SEED_MODELS)
     expect(groups.map((g) => g.label)).toEqual(['Fast', 'Balanced', 'Large'])
     expect(groups.map((g) => g.models.map((m) => m.name))).toEqual([
-      ['gemma3:12b'],
+      ['llama3.2:3b', 'gemma3:12b'],
       ['qwen3:32b'],
       ['llama3.3:70b'],
     ])
@@ -23,7 +23,7 @@ describe('groupModels', () => {
     const groups = groupModels(bare)
     expect(groups).toHaveLength(1)
     expect(groups[0]?.label).toBeUndefined()
-    expect(groups[0]?.models).toHaveLength(3)
+    expect(groups[0]?.models).toHaveLength(4)
   })
 
   it('puts unprofiled models last under Other when some have a profile', () => {

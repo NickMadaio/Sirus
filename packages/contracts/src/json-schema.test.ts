@@ -24,6 +24,7 @@ describe('buildJsonSchemas', () => {
       'Question',
       'SirusErrorData',
       'SurfaceClaim',
+      'SystemMemory',
       'TaskRecord',
       'ToolCall',
       'ToolResult',

@@ -245,11 +245,16 @@ describe('ModelPicker', () => {
     expect(['Fast', 'Balanced', 'Large'].map((t) => screen.getByText(t))).toHaveLength(3)
     expect(screen.getByText('64k ctx · 19.8 GB')).toBeTruthy()
     expect(screen.getByText('42.5 GB')).toBeTruthy()
-    expect(screen.getByLabelText('loaded')).toBeTruthy()
+    expect(screen.getAllByLabelText('loaded')).toHaveLength(2)
     expect(screen.getAllByLabelText('not loaded')).toHaveLength(2)
     const options = screen.getAllByRole('option')
-    expect(options.map((o) => o.getAttribute('aria-selected'))).toEqual(['false', 'true', 'false'])
-    expect(options[1]?.querySelector('.opt-check')).not.toBeNull()
+    expect(options.map((o) => o.getAttribute('aria-selected'))).toEqual([
+      'false',
+      'false',
+      'true',
+      'false',
+    ])
+    expect(options[2]?.querySelector('.opt-check')).not.toBeNull()
   })
 
   it('closes on pick, Escape (returning focus) and outside click', () => {
@@ -274,17 +279,17 @@ describe('ModelPicker', () => {
     open()
     const list = screen.getByRole('listbox')
     const options = screen.getAllByRole('option')
-    expect(document.activeElement).toBe(options[1])
-    fireEvent.keyDown(list, { key: 'ArrowDown' })
     expect(document.activeElement).toBe(options[2])
     fireEvent.keyDown(list, { key: 'ArrowDown' })
-    expect(document.activeElement).toBe(options[2])
+    expect(document.activeElement).toBe(options[3])
+    fireEvent.keyDown(list, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(options[3])
     fireEvent.keyDown(list, { key: 'Home' })
     expect(document.activeElement).toBe(options[0])
     fireEvent.keyDown(list, { key: 'ArrowUp' })
     expect(document.activeElement).toBe(options[0])
     fireEvent.keyDown(list, { key: 'End' })
-    expect(document.activeElement).toBe(options[2])
+    expect(document.activeElement).toBe(options[3])
     fireEvent.keyDown(list, { key: 'Enter' })
     expect(onChange).toHaveBeenCalledWith('llama3.3:70b')
     expect(screen.queryByRole('listbox')).toBeNull()
