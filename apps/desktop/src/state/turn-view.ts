@@ -1,6 +1,7 @@
 import type {
   ApprovalRequest,
   Artifact,
+  PermissionMode,
   Plan,
   Question,
   Source,
@@ -72,6 +73,8 @@ export interface TurnView {
   /** The user skill the turn followed (from `turn.started`), if any. */
   readonly userSkill?: string | undefined
   readonly mode: 'chat' | 'work'
+  /** How much the turn asked first (from `turn.started`). */
+  readonly permissionMode?: PermissionMode | undefined
   readonly model: string
   readonly startedAt: string
   readonly state: TurnState

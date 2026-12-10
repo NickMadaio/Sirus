@@ -41,6 +41,11 @@ export interface ToolDefinition<Input = unknown, Output = unknown> {
   /** Per-tool timeout; the loop applies its default when absent. */
   readonly timeoutMs?: number
   /**
+   * Ask the user first once the turn has read untrusted output (a page, a document), even when
+   * the gate would run the call. A block still blocks.
+   */
+  readonly asksAfterUntrusted?: boolean
+  /**
    * The separate things one call acts on, when each can be approved on its own (for example the
    * paths of `delete_paths`). With two or more, the approval card lists one item per entry, in
    * order; the card's item ids are index-based (`<callId>#<index>`) and the tool receives the
@@ -63,6 +68,7 @@ export interface DefineToolOptions<Input, Output> {
   readonly tier: PermissionTier
   readonly sideEffects: SideEffects
   readonly timeoutMs?: number
+  readonly asksAfterUntrusted?: boolean
   approvalItems?(input: Input): readonly string[]
   preview?(input: Input, signal?: AbortSignal): Promise<string | undefined>
   run(input: Input, ctx: ToolContext): Promise<ToolResult<Output>>

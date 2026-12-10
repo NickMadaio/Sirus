@@ -98,6 +98,23 @@ describe('Settings > Skills', () => {
     expect(screen.queryByRole('switch', { name: 'broken' })).toBeNull()
   })
 
+  it('drops a skill deleted in Finder when the window comes back to the front', async () => {
+    let skills = [skill('commit-message'), skill('gone-soon')]
+    const skillsApi: SkillsApi = {
+      ...api(),
+      list: (id) =>
+        Promise.resolve({ globalDir: GLOBAL_DIR, skills: id === undefined ? skills : [] }),
+    }
+    await open(base, skillsApi)
+    await screen.findByRole('switch', { name: 'gone-soon' })
+    skills = [skill('commit-message')]
+    window.dispatchEvent(new Event('focus'))
+    await waitFor(() => {
+      expect(screen.queryByRole('switch', { name: 'gone-soon' })).toBeNull()
+    })
+    expect(screen.getByRole('switch', { name: 'commit-message' })).toBeTruthy()
+  })
+
   it('offers a trust switch for a project with skills, off, with its skill not usable yet', async () => {
     await open()
     const trust = await screen.findByRole('switch', { name: 'Trust skills from Site' })

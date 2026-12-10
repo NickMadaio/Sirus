@@ -1,4 +1,4 @@
-import type { PolicyGate, ToolDefinition } from '@sirus/contracts'
+import type { PolicyGate, ToolDefinition, ToolResult } from '@sirus/contracts'
 import { normalizeUrl } from '@sirus/web'
 
 /** The card line shown when a page is to be read at an address nobody offered. */
@@ -17,11 +17,9 @@ export function extractUrls(text: string): readonly string[] {
 
 /**
  * Where each turn's addresses came from. An address is "known" when the user typed it in this
- * turn's message or a `web_search` in this turn returned it. Anything else (a link in a page,
- * an address the model made up) was not offered by the user or a search engine.
- *
- * Links found inside a page the turn already read are NOT trusted, even on the same origin:
- * a hijacked page controls its own links, so the user is asked.
+ * turn's message, or an earlier web tool result in this turn showed it: a search result, or a
+ * link in a page the turn read or has open. Anything else is an address the model made up, and
+ * the modes that guard against that ask before reading it.
  */
 export interface UrlProvenance {
   begin(turnId: string, userText: string): void
@@ -104,25 +102,36 @@ function resultUrls(data: unknown): readonly string[] {
 
 const OBSERVED_TOOLS: ReadonlySet<string> = new Set(['web_search', 'social_search'])
 
-/** Wrap `web_search` and `social_search` so the addresses it returns are remembered for the turn that ran it. */
+/** Tools whose text shows page links and the page's own address. */
+const PAGE_TOOLS: ReadonlySet<string> = new Set(['read_page', 'browser_snapshot', 'browser_read'])
+
+function pageUrls(result: { content: string; data?: unknown }): readonly string[] {
+  const own = (result.data as { url?: unknown } | null | undefined)?.url
+  return [...extractUrls(result.content), ...(typeof own === 'string' ? [own] : [])]
+}
+
+function urlsOf(name: string, result: ToolResult): readonly string[] {
+  if (name === 'social_search') return socialUrls(result.data)
+  if (name === 'web_search') return resultUrls(result.data)
+  return pageUrls(result)
+}
+
+/**
+ * Wrap the web tools so the addresses their results show (search results, links in a page) are
+ * remembered for the turn that ran them.
+ */
 export function observeSearchResults(
   tools: readonly ToolDefinition[],
   provenance: UrlProvenance,
 ): readonly ToolDefinition[] {
   return tools.map((tool) =>
-    !OBSERVED_TOOLS.has(tool.spec.name)
+    !OBSERVED_TOOLS.has(tool.spec.name) && !PAGE_TOOLS.has(tool.spec.name)
       ? tool
       : {
           ...tool,
           async run(input, ctx) {
             const result = await tool.run(input, ctx)
-            if (result.ok) {
-              const urls =
-                tool.spec.name === 'social_search'
-                  ? socialUrls(result.data)
-                  : resultUrls(result.data)
-              provenance.noteSearchResults(ctx.turnId, urls)
-            }
+            if (result.ok) provenance.noteSearchResults(ctx.turnId, urlsOf(tool.spec.name, result))
             return result
           },
         },

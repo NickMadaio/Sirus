@@ -6,6 +6,7 @@ import type { AnswerResult } from './answers.js'
 import { assemble, type Assembly, type SirusCoreDeps } from './assemble.js'
 import { SirusCoreConfigSchema, type SirusCoreConfig, type SirusCoreConfigInput } from './config.js'
 import { summarizeModels, type ModelsReport } from './models-summary.js'
+import type { ScreenAccessReport } from './computer-kit.js'
 import { createPendingAsks } from './pending-asks.js'
 import { createCoreSkills, type SirusCoreSkills } from './user-skills/core-skills.js'
 import { createCoreProjects, listProjectsWithCounts, requireProject } from './core-projects.js'
@@ -16,6 +17,7 @@ import {
 } from './project-store.js'
 import { trackOwnership } from './owned-provider.js'
 import { createRosterCache, forgetMissing } from './roster-cache.js'
+import { appFolders, createInstalledApps } from './installed-apps.js'
 import { createRouting } from './routing.js'
 import { createSessionNotes } from './session-memory.js'
 import {
@@ -95,6 +97,10 @@ export interface SirusCore {
    */
   unloadModel(name: string): Promise<void>
   health(): Promise<Health>
+  /** Whether Screen Recording is allowed for the helper (a check; no dialog). */
+  screenAccess(): Promise<ScreenAccessReport>
+  /** Asks macOS to show its Screen Recording prompt; the answer is the status afterwards. */
+  requestScreenAccess(): Promise<ScreenAccessReport>
   /** Hear every turn event and session change as it happens. Returns the unsubscribe. */
   subscribe(listener: (event: CoreEvent) => void): () => void
   /** Cancel running turns and flush the trace. */
@@ -109,6 +115,7 @@ function toSummary(
     id: record.id,
     title: record.title,
     projectId: record.projectId,
+    ...(record.mode === undefined ? {} : { mode: record.mode }),
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
     turnIds: record.turnIds,
@@ -172,6 +179,10 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
     policy: config.routerPolicy,
     computerAvailable: assembly.kit.computer.availability.available,
     screenAvailable: assembly.kit.computer.screenAvailability.available,
+    installedApps: createInstalledApps({
+      folders: appFolders(assembly.platform.os.homeDir),
+      now: () => assembly.clock.now(),
+    }),
   })
   const emitSession = (id: string): void => {
     void summaryOf(id).then(
@@ -301,6 +312,8 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
         nowMs: assembly.clock.now(),
       }),
     health: () => checkHealth(assembly, config),
+    screenAccess: () => assembly.kit.computer.screenAccess(),
+    requestScreenAccess: () => assembly.kit.computer.requestScreenAccess(),
     subscribe(listener) {
       listeners = [...listeners, listener]
       return () => {

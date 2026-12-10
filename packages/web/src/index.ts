@@ -59,7 +59,8 @@ export {
   type LookupAll,
 } from './url.js'
 export { createPinnedFetch, type PinnedFetchOptions } from './pinned-fetch.js'
-export { researchSystemPrompt, collectSources } from './research.js'
+export { researchSystemPrompt } from './research.js'
+export { collectSources, type CollectSourcesOptions } from './sources.js'
 export {
   SearchResultSchema,
   type ExecFn,

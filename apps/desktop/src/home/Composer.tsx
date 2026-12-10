@@ -2,7 +2,10 @@ import { type ModelSummary, type Skill, type StartTurnBody } from '@sirus/app-ap
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { keyIntent } from '../ui/keys.js'
 import { ArrowUpIcon, CrossIcon, SparkleIcon, StopIcon } from '../ui/icons.js'
+import type { PermissionMode } from '@sirus/contracts'
+import { ModePicker } from './ModePicker.js'
 import { ModelPicker } from './ModelPicker.js'
+import { nextMode } from './permission-modes.js'
 import { PlusMenu } from './plus-menu.js'
 import { SKILL_META, SkillIcon } from './skill-meta.js'
 import { fitHeight, watchWidth } from './composer-grow.js'
@@ -21,6 +24,9 @@ interface Props {
   readonly models: readonly ModelSummary[]
   readonly defaultModel: string | undefined
   readonly defaultOrchestrator: boolean
+  /** How much the open chat asks first. Absent where there is no core to set it on. */
+  readonly mode?: PermissionMode
+  readonly onMode?: (mode: PermissionMode) => void
   /** Resolves false when the send did not go through, so the text can come back. */
   readonly onSend: (body: StartTurnBody) => Promise<boolean>
   readonly onStop: () => void
@@ -55,6 +61,8 @@ export function Composer({
   models,
   defaultModel,
   defaultOrchestrator,
+  mode,
+  onMode,
   onSend,
   onStop,
   loadSkills,
@@ -201,6 +209,17 @@ export function Composer({
           }}
           onKeyDown={(event) => {
             if (slash.onKey(event, pickSkill)) return
+            // Shift+Tab steps through the permission modes instead of leaving the field.
+            if (
+              event.key === 'Tab' &&
+              event.shiftKey &&
+              mode !== undefined &&
+              onMode !== undefined
+            ) {
+              event.preventDefault()
+              onMode(nextMode(mode))
+              return
+            }
             if (keyIntent(event) === 'send') {
               event.preventDefault()
               send()
@@ -218,6 +237,7 @@ export function Composer({
         )}
       </div>
       <div class="composer-tools">
+        {mode !== undefined && onMode !== undefined && <ModePicker mode={mode} onChange={onMode} />}
         <ModelPicker models={models} value={model ?? defaultModel} onChange={setModel} />
       </div>
       <p class="composer-note">Runs on your Mac.</p>

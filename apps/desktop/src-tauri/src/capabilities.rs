@@ -7,9 +7,10 @@ mod tests {
 
     const SHARED: &str = include_str!("../capabilities/default.json");
     const HOME: &str = include_str!("../capabilities/home.json");
-    const HOME_ONLY: [&str; 6] = [
+    const HOME_ONLY: [&str; 7] = [
         "allow-open-brain-folder",
         "allow-reveal-folder",
+        "allow-open-screen-settings",
         "allow-notify-permission",
         "allow-notify-request-permission",
         "allow-notify-show",

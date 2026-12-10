@@ -49,7 +49,10 @@ const refuseAsk: Ask = () =>
 const STATE_OF = { answered: 'done', cancelled: 'cancelled' } as const
 
 /** A loaded model for the role, else the parent's own model. Never loads one. */
-async function targetFor(spec: DelegationSpec, role: SubTaskRequest['role']): Promise<TurnTarget> {
+export async function targetFor(
+  spec: Pick<DelegationSpec, 'view' | 'roles' | 'targetInput' | 'parentTarget'>,
+  role: SubTaskRequest['role'],
+): Promise<TurnTarget> {
   const { view } = spec
   const parentTarget = spec.parentTarget()
   if (role === undefined || view === undefined) return parentTarget
@@ -71,7 +74,7 @@ async function targetFor(spec: DelegationSpec, role: SubTaskRequest['role']): Pr
   }).catch(() => parentTarget)
 }
 
-async function finish(events: AsyncIterable<TurnEvent>): Promise<SubTaskOutcome> {
+export async function finish(events: AsyncIterable<TurnEvent>): Promise<SubTaskOutcome> {
   for await (const event of events) {
     if (event.type !== 'final') continue
     const { ending, summary } = event.result

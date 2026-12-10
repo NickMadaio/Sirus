@@ -2,6 +2,7 @@ import type {
   Ask,
   ChatMessage,
   ModelRef,
+  PermissionMode,
   ToolRegistry,
   TurnDeps,
   TurnInput,
@@ -27,6 +28,8 @@ export interface AttemptSpec {
   readonly shownText?: string | undefined
   /** The user skill the turn follows, for the `turn.started` event. */
   readonly userSkill?: string | undefined
+  /** The chat's permission mode, for the `turn.started` event. */
+  readonly permissionMode?: PermissionMode | undefined
   readonly skill: ConcreteSkill
   readonly callMode: StartTurnOptions['callMode']
   readonly systemPrompt: string | undefined
@@ -52,6 +55,7 @@ export function buildAttempt(spec: AttemptSpec, target: TurnTarget): Attempt {
       ? {}
       : { modelText: spec.text }),
     ...(spec.userSkill === undefined ? {} : { userSkill: spec.userSkill }),
+    ...(spec.permissionMode === undefined ? {} : { permissionMode: spec.permissionMode }),
     ...(spec.systemPrompt === undefined ? {} : { systemPrompt: spec.systemPrompt }),
     options: {
       numCtx: target.numCtx,

@@ -28,6 +28,7 @@ export interface KitOptions {
     scope?: 'once' | 'always'
   }
   readonly clockStepMs?: number
+  readonly sensitiveAsks?: 'all' | 'payments'
 }
 
 type Responders = {
@@ -177,6 +178,7 @@ export async function createKit(options: KitOptions = {}): Promise<Kit> {
       return Promise.resolve()
     },
     hasVision: options.hasVision ?? false,
+    ...(options.sensitiveAsks === undefined ? {} : { sensitiveAsks: options.sensitiveAsks }),
   })
   const byName = new Map(tools.map((tool) => [tool.spec.name, tool]))
 

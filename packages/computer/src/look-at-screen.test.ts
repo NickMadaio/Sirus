@@ -32,11 +32,14 @@ function fakeHelper(options: {
   front?: () => Front
   title?: string | null
   screenRecording?: boolean
+  /** Access appears once the helper has been asked (the user pressed Allow). */
+  grantsWhenAsked?: boolean
   boxes?: ReturnType<typeof box>[]
   ocrError?: Error
 }) {
   const calls: string[] = []
   const ocrParams: unknown[] = []
+  const permissionParams: unknown[] = []
   const front = options.front ?? (() => ({ name: 'Notes', bundleId: 'com.apple.Notes', pid: 5 }))
   const helper = {
     closed: false,
@@ -44,6 +47,7 @@ function fakeHelper(options: {
     call(method: string, params?: unknown) {
       calls.push(method)
       if (method === 'ocr') ocrParams.push(params)
+      if (method === 'permissions') permissionParams.push(params)
       switch (method) {
         case 'frontmost':
           return Promise.resolve(front())
@@ -52,7 +56,10 @@ function fakeHelper(options: {
         case 'permissions':
           return Promise.resolve({
             accessibility: true,
-            screenRecording: options.screenRecording ?? true,
+            screenRecording:
+              (options.screenRecording ?? true) ||
+              ((params as { screen?: boolean } | undefined)?.screen === true &&
+                options.grantsWhenAsked === true),
           })
         case 'ocr':
           return options.ocrError === undefined
@@ -63,7 +70,7 @@ function fakeHelper(options: {
       }
     },
   } as unknown as HelperClient
-  return { helper, calls, ocrParams }
+  return { helper, calls, ocrParams, permissionParams }
 }
 
 const toolFor = (helper: HelperClient, maxChars?: number) =>
@@ -146,6 +153,36 @@ describe('look_at_screen', () => {
       ocrError: new HelperError('remote', 'ocr', 'not allowed', 'screen_not_trusted'),
     })
     expect((await toolFor(after.helper).run({}, ctx)).content).toContain('Screen Recording')
+  })
+
+  it('asks the helper for Screen Recording when it is missing, so macOS lists it', async () => {
+    const missing = fakeHelper({ screenRecording: false })
+    await toolFor(missing.helper).run({}, ctx)
+    expect(missing.permissionParams).toEqual([{}, { screen: true }])
+    expect(SCREEN_PERMISSION_MESSAGE).toContain('"SIRUS Helper"')
+    expect(SCREEN_PERMISSION_MESSAGE).toContain('Screen & System Audio Recording')
+    expect(SCREEN_PERMISSION_MESSAGE).toMatch(/ask again/)
+    const granted = fakeHelper({
+      screenRecording: false,
+      grantsWhenAsked: true,
+      boxes: [box('hello', 0, 0)],
+    })
+    expect((await toolFor(granted.helper).run({}, ctx)).content).toContain('hello')
+  })
+
+  it('passes the prompt flag only once per tool, then just reports no permission', async () => {
+    const missing = fakeHelper({ screenRecording: false })
+    const tool = toolFor(missing.helper)
+    await tool.run({}, ctx)
+    const second = await tool.run({}, ctx)
+    expect(second).toMatchObject({ ok: false, error: { message: SCREEN_PERMISSION_MESSAGE } })
+    expect(missing.permissionParams).toEqual([{}, { screen: true }, {}])
+  })
+
+  it('does not ask when access is already there', async () => {
+    const ok = fakeHelper({ boxes: [box('hi', 0, 0)] })
+    await toolFor(ok.helper).run({}, ctx)
+    expect(ok.permissionParams).toEqual([{}])
   })
 
   it('drops the read when another app came to the front', async () => {

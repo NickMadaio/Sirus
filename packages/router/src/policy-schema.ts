@@ -30,6 +30,8 @@ export const RuleWhenSchema = z
     /** Any of these kinds of file is attached. */
     attachments: z.array(z.enum(ATTACHMENT_KINDS)).min(1).optional(),
     gitRepo: z.boolean().optional(),
+    /** The request asks to operate an app installed on this machine. */
+    appMention: z.boolean().optional(),
     minLength: z.number().int().nonnegative().optional(),
     maxLength: z.number().int().positive().optional(),
   })

@@ -43,6 +43,34 @@ function pathsOf(result: { readonly data?: unknown }): { readonly paths?: readon
   return paths.length === 0 ? {} : { paths }
 }
 
+const MAX_LINKS = 50
+
+interface Link {
+  readonly url: string
+  readonly title?: string
+}
+
+function asLink(item: unknown): Link | undefined {
+  if (typeof item !== 'object' || item === null) return undefined
+  const { url, title } = item as { url?: unknown; title?: unknown }
+  if (typeof url !== 'string' || url === '' || url.length > 2000) return undefined
+  return typeof title === 'string' && title.trim() !== ''
+    ? { url, title: title.trim().slice(0, 300) }
+    : { url }
+}
+
+/** The pages a tool reports in `data.links` (`{ url, title? }`), for the answer's source list. */
+function linksOf(result: { readonly data?: unknown }): { readonly links?: readonly Link[] } {
+  const data = result.data
+  if (typeof data !== 'object' || data === null || !('links' in data)) return {}
+  if (!Array.isArray(data.links)) return {}
+  const links = data.links
+    .map(asLink)
+    .filter((link): link is Link => link !== undefined)
+    .slice(0, MAX_LINKS)
+  return links.length === 0 ? {} : { links }
+}
+
 const SOURCE_ID = /^[a-z0-9-]{1,40}$/
 
 /** The search source a tool reports in `data.provider` (web_search), if any, for a badge on the card. */
@@ -96,6 +124,7 @@ async function runAllowed(
     status: run.status,
     summary: result.ok ? summarizeContent(result.content) : result.error.message,
     ...pathsOf(result),
+    ...linksOf(result),
     ...sourceOf(result),
     untrusted: result.untrusted,
     durationMs,

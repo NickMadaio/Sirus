@@ -107,12 +107,19 @@ export function buildBridge(deps: TauriDeps, core: CoreInfo | undefined): SirusB
     openBrainFolder: () => deps.invoke<undefined>('open_brain_folder'),
     pickFolder: () => askForFolder(deps),
     revealFolder: (path) => deps.invoke<undefined>('reveal_folder', { path }),
+    openScreenSettings: () => deps.invoke<undefined>('open_screen_settings'),
     notify: buildNotify(deps),
   }
 }
 
 function focusInput(doc: Document): void {
   doc.querySelector<HTMLElement>('input, textarea')?.focus()
+}
+
+/** True while a menu or list popover is open: focus then belongs to it, not to the field. */
+function menuHasFocus(doc: Document): boolean {
+  const active = doc.activeElement
+  return active !== null && active.closest('[role="menu"], [role="listbox"]') !== null
 }
 
 /**
@@ -124,7 +131,7 @@ function keepChatbarFocused(deps: TauriDeps, target: Window): void {
   const refocus = (): void => {
     if (visible) {
       target.setTimeout(() => {
-        focusInput(target.document)
+        if (!menuHasFocus(target.document)) focusInput(target.document)
       }, 0)
     }
   }
@@ -134,7 +141,7 @@ function keepChatbarFocused(deps: TauriDeps, target: Window): void {
       target.dispatchEvent(new Event(CHATBAR_SHOWN_EVENT))
       focusInput(target.document)
       target.setTimeout(() => {
-        focusInput(target.document)
+        if (!menuHasFocus(target.document)) focusInput(target.document)
       }, 60)
     }),
   )

@@ -1,5 +1,6 @@
 import type { SkillInfo } from '@sirus/app-api'
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
+import { useRefreshOnFocus } from './use-refresh-on-focus.js'
 import type { SkillsApi } from './settings-sections/types.js'
 
 /** One project that has skills of its own. */
@@ -17,6 +18,9 @@ export interface LoadedSkills {
   /** The projects that have a `.sirus/skills` folder with something in it. */
   readonly projects: readonly ProjectSkills[]
 }
+
+/** How often the open Skills page asks again (the core caches its scan for about 2 s). */
+export const SKILLS_POLL_MS = 3000
 
 export type SkillsState =
   | { readonly status: 'loading' }
@@ -69,5 +73,7 @@ export function useSkillsSource(api: SkillsApi | undefined) {
     setState({ status: 'loading' })
     reload()
   }, [reload])
+  // A folder added or deleted in Finder shows up while the page is open or on coming back to it.
+  useRefreshOnFocus(reload, present, SKILLS_POLL_MS)
   return { state, reload }
 }

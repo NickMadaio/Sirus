@@ -1,5 +1,6 @@
 import type { SkillInfo, SkillsResponse } from '@sirus/app-api'
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks'
+import { useRefreshOnFocus } from './use-refresh-on-focus.js'
 
 export type LoadSkills = (projectId?: string) => Promise<SkillsResponse>
 
@@ -30,5 +31,7 @@ export function useSkillList(load: LoadSkills | undefined, projectId: string | u
     setSkills([])
     refresh()
   }, [refresh])
+  // Coming back to the window picks up skills added or deleted meanwhile.
+  useRefreshOnFocus(refresh, load !== undefined)
   return { skills, refresh }
 }

@@ -6,6 +6,7 @@ import {
   ChatMessageSchema,
   IdSchema,
   IsoTimestampSchema,
+  PermissionModeSchema,
   SirusError,
   TurnEventSchema,
   parseContract,
@@ -13,6 +14,7 @@ import {
   type ChatMessage,
   type Clock,
   type IdGen,
+  type PermissionMode,
   type TurnEvent,
 } from '@sirus/contracts'
 
@@ -31,6 +33,8 @@ export const SessionRecordSchema = z.strictObject({
   id: IdSchema.regex(SAFE_ID, 'letters, digits, _ . - only, starting with a letter or digit'),
   title: z.string().min(1).max(200),
   projectId: IdSchema,
+  /** This chat's permission mode; absent means the default from settings. */
+  mode: PermissionModeSchema.optional(),
   createdAt: IsoTimestampSchema,
   updatedAt: IsoTimestampSchema,
   /** What the next turn starts from: earlier questions, tool calls and answers, trimmed to fit. */
@@ -58,6 +62,7 @@ export interface CommitExtras {
 export interface SessionPatch {
   readonly title?: string
   readonly projectId?: string
+  readonly mode?: PermissionMode
 }
 
 export interface ProjectSummary {
@@ -236,6 +241,7 @@ export function createSessionStore(options: SessionStoreOptions): SessionStore {
           ...current,
           ...(patch.title === undefined ? {} : { title: patch.title }),
           ...(patch.projectId === undefined ? {} : { projectId: patch.projectId }),
+          ...(patch.mode === undefined ? {} : { mode: patch.mode }),
           updatedAt: now(),
         }
         return save(parseContract(SessionRecordSchema, next, 'session update'))

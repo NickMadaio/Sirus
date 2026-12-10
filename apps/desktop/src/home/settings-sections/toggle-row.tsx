@@ -8,11 +8,16 @@ interface Props {
   readonly onChange: (on: boolean) => void
 }
 
-/** A switch with its name and a dim line of what it does. */
+/** A switch with its name and a dim line of what it does; the whole row is the hit area. */
 export function ToggleRow({ label, hint, on, disabled = false, onChange }: Props) {
   const hintId = useId()
   return (
-    <div class="s-toggle">
+    <div
+      class={disabled ? 's-toggle is-disabled' : 's-toggle'}
+      onClick={() => {
+        if (!disabled) onChange(!on)
+      }}
+    >
       <div class="s-toggle-text">
         <span class="s-toggle-title">{label}</span>
         {hint !== undefined && (
@@ -29,9 +34,6 @@ export function ToggleRow({ label, hint, on, disabled = false, onChange }: Props
         aria-label={label}
         {...(hint === undefined ? {} : { 'aria-describedby': hintId })}
         disabled={disabled}
-        onClick={() => {
-          onChange(!on)
-        }}
       />
     </div>
   )

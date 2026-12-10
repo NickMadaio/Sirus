@@ -7,6 +7,7 @@ import type {
   Settings,
   StartTurnBody,
 } from '@sirus/app-api'
+import type { PermissionMode } from '@sirus/contracts'
 import type { AnswerPayload, SirusCore, StartTurnOptions } from '@sirus/runtime'
 import type { SecretStore } from '@sirus/platform'
 import type { SetupService } from '@sirus/setup'
@@ -112,6 +113,8 @@ export function createHandlers(deps: HandlerDeps): Record<RouteName, Handler> {
     searchTools: () => deps.searchTools.info(),
     searchToolsInstall: () => deps.searchTools.install(),
     searchToolsRemove: () => deps.searchTools.remove(),
+    screenAccess: () => core.screenAccess(),
+    screenAccessRequest: () => core.requestScreenAccess(),
     health: async () => toApiHealth(await core.health(), version),
     models: async () => toApiModels(await core.models()),
     unloadModel: async (input) => {
@@ -150,7 +153,7 @@ export function createHandlers(deps: HandlerDeps): Record<RouteName, Handler> {
       toApiSession(
         await core.sessions.update(
           param(input, 'id'),
-          input.body as { title?: string; projectId?: string },
+          input.body as { title?: string; projectId?: string; mode?: PermissionMode },
         ),
       ),
     deleteSession: async (input) => {

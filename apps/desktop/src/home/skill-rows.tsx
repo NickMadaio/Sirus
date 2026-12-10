@@ -15,7 +15,12 @@ interface RowProps {
 /** One skill: name, a description clamped to two lines, where it comes from, and a switch. */
 export function SkillRow({ skill, on, onToggle }: RowProps) {
   return (
-    <li class="sk-row">
+    <li
+      class="sk-row sk-row-toggle"
+      onClick={() => {
+        onToggle(!on)
+      }}
+    >
       <span class="s-tile sk-tile">
         <SparkleIcon size={15} />
       </span>
@@ -34,9 +39,6 @@ export function SkillRow({ skill, on, onToggle }: RowProps) {
         class={on ? 'switch switch-on sk-switch' : 'switch sk-switch'}
         aria-checked={on}
         aria-label={skill.name}
-        onClick={() => {
-          onToggle(!on)
-        }}
       />
     </li>
   )

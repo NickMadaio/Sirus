@@ -1,12 +1,50 @@
 import type { AnswerBody } from '@sirus/app-api'
-import type { ApprovalItem, ApprovalRequest } from '@sirus/contracts'
+import type { ApprovalItem, ApprovalRequest, PermissionMode } from '@sirus/contracts'
 import { useState } from 'preact/hooks'
 import { DiffView } from './DiffView.js'
+import { modeInfo, offeredModes } from '../home/permission-modes.js'
 import { approvalText, approveAll, approveSome, denyAll } from './answers.js'
+
+/** Lets a card offer to switch the chat to a mode that would not have asked. */
+export interface ModeHint {
+  readonly current: PermissionMode
+  readonly onSwitch: (mode: PermissionMode) => void
+}
 
 interface Props {
   readonly request: ApprovalRequest
   readonly onAnswer: (body: AnswerBody) => void
+  readonly modeHint?: ModeHint | undefined
+}
+
+function SwitchLine({
+  request,
+  hint,
+}: {
+  readonly request: ApprovalRequest
+  readonly hint: ModeHint
+}) {
+  const modes = offeredModes(request.runsIn, hint.current)
+  if (modes.length === 0) return null
+  return (
+    <p class="ask-switch">
+      Tired of asks like this? Switch to{' '}
+      {modes.map((mode, index) => (
+        <span key={mode}>
+          {index > 0 && ' / '}
+          <button
+            type="button"
+            class="ask-switch-btn"
+            onClick={() => {
+              hint.onSwitch(mode)
+            }}
+          >
+            {modeInfo(mode).label}
+          </button>
+        </span>
+      ))}
+    </p>
+  )
 }
 
 function Item({
@@ -45,7 +83,7 @@ function Item({
 }
 
 /** A small Dot-style permission card: at most three buttons, plus a free-text reply. */
-export function ApprovalCard({ request, onAnswer }: Props) {
+export function ApprovalCard({ request, onAnswer, modeHint }: Props) {
   const ids = request.items.map((item) => item.id)
   const [picking, setPicking] = useState(false)
   const [chosen, setChosen] = useState<readonly string[]>(ids)
@@ -147,6 +185,7 @@ export function ApprovalCard({ request, onAnswer }: Props) {
           Send
         </button>
       </form>
+      {modeHint !== undefined && <SwitchLine request={request} hint={modeHint} />}
     </section>
   )
 }

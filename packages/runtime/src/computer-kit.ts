@@ -21,6 +21,12 @@ import { HELPER_MISSING_MESSAGE, discoverHelper } from './helper-discovery.js'
 import { checkHelperTrust, realTrustDeps, type Trust } from './helper-trust.js'
 import { createLazyHelper, type LazyHelper } from './lazy-helper.js'
 
+/** The answer to "may SIRUS read the screen?". */
+export interface ScreenAccessReport {
+  readonly status: 'allowed' | 'not_granted' | 'unavailable'
+  readonly detail?: string
+}
+
 /** What a turn takes from the computer package: tools wired to this core's helper and grants. */
 export interface ComputerKit {
   readonly availability: ComputerAvailability
@@ -29,7 +35,7 @@ export interface ComputerKit {
    * sensitive-action cards reach the same surface as every other approval. Fails with
    * `unsupported` when the skill is off or this is not a Mac.
    */
-  prepare(ask: Ask): Promise<readonly ToolDefinition[]>
+  prepare(ask: Ask, options?: PrepareOptions): Promise<readonly ToolDefinition[]>
   /**
    * A notice about the saved app permissions (they could not be read and were set aside), once.
    * Only meaningful after `prepare`.
@@ -45,10 +51,27 @@ export interface ComputerKit {
    */
   readonly windowTitle:
     ((app: TitledApp, signal?: AbortSignal) => Promise<string | undefined>) | undefined
+  /**
+   * Whether Screen Recording is allowed, asked of the helper without a dialog. Starts the helper
+   * only when screen viewing or computer use is on; otherwise (or when it cannot be asked) it says
+   * `unavailable` and why.
+   */
+  screenAccess(signal?: AbortSignal): Promise<ScreenAccessReport>
+  /**
+   * Like `screenAccess`, but asks macOS to show its Screen Recording prompt (when access is
+   * missing and it has not been answered). Only for the moment the user turns screen viewing on.
+   */
+  requestScreenAccess(signal?: AbortSignal): Promise<ScreenAccessReport>
   /** Stop the helper, if one was started. */
   close(): void
   /** Whether a helper process is up (for tests and status). */
   readonly helperRunning: boolean
+}
+
+/** What one turn changes about the computer tools. */
+export interface PrepareOptions {
+  /** Ask only about payments, not every send, delete or settings change (the chat's mode is `auto`). */
+  readonly paymentsOnly?: boolean
 }
 
 export interface ComputerKitOptions {
@@ -75,6 +98,29 @@ const realSleep = (ms: number): Promise<void> => new Promise((resolve) => setTim
 
 const spawnClient = (path: string): HelperClient =>
   createHelperClient({ transport: spawnHelperTransport(path) })
+
+/** Asks the helper about Screen Recording; `params` decides whether macOS may show its prompt. */
+async function askScreenAccess(
+  availability: ComputerAvailability,
+  helper: () => HelperClient,
+  params: { readonly screen?: boolean },
+  signal: AbortSignal | undefined,
+): Promise<ScreenAccessReport> {
+  if (!availability.available) return { status: 'unavailable', detail: availability.reason }
+  try {
+    const access = await helper().call(
+      'permissions',
+      params,
+      signal === undefined ? {} : { signal },
+    )
+    return { status: access.screenRecording ? 'allowed' : 'not_granted' }
+  } catch (error) {
+    return {
+      status: 'unavailable',
+      detail: error instanceof Error ? error.message : 'The SIRUS helper did not answer.',
+    }
+  }
+}
 
 export function createComputerKit(options: ComputerKitOptions): ComputerKit {
   const { availability } = options
@@ -144,6 +190,9 @@ export function createComputerKit(options: ComputerKitOptions): ComputerKit {
       screenAvailability.available
         ? [createLookAtScreenTool({ helper: lazyHelper(), denyList: DEFAULT_DENY_LIST })]
         : [],
+    screenAccess: (signal) => askScreenAccess(screenAvailability, lazyHelper, {}, signal),
+    requestScreenAccess: (signal) =>
+      askScreenAccess(screenAvailability, lazyHelper, { screen: true }, signal),
     get helperRunning() {
       return helper?.running === true
     },
@@ -152,7 +201,7 @@ export function createComputerKit(options: ComputerKitOptions): ComputerKit {
       notice = undefined
       return text
     },
-    async prepare(ask) {
+    async prepare(ask, prepareOptions) {
       if (!availability.available) throw new SirusError('unsupported', availability.reason)
       return createComputerTools({
         helper: lazyHelper(),
@@ -162,6 +211,7 @@ export function createComputerKit(options: ComputerKitOptions): ComputerKit {
         sleep: options.sleep ?? realSleep,
         // Screenshots are not passed to models yet, so the tools read by OCR.
         hasVision: false,
+        ...(prepareOptions?.paymentsOnly === true ? { sensitiveAsks: 'payments' as const } : {}),
       })
     },
     close() {

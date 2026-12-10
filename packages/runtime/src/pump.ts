@@ -48,10 +48,18 @@ export interface PumpJob {
   readonly side?: SideChannel
 }
 
-/** A research answer lists exactly the pages `read_page` returned. Other skills pass through. */
+/**
+ * The answer's sources: what its tools returned (search results, pages read or opened in the
+ * browser), numbered the way the answer cites them. A research answer always carries the list;
+ * any other skill only when it used the web.
+ */
 function withSources(event: TurnEvent, seen: readonly TurnEvent[], job: PumpJob): TurnEvent {
-  if (event.type !== 'final' || job.skill !== 'research') return event
-  const sources = collectSources(seen, { titleFor: (url) => job.assembly.reader.titleOf(url) })
+  if (event.type !== 'final') return event
+  const sources = collectSources(seen, {
+    titleFor: (url) => job.assembly.reader.titleOf(url),
+    answer: event.result.summary,
+  })
+  if (sources.length === 0 && job.skill !== 'research') return event
   return { ...event, result: { ...event.result, sources: [...sources] } }
 }
 

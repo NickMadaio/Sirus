@@ -121,10 +121,14 @@ export {
 
 // Tools and permissions
 export {
+  DEFAULT_PERMISSION_MODE,
+  PERMISSION_MODES,
+  PermissionModeSchema,
   PermissionTierSchema,
   PolicyDecisionSchema,
   SideEffectsSchema,
   tierDecision,
+  type PermissionMode,
   type PermissionTier,
   type PolicyDecision,
   type SideEffects,

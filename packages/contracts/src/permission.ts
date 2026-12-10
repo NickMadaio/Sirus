@@ -11,12 +11,26 @@ export const SideEffectsSchema = z.enum(['none', 'local', 'external'])
 
 export type SideEffects = z.infer<typeof SideEffectsSchema>
 
+/**
+ * How much SIRUS asks first. `ask` asks about everything, `smart` (the default) asks about changes,
+ * `edits` also lets changes to the project's files and `remember` run, `plan` blocks every change,
+ * and `auto` asks only about what no mode may lift (see `@sirus/policy`).
+ */
+export const PERMISSION_MODES = ['ask', 'smart', 'edits', 'plan', 'auto'] as const
+export const PermissionModeSchema = z.enum(PERMISSION_MODES)
+
+export type PermissionMode = z.infer<typeof PermissionModeSchema>
+
+export const DEFAULT_PERMISSION_MODE: PermissionMode = 'smart'
+
 /** The policy gate's verdict on one tool call. The loop never skips the gate. */
 export const PolicyDecisionSchema = z.strictObject({
   action: z.enum(['run', 'ask', 'block']),
   reason: z.string().min(1),
   /** Short plain-English lines for the approval card. */
   lines: z.array(z.string()).optional(),
+  /** On an `ask`: the modes that would have run this call, so the card can offer them. */
+  runsIn: z.array(PermissionModeSchema).optional(),
 })
 
 export type PolicyDecision = Contract<typeof PolicyDecisionSchema>

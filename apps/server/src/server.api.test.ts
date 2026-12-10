@@ -32,6 +32,17 @@ describe('read routes', () => {
     })
   })
 
+  it('answers whether the screen may be read', async () => {
+    expect(await t.client.screenAccess()).toEqual({ status: 'not_granted' })
+  })
+
+  it('raises the Screen Recording prompt only through the request route', async () => {
+    await t.client.screenAccess()
+    expect(t.core.screenRequestCount()).toBe(0)
+    expect(await t.client.requestScreenAccess()).toEqual({ status: 'not_granted' })
+    expect(t.core.screenRequestCount()).toBe(1)
+  })
+
   it('maps models to the app shape', async () => {
     t.core.setModels({
       errors: [],
@@ -146,6 +157,15 @@ describe('read routes', () => {
     expect(made).toMatchObject({ title: 'New chat', projectId: 'general', state: 'idle' })
     const patched = await t.client.patchSession(made.id, { title: 'Renamed', projectId: 'p9' })
     expect(patched).toMatchObject({ title: 'Renamed', projectId: 'p9' })
+  })
+
+  it("sets a chat's permission mode, and refuses one that does not exist", async () => {
+    const made = await t.client.createSession({})
+    expect(made.mode).toBeUndefined()
+    const patched = await t.client.patchSession(made.id, { mode: 'plan' })
+    expect(patched.mode).toBe('plan')
+    expect((await t.client.session(made.id)).session.mode).toBe('plan')
+    await expect(t.client.patchSession(made.id, { mode: 'yolo' as never })).rejects.toThrow()
   })
 })
 

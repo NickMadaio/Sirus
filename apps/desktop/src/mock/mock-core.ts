@@ -10,13 +10,14 @@ import {
   type StartTurnBody,
   type TurnEnvelope,
 } from '@sirus/app-api'
-import type { TurnEvent, TurnEventPayload } from '@sirus/contracts'
+import type { PermissionMode, TurnEvent, TurnEventPayload } from '@sirus/contracts'
 import { sessionRunning } from '../state/selectors.js'
 import { browserScript } from './browser-script.js'
 import { createMockSearchKeys } from './mock-search-keys.js'
 import { awarenessScript } from './awareness-script.js'
 import { codeScript } from './code-script.js'
 import { memoryScript } from './memory-script.js'
+import { planScript } from './plan-script.js'
 import { skillScript } from './skill-script.js'
 import { researchScript } from './research-script.js'
 import { GENERAL_ID, SEED_MODELS, SEED_SETTINGS } from './seed.js'
@@ -71,7 +72,8 @@ const MEMORY_HINT = /\b(remember|memory)\b/i
 const BROWSER_HINT = /\b(browser|browse|release notes|javascript)\b/i
 const AWARE_HINT = /\b(my mac|battery|disk space|find (my )?files?)\b/i
 
-export function pickScript(body: StartTurnBody): Script {
+export function pickScript(body: StartTurnBody, mode: PermissionMode = 'smart'): Script {
+  if (mode === 'plan') return planScript
   if (body.userSkill !== undefined) return skillScript
   if (body.skill === 'code') return codeScript
   if (body.skill === 'research') return researchScript
@@ -183,10 +185,13 @@ export function createMockCore(options: MockOptions = {}): AppClient {
     body: StartTurnBody,
     offset: number,
     live: boolean,
+    mode?: PermissionMode,
   ): Promise<void> {
     const session = sessions.get(sessionId)
+    const permissionMode = mode ?? 'smart'
     const ctx = {
       turnId,
+      permissionMode,
       text: body.text,
       model: body.model ?? settings.defaultModel ?? 'qwen3:32b',
       projectId: session?.summary.projectId ?? GENERAL_ID,
@@ -203,7 +208,11 @@ export function createMockCore(options: MockOptions = {}): AppClient {
     }
     let seq = 0
     for await (const payload of script(ctx)) {
-      const event = { turnId, seq, ts: iso(offset + seq * 1000), ...payload } as TurnEvent
+      const shown =
+        payload.type === 'turn.started' && mode !== undefined
+          ? { ...payload, permissionMode: mode }
+          : payload
+      const event = { turnId, seq, ts: iso(offset + seq * 1000), ...shown } as TurnEvent
       seq += 1
       record(sessionId, event, live)
       if (live) await sleep(120)
@@ -308,6 +317,8 @@ export function createMockCore(options: MockOptions = {}): AppClient {
       .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
 
   return {
+    screenAccess: () => run(() => ({ status: 'allowed' as const })),
+    requestScreenAccess: () => run(() => ({ status: 'allowed' as const })),
     health: () =>
       run(() => ({
         ok: true,
@@ -363,6 +374,7 @@ export function createMockCore(options: MockOptions = {}): AppClient {
         patchSummary(id, {
           ...(body.title === undefined ? {} : { title: body.title }),
           ...(body.projectId === undefined ? {} : { projectId: body.projectId }),
+          ...(body.mode === undefined ? {} : { mode: body.mode }),
         }),
       ),
     deleteSession: (id) =>
@@ -391,7 +403,8 @@ export function createMockCore(options: MockOptions = {}): AppClient {
           patchSummary(sessionId, { title: body.text.slice(0, 48) }, false)
         const named = slashSkill(body)
         const resolved = named === undefined ? body : { ...body, userSkill: named }
-        void play(pickScript(resolved), sessionId, turnId, resolved, 0, true)
+        const mode = session.summary.mode ?? settings.permissions?.defaultMode ?? 'smart'
+        void play(pickScript(resolved, mode), sessionId, turnId, resolved, 0, true, mode)
         return { turnId }
       }),
     answer: (turnId, body) =>

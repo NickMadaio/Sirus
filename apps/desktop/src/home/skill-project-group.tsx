@@ -32,7 +32,12 @@ export function ProjectSkillsGroup({ project, draft, onChange }: Props) {
   const rest = project.skills.filter((skill) => !shown.includes(skill))
   return (
     <section class="sk-project" aria-label={project.name}>
-      <div class="sk-project-head">
+      <div
+        class="sk-project-head sk-row-toggle"
+        onClick={() => {
+          onChange(withProjectTrusted(draft, project.id, !trusted))
+        }}
+      >
         <h4>{project.name}</h4>
         <button
           type="button"
@@ -40,9 +45,6 @@ export function ProjectSkillsGroup({ project, draft, onChange }: Props) {
           class={trusted ? 'switch switch-on sk-switch' : 'switch sk-switch'}
           aria-checked={trusted}
           aria-label={`Trust skills from ${project.name}`}
-          onClick={() => {
-            onChange(withProjectTrusted(draft, project.id, !trusted))
-          }}
         />
       </div>
       {shown.length > 0 && (

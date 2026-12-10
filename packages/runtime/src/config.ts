@@ -1,5 +1,6 @@
 import { isAbsolute } from 'node:path'
 import { z } from 'zod'
+import { DEFAULT_PERMISSION_MODE, PermissionModeSchema } from '@sirus/contracts'
 import { RoleAssignmentsSchema } from '@sirus/router'
 import { MAX_SKILL_SETTING_ENTRIES } from './user-skills/skill-format.js'
 
@@ -96,6 +97,10 @@ export const SirusCoreConfigSchema = z.strictObject({
    * unless the user turns it on. It is separate from `computer`: viewing never needs control.
    */
   screen: z.strictObject({ enabled: z.boolean().default(false) }).optional(),
+  /** How much SIRUS asks first, for a chat with no mode of its own. */
+  permissions: z
+    .strictObject({ defaultMode: PermissionModeSchema.default(DEFAULT_PERMISSION_MODE) })
+    .optional(),
   /**
    * SIRUS's own headless browser (render fallback for `read_page`, and the `browser_*` tools).
    * Off unless the user turns it on; even then Chromium is only downloaded when they ask for it.

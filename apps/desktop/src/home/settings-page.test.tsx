@@ -97,6 +97,132 @@ describe('SettingsPage frame', () => {
   })
 })
 
+describe('SettingsPage screen viewing prompt', () => {
+  const screenApi = () => ({
+    access: vi.fn(() => Promise.resolve({ status: 'not_granted' as const })),
+    request: vi.fn(() => Promise.resolve({ status: 'not_granted' as const })),
+  })
+  const turnOnAndSave = async (onSave: ReturnType<typeof vi.fn>) => {
+    go('Computer use')
+    fireEvent.click(screen.getByLabelText(/Let SIRUS see your screen/))
+    fireEvent.click(screen.getByText('Save'))
+    await vi.waitFor(() => {
+      expect(onSave).toHaveBeenCalled()
+    })
+  }
+
+  it('asks for Screen Recording once, when screen viewing goes from off to on and saves', async () => {
+    const api = screenApi()
+    const onSave = vi.fn(() => Promise.resolve(null))
+    render(
+      h(SettingsPage, { settings: base, models: MODELS, onSave, onClose: vi.fn(), screenApi: api }),
+    )
+    expect(api.request).not.toHaveBeenCalled()
+    await turnOnAndSave(onSave)
+    await vi.waitFor(() => {
+      expect(api.request).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  it('does not ask before Save, nor when the save fails, nor when it was already on', async () => {
+    const api = screenApi()
+    const onSave = vi.fn(() => Promise.resolve('Nope'))
+    render(
+      h(SettingsPage, { settings: base, models: MODELS, onSave, onClose: vi.fn(), screenApi: api }),
+    )
+    go('Computer use')
+    fireEvent.click(screen.getByLabelText(/Let SIRUS see your screen/))
+    expect(api.request).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('Save'))
+    await vi.waitFor(() => {
+      expect(onSave).toHaveBeenCalled()
+    })
+    await Promise.resolve()
+    expect(api.request).not.toHaveBeenCalled()
+    cleanup()
+
+    const again = screenApi()
+    const save2 = vi.fn(() => Promise.resolve(null))
+    const on: Settings = { ...base, screen: { enabled: true } }
+    render(
+      h(SettingsPage, {
+        settings: on,
+        models: MODELS,
+        onSave: save2,
+        onClose: vi.fn(),
+        screenApi: again,
+      }),
+    )
+    go('Computer use')
+    fireEvent.click(screen.getByLabelText(/Let SIRUS use apps/))
+    fireEvent.click(screen.getByText('Save'))
+    await vi.waitFor(() => {
+      expect(save2).toHaveBeenCalled()
+    })
+    await Promise.resolve()
+    expect(again.request).not.toHaveBeenCalled()
+  })
+
+  it('tells the status row to check again after the request', async () => {
+    const api = screenApi()
+    const refreshed = vi.fn()
+    window.addEventListener('sirus:screen-access-requested', refreshed)
+    const onSave = vi.fn(() => Promise.resolve(null))
+    render(
+      h(SettingsPage, { settings: base, models: MODELS, onSave, onClose: vi.fn(), screenApi: api }),
+    )
+    await turnOnAndSave(onSave)
+    await vi.waitFor(() => {
+      expect(refreshed).toHaveBeenCalledTimes(1)
+    })
+    window.removeEventListener('sirus:screen-access-requested', refreshed)
+  })
+})
+
+describe('SettingsPage permissions', () => {
+  it('shows the five modes as radio cards, with the default chosen', () => {
+    draw()
+    go('Permissions')
+    const group = screen.getByRole('radiogroup', { name: 'Default permission mode' })
+    const radios = Array.from(group.querySelectorAll<HTMLInputElement>('input[type="radio"]'))
+    expect(radios).toHaveLength(5)
+    expect(radios.map((radio) => radio.checked)).toEqual([false, true, false, false, false])
+    expect(screen.getByText('Ask every time')).toBeTruthy()
+    expect(screen.getByText("Don't ask")).toBeTruthy()
+  })
+
+  it('lists what is always protected', () => {
+    draw()
+    go('Permissions')
+    expect(screen.getByText('Always protected')).toBeTruthy()
+    expect(screen.getByText(/Reading SIRUS's keychain entries/)).toBeTruthy()
+  })
+
+  it('saves the chosen default, and drops the key when it is the built-in one', () => {
+    const { onSave } = draw()
+    go('Permissions')
+    fireEvent.click(screen.getByLabelText(/Auto-accept edits/))
+    fireEvent.click(screen.getByText('Save'))
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ permissions: { defaultMode: 'edits' } }),
+    )
+  })
+
+  it('shows a saved default as chosen', () => {
+    draw({ ...base, permissions: { defaultMode: 'plan' } })
+    go('Permissions')
+    expect(screen.getByLabelText<HTMLInputElement>(/Plan only/).checked).toBe(true)
+  })
+
+  it('choosing the built-in default again is not an edit', () => {
+    draw({ ...base, permissions: { defaultMode: 'auto' } })
+    go('Permissions')
+    fireEvent.click(screen.getByLabelText(/Ask for changes/))
+    fireEvent.click(screen.getByLabelText(/Don't ask/))
+    expect(screen.queryByText('Save')).toBeNull()
+  })
+})
+
 describe('SettingsPage unsaved edits and focus', () => {
   const edit = () => {
     go('Computer use')

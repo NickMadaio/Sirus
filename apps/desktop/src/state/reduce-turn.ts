@@ -11,6 +11,7 @@ function openTurn(event: Extract<TurnEvent, { type: 'turn.started' }>): TurnView
     prompt: event.text,
     ...(event.userSkill === undefined ? {} : { userSkill: event.userSkill }),
     mode: event.mode,
+    ...(event.permissionMode === undefined ? {} : { permissionMode: event.permissionMode }),
     model: event.model.name,
     startedAt: event.ts,
     state: 'working',

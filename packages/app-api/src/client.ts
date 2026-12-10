@@ -116,6 +116,10 @@ export interface SearchKeysClient {
 /** One method per endpoint; the UI codes against this, so a mock can stand in. */
 export interface AppClient {
   health(): Promise<Out<'health'>>
+  /** Whether Screen Recording is allowed for SIRUS's helper (a check; no dialog). */
+  screenAccess(): Promise<Out<'screenAccess'>>
+  /** Raises the macOS Screen Recording prompt (only for the moment screen viewing is turned on). */
+  requestScreenAccess(): Promise<Out<'screenAccessRequest'>>
   models(): Promise<Out<'models'>>
   unloadModel(model: string): Promise<Out<'unloadModel'>>
   projects(): Promise<Out<'projects'>>
@@ -228,6 +232,8 @@ export function createAppClient(options: AppClientOptions): AppClient {
 
   return {
     health: () => call('health'),
+    screenAccess: () => call('screenAccess'),
+    requestScreenAccess: () => call('screenAccessRequest'),
     models: () => call('models'),
     unloadModel: (model) => call('unloadModel', { body: { model } }),
     projects: () => call('projects'),

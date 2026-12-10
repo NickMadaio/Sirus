@@ -57,6 +57,7 @@ export function toCoreConfig(
     computer: { enabled: settings.computerUse === true },
     screen: { enabled: settings.screen?.enabled === true },
     browser: { enabled: settings.browser?.enabled === true },
+    ...(settings.permissions === undefined ? {} : { permissions: settings.permissions }),
     skills: {
       disabled: settings.skills?.disabled ?? [],
       trustedProjects: settings.skills?.trustedProjects ?? [],

@@ -11,6 +11,7 @@ const COMMANDS: &[&str] = &[
     "open_brain_folder",
     "pick_folder",
     "reveal_folder",
+    "open_screen_settings",
     "notify_permission",
     "notify_request_permission",
     "notify_show",

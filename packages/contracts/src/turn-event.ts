@@ -3,6 +3,7 @@ import { ApprovalRequestSchema, ApprovalVerdictSchema, withoutDiffs } from './ap
 import { ArtifactSchema } from './artifact.js'
 import { SirusErrorDataSchema } from './errors.js'
 import { ModelRefSchema } from './model-info.js'
+import { PermissionModeSchema } from './permission.js'
 import { PlanSchema } from './plan.js'
 import { IdSchema, IsoTimestampSchema, JsonObjectSchema, type Contract } from './primitives.js'
 import { AnswerSchema, QuestionSchema } from './question.js'
@@ -43,6 +44,8 @@ export const TurnEventSchema = z.discriminatedUnion('type', [
     projectId: IdSchema.optional(),
     /** The user skill this turn followed (the chip or a leading `/name`), if any. */
     userSkill: z.string().min(1).max(64).optional(),
+    /** How much this turn asks first (the chat's permission mode). */
+    permissionMode: PermissionModeSchema.optional(),
   }),
   /** A checklist, always the whole list. */
   event('plan.proposed', { plan: PlanSchema }),
@@ -72,6 +75,14 @@ export const TurnEventSchema = z.discriminatedUnion('type', [
     summary: z.string(),
     /** Paths a search found, for a compact list on the card (a few dozen at most). */
     paths: z.array(z.string().max(1000)).max(50).optional(),
+    /**
+     * Pages a tool found or opened (a search's results, a page that was read), for the answer's
+     * source list. A few dozen at most; the runtime numbers them, the tool does not.
+     */
+    links: z
+      .array(z.strictObject({ url: z.string().max(2000), title: z.string().max(300).optional() }))
+      .max(50)
+      .optional(),
     /** Which source answered, for a search (`tavily`, `browser`, `wikipedia`): a small badge on the card. */
     source: z
       .string()

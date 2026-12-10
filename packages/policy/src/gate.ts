@@ -123,11 +123,12 @@ export function createPolicyGate(options: PolicyGateOptions): AssessingPolicyGat
         ...(command === undefined ? {} : { command }),
       }
       const outcome = applyRules(part, subject, layers, ruleOptions)
+      const asked = outcome.askedByRule === true ? { askedByRule: true } : {}
       if (outcome.tier === part.tier)
         return outcome.reasons.length > 0
-          ? { ...part, reasons: [...part.reasons, ...outcome.reasons] }
+          ? { ...part, ...asked, reasons: [...part.reasons, ...outcome.reasons] }
           : part
-      return { ...part, tier: outcome.tier, reasons: outcome.reasons }
+      return { ...part, ...asked, tier: outcome.tier, reasons: outcome.reasons }
     }
     const argName = options.shellTools?.[call.name]
     if (tool.tier === 'deny')

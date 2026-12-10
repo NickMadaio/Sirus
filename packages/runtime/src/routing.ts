@@ -41,6 +41,8 @@ export interface RoutingDeps {
    * the screen goes to the computer skill instead of chat.
    */
   readonly screenAvailable?: boolean
+  /** The apps on this Mac, so a request to operate one of them reaches the computer skill. */
+  readonly installedApps?: { names(): Promise<readonly string[]> }
 }
 
 export interface DecideInput {
@@ -140,6 +142,12 @@ export function withoutScreenRule(table: PolicyTable): PolicyTable {
   return { ...table, rules: table.rules.filter((rule) => rule.id !== 'screen-question') }
 }
 
+/** The installed apps' names; none when the computer skill cannot run or they cannot be read. */
+async function appNamesFor(deps: RoutingDeps): Promise<readonly string[]> {
+  if (deps.computerAvailable === false || deps.installedApps === undefined) return []
+  return deps.installedApps.names().catch((): readonly string[] => [])
+}
+
 /** The router's view of this machine: its policy, its models, and the routing decision. */
 export function createRouting(deps: RoutingDeps): Routing {
   const loaded = loadPolicy(deps.policy)
@@ -173,10 +181,12 @@ export function createRouting(deps: RoutingDeps): Routing {
   }
   async function decide(input: DecideInput): Promise<Routed> {
     const explicit = input.skill === undefined || input.skill === 'auto' ? undefined : input.skill
+    const appNames = await appNamesFor(deps)
     const features = extractFeatures({
       text: input.text,
       ...(input.attachments === undefined ? {} : { attachments: input.attachments }),
       gitRepo: isGitRepo(input.cwd),
+      appNames,
       explicitSkill: explicit,
     })
     if (!input.orchestrator) return { decision: await route({ features, table }), view: undefined }

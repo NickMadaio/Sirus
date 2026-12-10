@@ -4,9 +4,22 @@ const RESEARCH_WORDS = [
   'research', 'look up', 'search the web', 'search for', 'find out', 'latest', 'news',
   'source', 'sources', 'compare', 'comparison', 'cite', 'citation', 'citations',
   'investigate', 'read about', 'tutorial', 'pros and cons', 'in depth', 'literature', 'statistics', 'who is', 'who was',
+  'release notes', 'changelog', 'patch notes',
 ] // prettier-ignore
 
+/** Web address endings that are not file extensions, so "open notes.md" stays a code request. */
+const WEB_TLDS = 'com|org|net|io|dev|ai|co|edu|gov|info|xyz|me|tv|wiki|news|blog|uk|de|fr|ca|au'
+/** Words that make "go to <site>" an order to operate the page, which research cannot do. */
+const PAGE_ACTIONS = String.raw`type|press|drag|fill|tap|click|double-click|scroll|log in|sign in|submit|upload|download|play|buy|send|post|star`
+
+/** Words (or an address) that show "browse" means the web, not "browse the files in this repo". */
+const WEB_CONTEXT = String.raw`web|internet|online|sites?|websites?|pages?|https?://|[\w-]+\.(?:${WEB_TLDS})`
+
 const RESEARCH_PATTERNS = [
+  String.raw`^(?=[\s\S]*(?:\b(?:${WEB_CONTEXT})\b|https?://))[\s\S]*?\bbrows(?:e|ing)\b`,
+  String.raw`\bwhat(?:'s| is) new (?:in|with|for)\b`,
+  // "go to <site>", "open <url>", "read <url>": reading a page, unless the message also orders actions on it.
+  String.raw`^(?![\s\S]*(?<![\w/.-])(?:${PAGE_ACTIONS})\b)[\s\S]*?\b(?:go to|visit|browse to|navigate to|open|read|check out) (?:https?://)?(?:www\.)?[\w-]+(?:\.[\w-]+)*\.(?:${WEB_TLDS})(?![\w-])`,
   String.raw`\bwhat(?:'s| is) the (?:current|latest|newest|best)\b`,
   String.raw`\bhow (?:much|many) (?:does|do|is|are) .{0,40}\b(?:cost|price|worth)\b`,
   String.raw`\b(?:market|state of the art|trend)s?\b`,
@@ -26,11 +39,16 @@ const CODE_PATTERNS = [
   String.raw`\brun (?:the|my|this) (?:tests?|script|build|command)\b`,
 ]
 
-const APPS = 'mail|safari|messages|finder|notes|calendar|reminders|slack|chrome|music|photos|zoom'
+const BRAND_APPS = 'safari|finder|slack|chrome|zoom'
+/** App names that are also ordinary words ("the mail server"): only "the Mail app" counts. */
+const COMMON_APPS = 'mail|messages|notes|calendar|reminders|music|photos'
+const APPS = `${BRAND_APPS}|${COMMON_APPS}`
+const NAME_ENDS = String.raw`(?=\s*(?:$|[.,;:!?\n])|\s+(?:and|then|to|so|now|please|app|application)\b)`
 
 /** Asks to operate apps or the screen. Only used when the computer skill is available. */
 const COMPUTER_PATTERNS = [
-  String.raw`\b(?:open|launch|quit|switch to) (?:the |my )?(?:${APPS})(?![\w./-])`,
+  String.raw`\b(?:open|launch|quit|switch to) (?:the |my )?(?:${BRAND_APPS})(?![\w./-])${NAME_ENDS}`,
+  String.raw`\b(?:open|launch|quit|switch to) (?:the |my )?(?:${COMMON_APPS}) (?:app|application)\b`,
   String.raw`\b(?:in|using|with|from) (?:the |my )?(?:${APPS}) app\b`,
   String.raw`\b(?:click|double-click|right-click) (?:on|the)\b`,
   String.raw`\b(?:on|in|at) my (?:screen|desktop|mac|computer)\b`,
@@ -109,6 +127,14 @@ const DEFAULT_POLICY_DATA = {
       skill: 'computer',
       role: 'standard',
       reason: 'the request is about using apps on this Mac',
+      priority: 15,
+    },
+    {
+      id: 'computer-app',
+      when: { appMention: true },
+      skill: 'computer',
+      role: 'standard',
+      reason: 'the request is about doing something in an app on this Mac',
       priority: 15,
     },
     {

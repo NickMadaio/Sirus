@@ -27,6 +27,7 @@ describe('extractFeatures', () => {
       length: 5,
       attachments: ['image', 'pdf'],
       gitRepo: true,
+      appMention: false,
       explicitSkill: 'code',
     })
   })
@@ -37,6 +38,7 @@ describe('extractFeatures', () => {
       length: 1,
       attachments: [],
       gitRepo: false,
+      appMention: false,
     })
   })
 })

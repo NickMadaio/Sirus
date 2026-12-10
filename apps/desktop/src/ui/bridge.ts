@@ -20,6 +20,8 @@ export interface SirusBridge {
   readonly openBrainFolder?: () => Promise<void>
   /** Show a project's folder in Finder or Explorer. Absent where the shell cannot. */
   readonly revealFolder?: (path: string) => Promise<void>
+  /** Open System Settings at Screen Recording (macOS). Absent where the shell cannot. */
+  readonly openScreenSettings?: () => Promise<void>
   /** Ask the system for a folder (a native dialog). Absent where the shell has none. */
   readonly pickFolder?: () => Promise<string | null>
 }

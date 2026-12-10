@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { SirusError } from './errors.js'
 import { parseContract } from './parse.js'
+import { PermissionModeSchema } from './permission.js'
 import { IdSchema, hasUniqueValues, type Contract } from './primitives.js'
 
 export const RiskSchema = z.enum(['low', 'medium', 'high'])
@@ -38,6 +39,8 @@ export const ApprovalRequestSchema = z
     options: z.array(ApprovalScopeSchema).min(1).optional(),
     /** The tool call that raised the card, if any. */
     callId: IdSchema.optional(),
+    /** The permission modes that would have run every call on this card without asking. */
+    runsIn: z.array(PermissionModeSchema).optional(),
   })
   .refine((request) => hasUniqueValues(request.items.map((item) => item.id)), {
     error: 'item ids must be unique',

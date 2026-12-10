@@ -1,3 +1,4 @@
+import { PAGE_ORIGIN_LINE } from './url-provenance.js'
 import { describe, expect, it, vi } from 'vitest'
 import type { BrowserManager, BrowserPage, BrowserState } from '@sirus/browser'
 import type { ToolCall, ToolDefinition, TurnInput } from '@sirus/contracts'
@@ -82,14 +83,21 @@ describe('the browser tool set', () => {
     expect(build(false, fakeManager().manager).kit.browser?.()).toEqual([])
   })
 
-  it('goes to the research and computer skills, not chat or code', () => {
+  it('goes to the research and computer skills, and chat gets only open and read', () => {
     const { kit } = build(true, fakeManager().manager)
     const has = (tools: readonly ToolDefinition[]) => names(tools).includes('browser_open')
     expect(has(toolsForSkill('research', kit).list())).toBe(true)
     expect(has(toolsForSkill('computer', kit, []).list())).toBe(true)
-    expect(has(toolsForSkill('chat', kit).list())).toBe(false)
     expect(has(toolsForSkill('code', kit).list())).toBe(false)
+    const chat = names(toolsForSkill('chat', kit).list())
+    expect(chat).toEqual(expect.arrayContaining(['web_search', 'read_page', 'browser_open']))
+    expect(chat).toContain('browser_read')
+    for (const acting of ['browser_click', 'browser_type', 'browser_select', 'browser_snapshot']) {
+      expect(chat).not.toContain(acting)
+    }
     const off = build(false, fakeManager().manager).kit
+    expect(names(toolsForSkill('chat', off).list())).not.toContain('browser_open')
+    expect(names(toolsForSkill('chat', off).list())).toContain('web_search')
     expect(has(toolsForSkill('research', off).list())).toBe(false)
   })
 
@@ -193,16 +201,31 @@ describe('approvals for the browser', () => {
     return { assembly, decide, tool }
   }
 
-  it('asks to open an address nobody offered, not one the user typed or a search found', async () => {
-    const { assembly, decide } = setup()
+  it('in ask mode, says where an unoffered address came from; every address asks there', async () => {
+    const { assembly, tool } = setup()
+    const decide = (turn: string, name: string, args: Record<string, unknown>) =>
+      assembly
+        .scoped({ roots: [`${HOME}/work`], confined: false })
+        .policyFor('ask')
+        .decide(call(name, args), tool(name), input(turn))
     assembly.provenance.begin('t1', 'look at https://typed.test/page')
     assembly.provenance.noteSearchResults('t1', ['https://found.test/'])
-    expect((await decide('t1', 'browser_open', { url: 'https://typed.test/page' })).action).toBe(
-      'run',
-    )
-    expect((await decide('t1', 'browser_open', { url: 'https://found.test/' })).action).toBe('run')
+    const typed = await decide('t1', 'browser_open', { url: 'https://typed.test/page' })
+    expect(typed.action).toBe('ask')
+    expect(typed.lines ?? []).not.toContain(PAGE_ORIGIN_LINE)
     const unknown = await decide('t1', 'browser_open', { url: 'https://link-from-page.test/' })
     expect(unknown.action).toBe('ask')
+    expect(unknown.lines).toContain(PAGE_ORIGIN_LINE)
+  })
+
+  it('asks to open an address nobody offered in the default mode, but not one a search showed', async () => {
+    const { assembly, decide } = setup()
+    assembly.provenance.begin('t1', 'hello')
+    assembly.provenance.noteSearchResults('t1', ['https://found.test/'])
+    const unknown = await decide('t1', 'browser_open', { url: 'https://made-up.test/' })
+    expect(unknown.action).toBe('ask')
+    const found = await decide('t1', 'browser_open', { url: 'https://found.test/' })
+    expect(found.action).toBe('run')
   })
 
   it('asks before typing into a field it cannot see is a search box, and never for reading', async () => {

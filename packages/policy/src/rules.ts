@@ -94,6 +94,8 @@ export interface RuleOutcome {
   readonly tier: PermissionTier
   /** The rule note or a standard line, when a rule changed or confirmed the tier. */
   readonly reasons: readonly string[]
+  /** True when a confirm rule asked: the user wrote that ask, so no permission mode lifts it. */
+  readonly askedByRule?: boolean
 }
 
 export interface RuleOptions {
@@ -126,7 +128,11 @@ export function applyRules(
   const asked = matched.filter(({ rule }) => rule.tier === 'confirm')
   const floor = asked.length > 0 ? maxTier(base.tier, 'confirm') : base.tier
   if (asked.length > 0)
-    return { tier: floor, reasons: [asked[0]?.rule.note ?? 'A rule asks first'] }
+    return {
+      tier: floor,
+      reasons: [asked[0]?.rule.note ?? 'A rule asks first'],
+      askedByRule: true,
+    }
   const lifting = matched.find(
     ({ layer, rule }) =>
       rule.tier === 'auto' && (layer !== 'project' || options.trustProjectAllows === true),

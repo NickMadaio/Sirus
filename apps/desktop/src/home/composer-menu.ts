@@ -86,6 +86,15 @@ export function useOutsideClose(
 }
 
 /**
+ * Spread on the trigger and the list: a mouse press keeps focus where it is. WebKit does not
+ * focus a button on click, so without this the press drops focus to nothing, which a menu reads
+ * as "focus left" and closes before the click lands (and the chat bar re-focuses its field).
+ */
+function holdFocus(event: Event): void {
+  event.preventDefault()
+}
+
+/**
  * Shared popover behaviour for the composer's menus: open state, placement that stays inside the
  * window, outside-click, focus-out and Escape to close (focus back on the trigger), and roving
  * arrow focus.
@@ -145,5 +154,6 @@ export function useAnchoredMenu(options: MenuOptions) {
     },
     close,
     onKeyDown,
+    holdFocus,
   }
 }

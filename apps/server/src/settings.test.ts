@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -83,6 +83,71 @@ describe('file settings store', () => {
     const saved = await store.save({ ...DEFAULT_SETTINGS, shortcut: 'Control+K' })
     expect(onSaved).toHaveBeenCalledWith(saved)
     expect((await store.load()).shortcut).toBe('Control+K')
+  })
+})
+
+describe('a save the core cannot apply', () => {
+  it('is not left saved when the new core fails to build', async () => {
+    const path = join(dir, 's.json')
+    const store = createFileSettingsStore({
+      path,
+      defaults: DEFAULT_SETTINGS,
+      onSaved: () => {
+        throw new Error('core would not start')
+      },
+    })
+    await expect(store.save({ ...DEFAULT_SETTINGS, shortcut: 'Control+K' })).rejects.toThrow(
+      'core would not start',
+    )
+    expect((await store.load()).shortcut).toBe(DEFAULT_SETTINGS.shortcut)
+  })
+})
+
+describe('undoing a save the core cannot apply', () => {
+  const failing = () => {
+    throw new Error('core would not start')
+  }
+
+  it('removes the file when there was none before', async () => {
+    const path = join(dir, 's.json')
+    const store = createFileSettingsStore({ path, defaults: DEFAULT_SETTINGS, onSaved: failing })
+    await expect(store.save({ ...DEFAULT_SETTINGS, shortcut: 'Control+K' })).rejects.toThrow(
+      'core would not start',
+    )
+    await expect(readFile(path, 'utf8')).rejects.toThrow()
+  })
+
+  it('puts back the exact file that was there, not the defaults', async () => {
+    const path = join(dir, 's.json')
+    const saved = { ...DEFAULT_SETTINGS, shortcut: 'Control+J' }
+    await writeFile(path, JSON.stringify(saved))
+    const store = createFileSettingsStore({ path, defaults: DEFAULT_SETTINGS, onSaved: failing })
+    await expect(store.save({ ...DEFAULT_SETTINGS, shortcut: 'Control+K' })).rejects.toThrow(
+      'core would not start',
+    )
+    expect(JSON.parse(await readFile(path, 'utf8'))).toMatchObject({ shortcut: 'Control+J' })
+  })
+
+  it('keeps the original error, and says so, when the undo fails too', async () => {
+    const path = join(dir, 's.json')
+    const warnings: string[] = []
+    const store = createFileSettingsStore({
+      path,
+      defaults: DEFAULT_SETTINGS,
+      onWarning: (text) => warnings.push(text),
+      onSaved: async () => {
+        // Leave a folder where the file was, so putting the old file back cannot work.
+        await rm(path, { force: true })
+        await mkdir(join(path, 'blocker'), { recursive: true })
+        await writeFile(join(path, 'blocker', 'x'), 'x')
+        throw new Error('core would not start')
+      },
+    })
+    await writeFile(path, JSON.stringify(DEFAULT_SETTINGS))
+    await expect(store.save({ ...DEFAULT_SETTINGS, shortcut: 'Control+K' })).rejects.toThrow(
+      'core would not start',
+    )
+    expect(warnings.some((text) => text.includes('could not be undone'))).toBe(true)
   })
 })
 
@@ -253,6 +318,20 @@ describe('settings to core config', () => {
   it('reads old settings that have no trustedProjects as none trusted', () => {
     const parsed = SettingsSchema.parse({ ...DEFAULT_SETTINGS, skills: { disabled: ['a'] } })
     expect(parsed.skills).toEqual({ disabled: ['a'], trustedProjects: [] })
+  })
+
+  it('the default permission mode is left out until chosen, and reaches the core when set', () => {
+    expect(defaultSettings({}).permissions).toBeUndefined()
+    expect(toCoreConfig(DEFAULT_SETTINGS, '/data', {}, '/h')).not.toHaveProperty('permissions')
+    const auto = { ...DEFAULT_SETTINGS, permissions: { defaultMode: 'auto' as const } }
+    expect(toCoreConfig(auto, '/data', {}, '/h')).toMatchObject({
+      permissions: { defaultMode: 'auto' },
+    })
+    expect(() => {
+      assertValidSettings(auto, '/data', {}, '/h')
+    }).not.toThrow()
+    const bad = { ...DEFAULT_SETTINGS, permissions: { defaultMode: 'yolo' } }
+    expect(SettingsSchema.safeParse(bad).success).toBe(false)
   })
 
   it('screen viewing is off by default, separate from computer use, and the setting reaches the core', async () => {

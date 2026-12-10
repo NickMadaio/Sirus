@@ -27,6 +27,8 @@ const kitWith = (availability: ComputerKit['availability']): ToolKit => ({
     close: () => undefined,
     takeNotice: () => undefined,
     helperRunning: false,
+    screenAccess: () => Promise.resolve({ status: 'unavailable' as const }),
+    requestScreenAccess: () => Promise.resolve({ status: 'unavailable' as const }),
     screenAvailability: { available: false, reason: 'off' },
     screenTools: () => [],
     windowTitle: undefined,
@@ -55,7 +57,11 @@ describe('the computer skill', () => {
 
   it('leaves the other skills alone', () => {
     const kit = kitWith({ available: true })
-    expect(toolsForSkill('chat', kit).list()).toHaveLength(1)
+    expect(
+      toolsForSkill('chat', kit)
+        .list()
+        .map((t) => t.spec.name),
+    ).toEqual(['get_time', 'web_search'])
     expect(createToolRegistry([]).list()).toHaveLength(0)
   })
 

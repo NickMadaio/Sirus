@@ -1,3 +1,4 @@
+import { rm } from 'node:fs/promises'
 import { SettingsSchema, type Settings } from '@sirus/app-api'
 import { readSettingsFile, withSettingsLock, writeSettingsFile } from '@sirus/setup'
 
@@ -43,6 +44,17 @@ export function createFileSettingsStore(options: FileSettingsStoreOptions): Sett
     }
   }
 
+  // Put the file back as it was. A failure here never replaces the error that caused the rollback.
+  const restore = async (previous: Settings | undefined): Promise<void> => {
+    try {
+      if (previous === undefined) await rm(options.path, { force: true })
+      else await write(previous)
+    } catch (rollbackError) {
+      const reason = rollbackError instanceof Error ? rollbackError.message : String(rollbackError)
+      options.onWarning?.(`The settings change could not be undone either (${reason}).`)
+    }
+  }
+
   return {
     load,
     exclusive: lock,
@@ -51,8 +63,17 @@ export function createFileSettingsStore(options: FileSettingsStoreOptions): Sett
       options.validate?.(settings)
       const guarded = async (): Promise<Settings> =>
         lock(async () => {
+          // The file as it was: `undefined` means there was none (or none SIRUS could read).
+          const previous = await readSettingsFile(options.path)
           await write(settings)
-          await options.onSaved?.(settings)
+          try {
+            await options.onSaved?.(settings)
+          } catch (error) {
+            // The change did not take effect, so it must not stay saved either: the app is told
+            // "not saved" and would otherwise find it saved when Settings is opened again.
+            await restore(previous)
+            throw error
+          }
           return settings
         })
       // A change the running core does not see is saved at once, but still one save at a time.

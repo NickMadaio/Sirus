@@ -1,6 +1,7 @@
 import {
   createMemoryTraceSink,
   defineTool,
+  toolError,
   toolOk,
   type PolicyDecision,
   type PolicyGate,
@@ -154,7 +155,8 @@ describe('observeSearchResults', () => {
     })
     const provenance = createUrlProvenance()
     provenance.begin('t9', 'find things')
-    const [wrapped, untouched] = observeSearchResults([search, readPage], provenance)
+    const other: ToolDefinition = { ...readPage, spec: { ...readPage.spec, name: 'list_dir' } }
+    const [wrapped, untouched] = observeSearchResults([search, other], provenance)
     await wrapped?.run(
       {},
       {
@@ -166,7 +168,7 @@ describe('observeSearchResults', () => {
       },
     )
     expect(provenance.known('t9', 'https://found.test/z')).toBe(true)
-    expect(untouched).toBe(readPage)
+    expect(untouched).toBe(other)
   })
 
   it('records the URLs a social_search names, items and threads', async () => {
@@ -209,5 +211,58 @@ describe('observeSearchResults', () => {
     expect(provenance.known('t8', 'https://a.test/x')).toBe(true)
     expect(provenance.known('t8', 'https://news.test/item?id=1')).toBe(true)
     expect(provenance.known('t8', 'https://other.test/')).toBe(false)
+  })
+})
+
+describe('observeSearchResults, page links', () => {
+  const ctxFor = (turnId: string) => ({
+    signal: new AbortController().signal,
+    turnId,
+    callId: 'c',
+    cwd: '/',
+    trace: createMemoryTraceSink(),
+  })
+
+  it.each(['read_page', 'browser_snapshot', 'browser_read'])(
+    'records the links a %s result shows, and the page address',
+    async (name) => {
+      const page = defineTool({
+        name,
+        description: 'p',
+        inputSchema: z.object({}),
+        tier: 'auto',
+        sideEffects: 'external',
+        run: () =>
+          Promise.resolve(
+            toolOk('See [docs](https://docs.test/start) and https://blog.test/post.', {
+              data: { url: 'https://final.test/page' },
+            }),
+          ),
+      })
+      const provenance = createUrlProvenance()
+      provenance.begin('t7', 'read it')
+      const [wrapped] = observeSearchResults([page], provenance)
+      await wrapped?.run({}, ctxFor('t7'))
+      expect(provenance.known('t7', 'https://docs.test/start')).toBe(true)
+      expect(provenance.known('t7', 'https://blog.test/post')).toBe(true)
+      expect(provenance.known('t7', 'https://final.test/page')).toBe(true)
+      expect(provenance.known('t7', 'https://made-up.test/')).toBe(false)
+    },
+  )
+
+  it('records nothing from a failed result', async () => {
+    const failing = defineTool({
+      name: 'read_page',
+      description: 'p',
+      inputSchema: z.object({}),
+      tier: 'auto',
+      sideEffects: 'external',
+      run: () => Promise.resolve(toolError('tool_failed', 'see https://x.test/')),
+    })
+    const provenance = createUrlProvenance()
+    provenance.begin('t6', 'read it')
+    const [wrapped] = observeSearchResults([failing], provenance)
+    await wrapped?.run({}, ctxFor('t6'))
+    expect(provenance.known('t6', 'https://x.test/')).toBe(false)
   })
 })

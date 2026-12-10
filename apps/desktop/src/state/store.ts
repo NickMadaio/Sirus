@@ -15,9 +15,10 @@ import {
   type StreamStatus,
   type TurnEnvelope,
 } from '@sirus/app-api'
-import type { TurnEvent, TurnEventOf } from '@sirus/contracts'
+import type { PermissionMode, TurnEvent, TurnEventOf } from '@sirus/contracts'
 import { frameScheduler, mergeDeltas, type Scheduler } from './frame-batch.js'
 import { needsYou } from './selectors.js'
+import { createModeState } from './mode-state.js'
 import { deleteWhenStopped } from './delete-session.js'
 import { applyToThread, replayThread, type Thread } from './thread.js'
 import {
@@ -47,6 +48,8 @@ export interface Store {
   readonly selectedId: Signal<string | null>
   /** The project a not-yet-created chat will land in; null for the default. */
   readonly draftProjectId: Signal<string | null>
+  /** The permission mode picked for a chat that is not created yet; null for the default. */
+  readonly draftMode: Signal<PermissionMode | null>
   readonly connection: Signal<StreamStatus>
   readonly error: Signal<string | null>
   /** Projects with live counts derived from the session list. */
@@ -63,6 +66,12 @@ export interface Store {
   answer(turnId: string, body: AnswerBody): Promise<void>
   cancel(turnId: string): Promise<void>
   moveSession(id: string, projectId: string): Promise<void>
+  /** The permission mode the open chat (or the draft) runs in. */
+  currentMode(): PermissionMode
+  /** Change how much the open chat asks first; for a draft, it applies once the chat is created. */
+  setMode(mode: PermissionMode): Promise<void>
+  /** After a plan: leave plan mode and tell SIRUS to go ahead. Resolves true when the turn started. */
+  startPlan(sessionId: string): Promise<boolean>
   /** Make or adopt a project folder. Failures come back as a message, not in `error`. */
   createProject(body: CreateProjectBody): Promise<ProjectResult>
   renameProject(id: string, name: string): Promise<ProjectResult>
@@ -169,6 +178,18 @@ export function createStore(client: AppClient, options: StoreOptions = {}): Stor
   const guard = async (work: () => Promise<void>): Promise<void> => {
     await guardOk(work)
   }
+
+  const modes = createModeState({
+    client,
+    selectedId,
+    sessions,
+    settings,
+    put: (session) => {
+      sessions.value = upsertSession(sessions.value, session)
+    },
+    guard,
+    send: (sessionId, body) => store.send(sessionId, body),
+  })
 
   /** The chat being created right now, shared by every caller until it settles. */
   let creating: Promise<SessionSummary | null> | null = null
@@ -278,6 +299,7 @@ export function createStore(client: AppClient, options: StoreOptions = {}): Stor
     threads,
     selectedId,
     draftProjectId,
+    draftMode: modes.draftMode,
     connection,
     error,
     projectRows,
@@ -320,7 +342,12 @@ export function createStore(client: AppClient, options: StoreOptions = {}): Stor
       draftEpoch += 1
       selectedId.value = null
       draftProjectId.value = projectId ?? null
+      modes.resetDraft()
     },
+
+    currentMode: () => modes.current(),
+    setMode: (mode) => modes.setMode(mode),
+    startPlan: (sessionId) => modes.startPlan(sessionId),
 
     newSession: (projectId) => {
       if (creating !== null) return creating
@@ -329,13 +356,16 @@ export function createStore(client: AppClient, options: StoreOptions = {}): Stor
         let created: SessionSummary | null = null
         await guard(async () => {
           const made = await client.createSession(projectId === undefined ? {} : { projectId })
-          created = made
           sessions.value = upsertSession(sessions.value, made)
           setThread(made.id, [])
+          const pickedMode = epoch === draftEpoch ? modes.draftMode.value : null
           if (epoch === draftEpoch) {
             selectedId.value = made.id
             draftProjectId.value = null
           }
+          // The mode picked in the draft must be on the chat before anything is sent to it: a
+          // failure leaves the chat open but unsent, so a plan is never run in the wrong mode.
+          created = pickedMode === null ? made : await modes.adoptDraft(made)
         })
         return created
       }

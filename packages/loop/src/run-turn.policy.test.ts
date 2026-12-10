@@ -128,9 +128,92 @@ describe('untrusted tool output', () => {
   })
 })
 
+describe('a tool that asks after untrusted output', () => {
+  const handOff = defineTool({
+    name: 'hand_off',
+    description: 'Hands work to another mode.',
+    inputSchema: z.object({}),
+    tier: 'auto',
+    sideEffects: 'local',
+    asksAfterUntrusted: true,
+    run: () => Promise.resolve(toolOk('handed off')),
+  })
+  const withHandOff = () => ({
+    tools: createToolRegistry([...createFakeTools().tools, handOff]),
+  })
+
+  it('runs without asking while nothing untrusted has come in', async () => {
+    const harness = createHarness({
+      script: [callNative('a', 'hand_off', {}), say('ok')],
+      deps: withHandOff(),
+      ask: denyAll(),
+    })
+    const events = await harness.run()
+    expect(harness.asked()).toHaveLength(0)
+    expect(results(events)[0]).toMatchObject({ status: 'ok' })
+  })
+
+  it('asks once a page has been read, and does not run when denied', async () => {
+    const harness = createHarness({
+      script: [
+        callNative('a', 'fetch_page', { url: 'http://x' }),
+        callNative('b', 'hand_off', {}),
+        say('ok'),
+      ],
+      deps: withHandOff(),
+      ask: denyAll(),
+    })
+    const events = await harness.run()
+    expect(harness.asked()).toHaveLength(1)
+    expect(results(events).map((event) => event.status)).toEqual(['ok', 'denied'])
+  })
+
+  it('runs after untrusted output once the user approves', async () => {
+    const harness = createHarness({
+      script: [
+        callNative('a', 'fetch_page', { url: 'http://x' }),
+        callNative('b', 'hand_off', {}),
+        say('ok'),
+      ],
+      deps: withHandOff(),
+      ask: approveAll,
+    })
+    const events = await harness.run()
+    expect(results(events).map((event) => event.status)).toEqual(['ok', 'ok'])
+  })
+})
+
 describe('policy gate', () => {
   const gate = (action: PolicyDecision['action']) => ({
     decide: () => Promise.resolve({ action, reason: `gate says ${action}` }),
+  })
+
+  it('puts the modes that would have run the call on the card', async () => {
+    const harness = createHarness({
+      script: [callNative('a', 'lookup', { item: 'p' }), say('ok')],
+      deps: {
+        policy: {
+          decide: () =>
+            Promise.resolve({ action: 'ask', reason: 'asks', runsIn: ['edits', 'auto'] }),
+        },
+      },
+      ask: approveAll,
+    })
+    const events = await harness.run()
+    const request = events.find((event) => event.type === 'approval.request')
+    expect(request).toMatchObject({ request: { runsIn: ['edits', 'auto'] } })
+  })
+
+  it('leaves runsIn off a card when the gate named no mode', async () => {
+    const harness = createHarness({
+      script: [callNative('a', 'lookup', { item: 'p' }), say('ok')],
+      deps: { policy: gate('ask') },
+      ask: approveAll,
+    })
+    const events = await harness.run()
+    const request = events.find((event) => event.type === 'approval.request')
+    expect(request).toBeDefined()
+    expect(JSON.stringify(request)).not.toContain('runsIn')
   })
 
   it('can block an auto tool without asking', async () => {

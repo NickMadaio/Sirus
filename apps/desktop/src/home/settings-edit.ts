@@ -1,4 +1,5 @@
 import { type ModelRole, type Settings } from '@sirus/app-api'
+import { DEFAULT_PERMISSION_MODE, type PermissionMode } from '@sirus/contracts'
 
 export type QuitChoice = NonNullable<Settings['unloadOnQuit']>
 
@@ -36,6 +37,19 @@ export function optionalText<T extends object>(base: T, key: string, value: stri
   return (text === '' ? rest : { ...rest, [key]: text }) as T
 }
 
+/** The mode a chat starts in, in these settings. */
+export function defaultModeOf(settings: Settings): PermissionMode {
+  return settings.permissions?.defaultMode ?? DEFAULT_PERMISSION_MODE
+}
+
+/** Pure: choose the default mode. The key goes when it is the built-in default, so nothing looks edited. */
+export function withDefaultMode(settings: Settings, mode: PermissionMode): Settings {
+  const rest = Object.fromEntries(
+    Object.entries(settings).filter(([key]) => key !== 'permissions'),
+  ) as Settings
+  return mode === DEFAULT_PERMISSION_MODE ? rest : { ...rest, permissions: { defaultMode: mode } }
+}
+
 /** The skills switched off in these settings. */
 export function disabledSkills(settings: Settings): readonly string[] {
   return settings.skills?.disabled ?? []
@@ -70,9 +84,21 @@ export function withProjectTrusted(settings: Settings, projectId: string, on: bo
   return withSkillLists(settings, disabledSkills(settings), on ? [...others, projectId] : others)
 }
 
-/** True when the draft plus the folder text differ from what is saved. */
+/** JSON with object keys in a fixed order, so two equal settings compare equal. */
+function canonical(value: unknown): string {
+  return JSON.stringify(value, (_key, item: unknown) =>
+    item !== null && typeof item === 'object' && !Array.isArray(item)
+      ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b)))
+      : item,
+  )
+}
+
+/**
+ * True when the draft plus the folder text differ from what is saved. Key order does not count:
+ * the core answers a save with the settings in its own order, and that must not look like an edit.
+ */
 export function isDirty(saved: Settings, draft: Settings, rootsText: string): boolean {
-  return JSON.stringify(withRoots(draft, rootsText)) !== JSON.stringify(saved)
+  return canonical(withRoots(draft, rootsText)) !== canonical(saved)
 }
 
 /** True when a runtime URL points at this machine. */

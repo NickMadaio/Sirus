@@ -12,8 +12,10 @@ import {
 } from './settings-motion.js'
 import { SettingsNav } from './settings-nav.js'
 import { pageInfo, type PageId } from './settings-pages.js'
+import { pageTint } from './settings-tints.js'
 import { SectionFor } from './settings-sections/index.js'
-import type { SkillsApi, WebApi } from './settings-sections/types.js'
+import { SCREEN_REQUESTED_EVENT } from './screen-access-row.js'
+import type { ScreenApi, SkillsApi, WebApi } from './settings-sections/types.js'
 import { SettingsSaveBar } from './settings-savebar.js'
 import { useEscape, useInertSiblings } from './settings-shell.js'
 
@@ -34,6 +36,24 @@ interface Props {
   readonly skillsApi?: SkillsApi
   /** The browser, search tools and keys, from the core. */
   readonly web?: WebApi
+  /** Whether the screen may be read, from the core. */
+  readonly screenApi?: ScreenApi
+}
+
+/** Screen viewing went from off to on with this save. */
+function screenTurnedOn(before: Settings, after: Settings): boolean {
+  return before.screen?.enabled !== true && after.screen?.enabled === true
+}
+
+/** Raises the macOS prompt, then tells the status row to look again. Never throws. */
+async function askForScreen(api: ScreenApi | undefined): Promise<void> {
+  if (api?.request === undefined) return
+  try {
+    await api.request()
+  } catch {
+    // The status row says what is true; a failed ask leaves it as it was.
+  }
+  window.dispatchEvent(new Event(SCREEN_REQUESTED_EVENT))
 }
 
 type Phase = 'enter' | 'open' | 'exit'
@@ -116,13 +136,15 @@ export function SettingsPage(props: Props) {
   }
   const save = (): void => {
     setSaveError(null)
-    const result = onSave(withRoots(draft, roots))
+    const next = withRoots(draft, roots)
+    const result = onSave(next)
     if (result === undefined) return
     setSaving(true)
     result.then(
       (message) => {
         setSaving(false)
         setSaveError(message)
+        if (message === null && screenTurnedOn(settings, next)) void askForScreen(props.screenApi)
       },
       () => {
         setSaving(false)
@@ -155,7 +177,7 @@ export function SettingsPage(props: Props) {
         }}
       />
       <main class="s-main">
-        <div class="s-content" key={page}>
+        <div class="s-content" key={page} style={{ '--page-rgb': pageTint(page) }}>
           <header class="s-head sp-rise" style={{ '--i': 1 }}>
             <h1>{info.title}</h1>
             <p>{info.blurb}</p>
@@ -179,6 +201,7 @@ export function SettingsPage(props: Props) {
               }
               skillsApi={props.skillsApi}
               web={props.web}
+              screenApi={props.screenApi}
               onOpenBrain={
                 onOpenBrain === undefined
                   ? undefined

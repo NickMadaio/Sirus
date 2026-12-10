@@ -56,6 +56,19 @@ function itemLines(scored: ScoredItem, number: number): readonly string[] {
   ]
 }
 
+/** The threads `formatResult` shows, in its numbering, as `{ url, title }` for the source list. */
+export function socialLinks(
+  result: SocialResult,
+  limit: number,
+): readonly { readonly url: string; readonly title?: string }[] {
+  return visibleItems(result.clusters, limit).flatMap((cluster) =>
+    cluster.items.map(({ item }) => {
+      const title = oneLine(item.title, MAX_TITLE)
+      return title === '' ? { url: item.url } : { url: item.url, title }
+    }),
+  )
+}
+
 /** The top items of each theme, numbered across the whole answer. */
 export function visibleItems(clusters: readonly Cluster[], limit: number): readonly Cluster[] {
   let left = limit
