@@ -2,6 +2,7 @@ import {
   SirusError,
   TIER_DEFAULTS,
   type LoadedModel,
+  type ModelDetails,
   type ModelInfo,
   type ModelProfile,
   type ModelProvider,
@@ -105,6 +106,7 @@ function pickNumCtx(input: TargetInput, hit: LoadedModel | undefined, profile: M
 async function profileFor(
   input: TargetInput,
   info: ModelInfo,
+  details: ModelDetails | undefined,
 ): Promise<{ readonly profile: ModelProfile; readonly measured: boolean }> {
   const { provider } = input
   const stored = await input.profiles.readFresh({
@@ -113,9 +115,7 @@ async function profileFor(
     model: info.name,
   })
   if (stored !== undefined) return { profile: stored, measured: true }
-  const thinkingCapable = await detailsOf(input, info.name)
-    .then((details) => details.capabilities.thinking)
-    .catch(() => false)
+  const thinkingCapable = details?.capabilities.thinking ?? false
   const profile = createDefaultProfile({
     info,
     runtimeId: provider.id,
@@ -132,6 +132,8 @@ export interface TargetPlan {
   readonly profile: ModelProfile
   readonly measured: boolean
   readonly numCtx: number
+  /** The model's KV cost per context token, when the runtime reports its architecture. */
+  readonly kvBytesPerToken: number | undefined
   /** The installed list the model was found in (a fresh one when the kept list lacked it). */
   readonly roster: readonly ModelInfo[]
 }
@@ -154,9 +156,18 @@ export async function planTarget(
     )
   }
   const hit = loaded.find((model) => model.name === info.name)
-  const { profile, measured } = await profileFor(input, info)
+  const details = await detailsOf(input, info.name).catch(() => undefined)
+  const { profile, measured } = await profileFor(input, info, details)
   const found = looked ?? roster
-  return { info, hit, profile, measured, numCtx: pickNumCtx(input, hit, profile), roster: found }
+  return {
+    info,
+    hit,
+    profile,
+    measured,
+    numCtx: pickNumCtx(input, hit, profile),
+    kvBytesPerToken: details?.kvBytesPerToken,
+    roster: found,
+  }
 }
 
 /**
@@ -185,6 +196,7 @@ export async function resolveTarget(
       roster: plan.roster,
       totalMemBytes: input.totalMemBytes,
       allowLoad: input.allowLoad,
+      kvBytesPerToken: plan.kvBytesPerToken,
       ...(availableBytes === undefined ? {} : { availableBytes }),
       ...(input.ownership === undefined ? {} : { ownedBy: input.ownership.ownedNames() }),
     })

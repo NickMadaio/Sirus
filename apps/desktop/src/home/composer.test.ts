@@ -301,3 +301,78 @@ describe('ModelPicker', () => {
     expect(screen.getByText('No models found yet')).toBeTruthy()
   })
 })
+
+describe('Composer picking a model that is not loaded', () => {
+  const GIB = 1024 ** 3
+  const base = {
+    capabilities: { tools: true, vision: false, thinking: false, embedding: false },
+    ownedBySirus: false,
+  } as const
+  const models: readonly ModelSummary[] = [
+    { ...base, name: 'hot:4b', sizeBytes: 3 * GIB, loaded: true, contextLength: 8192 },
+    {
+      ...base,
+      name: 'cold:2b',
+      sizeBytes: 2 * GIB,
+      loaded: false,
+      loadFit: { needsBytes: 4 * GIB, fits: true },
+    },
+    {
+      ...base,
+      name: 'huge:70b',
+      sizeBytes: 40 * GIB,
+      loaded: false,
+      loadFit: { needsBytes: 50 * GIB, fits: false },
+    },
+  ]
+  const pick = (name: string): void => {
+    fireEvent.click(screen.getByRole('button', { name: /Model:/ }))
+    fireEvent.click(screen.getByRole('option', { name: new RegExp(name) }))
+  }
+
+  it('loads a model that fits at once, shows it, and holds the send until it is loaded', async () => {
+    let finish: (value: string | null) => void = () => undefined
+    const onLoadModel = vi.fn(
+      () =>
+        new Promise<string | null>((resolve) => {
+          finish = resolve
+        }),
+    )
+    const { onSend, box } = draw({ models, defaultModel: 'hot:4b', onLoadModel })
+    pick('cold:2b')
+    expect(onLoadModel).toHaveBeenCalledWith('cold:2b')
+    const chip = screen.getByRole('button', { name: 'Loading cold:2b…' })
+    expect(chip.querySelector('.spinner')).not.toBeNull()
+    fireEvent.input(box, { target: { value: 'hello' } })
+    expect((screen.getByRole('button', { name: 'Send' }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(onSend).not.toHaveBeenCalled()
+    finish(null)
+    await waitFor(() => {
+      expect((screen.getByRole('button', { name: 'Send' }) as HTMLButtonElement).disabled).toBe(
+        false,
+      )
+    })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(onSend).toHaveBeenCalledWith(expect.objectContaining({ model: 'cold:2b' }))
+  })
+
+  it('says why a load failed and lets the send through', async () => {
+    const onLoadModel = vi.fn(() => Promise.resolve('Nothing fits right now.'))
+    const { box } = draw({ models, defaultModel: 'hot:4b', onLoadModel })
+    pick('cold:2b')
+    await waitFor(() => {
+      expect(screen.getByRole('alert').textContent).toMatch(/Nothing fits right now/)
+    })
+    fireEvent.input(box, { target: { value: 'hello' } })
+    expect((screen.getByRole('button', { name: 'Send' }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it("does not try to load a model that won't fit, and loaded ones need no load", () => {
+    const onLoadModel = vi.fn(() => Promise.resolve(null))
+    draw({ models, defaultModel: 'cold:2b', onLoadModel })
+    pick('huge:70b')
+    pick('hot:4b')
+    expect(onLoadModel).not.toHaveBeenCalled()
+  })
+})

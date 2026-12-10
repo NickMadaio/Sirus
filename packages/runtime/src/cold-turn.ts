@@ -42,11 +42,21 @@ async function loadedFallback(input: ColdBaseInput): Promise<TurnTarget | undefi
   return undefined
 }
 
+/** Said when the context was lowered to make the load fit, so the smaller window is no surprise. */
+function contextNote(found: LoadAssessment): string {
+  if (found.reducedFrom === undefined) return ''
+  return ` To fit, it will run with a ${formatTokens(found.numCtx)}-token context instead of ${formatTokens(found.reducedFrom)}.`
+}
+
+const formatTokens = (tokens: number): string =>
+  tokens % 1024 === 0 ? `${String(tokens / 1024)}K` : String(tokens)
+
 function loadQuestion(found: LoadAssessment, fallback: string | undefined, id: string): Question {
   const seconds = Math.max(1, Math.round(estimateColdLoadMs(found.info.sizeBytes) / 1000))
   const prompt =
     `Load ${found.info.name}? It isn't loaded: it needs about ${formatBytes(found.neededBytes)} ` +
-    `and ${formatBytes(found.fit.roomBytes)} is free right now. Loading takes about ${String(seconds)} s.`
+    `and ${formatBytes(found.fit.roomBytes)} is free right now. Loading takes about ${String(seconds)} s.` +
+    contextNote(found)
   const no =
     fallback === undefined
       ? { id: CANCEL_CHOICE_ID, label: 'Cancel' }
@@ -60,10 +70,8 @@ function loadQuestion(found: LoadAssessment, fallback: string | undefined, id: s
 }
 
 function wontFitQuestion(found: LoadAssessment, fallback: string, id: string): Question {
-  const prompt =
-    `${found.info.name} won't fit: it needs about ${formatBytes(found.neededBytes)}, ` +
-    `but only ${formatBytes(found.fit.roomBytes)} is free. ` +
-    `Use ${fallback}, which is already loaded, instead?`
+  const reason = wontFitError(found).message
+  const prompt = `${reason} Use ${fallback}, which is already loaded, instead?`
   return {
     id,
     prompt,
@@ -79,7 +87,7 @@ function wontFitQuestion(found: LoadAssessment, fallback: string, id: string): Q
 function loadFailure(model: string, error: unknown): Error {
   if (error instanceof WontFitError) {
     return new Error(
-      `Couldn't load ${model}: needs ~${formatBytes(error.neededBytes)}, only ${formatBytes(error.roomBytes)} free now.`,
+      `Couldn't load ${model}: ${error.message.replace(`${model} needs`, 'it needs')}`,
     )
   }
   const reason = error instanceof Error ? error.message : String(error)
@@ -116,7 +124,7 @@ export async function resolveColdBase(input: ColdBaseInput): Promise<ColdBase> {
   if (fallback !== undefined) return { base: fallback, cold: { question, accept } }
   // Nothing is loaded: the stand-in is never run, because a no ends the turn.
   const standIn = await resolveTarget(
-    { ...targetInput, model, allowLoad: true },
+    { ...targetInput, model, allowLoad: true, numCtx: found.numCtx },
     { deferRecord: true },
   )
   return { base: standIn, cold: { question, accept, required: true } }
@@ -147,7 +155,11 @@ export async function resolveStarterBase(
   })
   if (chosen === undefined) throw noStarterError(roster.length)
   if (targetInput.allowLoad) {
-    const base = await resolveTarget({ ...targetInput, model: chosen }, { deferRecord: true })
+    const { numCtx } = await loader.assess(chosen, targetInput.numCtx)
+    const base = await resolveTarget(
+      { ...targetInput, model: chosen, numCtx },
+      { deferRecord: true },
+    )
     return { base, cold: undefined }
   }
   const refused = new LoadRefusedError(`${chosen} is not loaded.`, 'cold_load', true, chosen)

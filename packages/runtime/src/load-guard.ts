@@ -1,8 +1,9 @@
 import type { LoadedModel, ModelInfo } from '@sirus/contracts'
-import { DEFAULT_KV_BYTES_PER_TOKEN, estimateLoadBytes, gpuBudgetBytes } from '@sirus/provider'
+import { gpuBudgetBytes } from '@sirus/provider'
 import { planLoad, type LoadPlan } from '@sirus/models'
-import { loadFit } from './load-fit.js'
+import { loadBytes, loadFit } from './load-fit.js'
 import { formatBytes } from './format-bytes.js'
+import { wontFitText } from './wont-fit-copy.js'
 
 export interface LoadGuardInput {
   readonly info: ModelInfo
@@ -19,6 +20,8 @@ export interface LoadGuardInput {
   readonly ownedBy?: ReadonlySet<string>
   /** Free memory right now; when known the load is also checked against it (see `loadFit`). */
   readonly availableBytes?: number
+  /** The model's real KV cost per token, when the runtime reported its architecture. */
+  readonly kvBytesPerToken?: number | undefined
 }
 
 /** Why a load was refused: it needs the caller's say-so, or it can never be allowed. */
@@ -37,7 +40,7 @@ export type LoadGuardResult =
 function residentText(input: LoadGuardInput): string {
   if (input.loaded.length === 0) return 'Nothing else is loaded.'
   const names = input.loaded.map((model) => model.name).join(', ')
-  return `It should fit next to ${names}, which SIRUS would not unload.`
+  return `There is room for it beside ${names}, which SIRUS leaves loaded.`
 }
 
 function coldLoadRefusal(input: LoadGuardInput, estimateMs: number | undefined): string {
@@ -46,9 +49,10 @@ function coldLoadRefusal(input: LoadGuardInput, estimateMs: number | undefined):
   return [
     `${input.info.name} is not loaded.`,
     `Loading it at ${String(input.numCtx)} tokens would take ${seconds} and use ${formatBytes(
-      estimateLoadBytes(input.info.sizeBytes, input.numCtx, DEFAULT_KV_BYTES_PER_TOKEN),
+      loadBytes({ ...input, sizeBytes: input.info.sizeBytes }),
     )}.`,
     residentText(input),
+    'It needs your OK to load: confirm it in the app, or run with --yes.',
   ].join(' ')
 }
 
@@ -83,11 +87,7 @@ export function planColdLoad(input: LoadGuardInput): LoadPlan {
     roster: input.roster,
     memoryCheck: {
       budgetBytes: gpuBudgetBytes(input.totalMemBytes),
-      neededBytes: estimateLoadBytes(
-        input.info.sizeBytes,
-        input.numCtx,
-        DEFAULT_KV_BYTES_PER_TOKEN,
-      ),
+      neededBytes: loadBytes({ ...input, sizeBytes: input.info.sizeBytes }),
       ...(input.loadMsPerGB === undefined ? {} : { loadMsPerGB: input.loadMsPerGB }),
     },
     ownedBy: input.ownedBy ?? new Set(),
@@ -104,11 +104,20 @@ function memoryRefusal(input: LoadGuardInput): LoadGuardResult | undefined {
     resident: input.loaded.filter((model) => model.name !== input.info.name),
     totalMemBytes: input.totalMemBytes,
     availableBytes: input.availableBytes,
+    kvBytesPerToken: input.kvBytesPerToken,
   })
   if (fit.fits) return undefined
   return {
     proceed: false,
-    refusal: `${input.info.name} needs about ${formatBytes(fit.neededBytes)}, but only ${formatBytes(fit.roomBytes)} is free right now. Nothing was loaded.`,
+    refusal: wontFitText({
+      model: input.info.name,
+      neededBytes: fit.neededBytes,
+      roomBytes: fit.roomBytes,
+      others: input.loaded
+        .map((model) => model.name)
+        .filter((name) => name !== input.info.name && input.ownedBy?.has(name) !== true),
+      unloadable: [],
+    }),
     overridable: false,
     reason: 'not_allowed',
   }

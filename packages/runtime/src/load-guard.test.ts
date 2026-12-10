@@ -79,7 +79,7 @@ describe('checkLoadSafety', () => {
   it('never lets allowLoad reload a loaded model at a context that would evict another app model', () => {
     const result = checkLoadSafety({
       ...base,
-      numCtx: 131072,
+      numCtx: 150000,
       loaded: [loadedModel('m:4b', 8192), loadedModel('big:30b', 8192)],
       totalMemBytes: 32 * GIB,
       allowLoad: true,

@@ -1,5 +1,4 @@
 import type { ModelInfo, ModelTier, Question } from '@sirus/contracts'
-import { DEFAULT_KV_BYTES_PER_TOKEN, estimateLoadBytes } from '@sirus/provider'
 import {
   decideCold,
   pickModel,
@@ -9,7 +8,9 @@ import {
   type ModelRole,
 } from '@sirus/router'
 import type { Assembly } from './assemble.js'
+import { fitContext } from './load-fit.js'
 import { planColdLoad } from './load-guard.js'
+import { wontFitText } from './wont-fit-copy.js'
 import type { Routed, Routing, ModelView } from './routing.js'
 import { planTarget, resolveTarget, type TargetInput, type TurnTarget } from './target.js'
 
@@ -50,6 +51,10 @@ function measuredMsPerGB(coldLoadSec: number, memoryGB: number): number | undefi
 interface ColdAssessment {
   readonly plan: ReturnType<typeof planColdLoad>
   readonly usesBytes: number
+  /** The context to load at: the default, lowered when that is what makes it fit. */
+  readonly numCtx: number
+  /** Why it will not fit the free memory, in the user's terms; undefined when it does. */
+  readonly wontFit: string | undefined
 }
 
 async function assessCold(
@@ -57,31 +62,61 @@ async function assessCold(
   view: ModelView,
   name: string,
 ): Promise<ColdAssessment> {
-  const { info, numCtx, profile } = await planTarget(
+  const { info, numCtx, profile, kvBytesPerToken } = await planTarget(
     input.targetInput,
     name,
     view.roster,
     view.loaded,
   )
+  const available = await input.assembly.availableMemBytes()
+  const sized = fitContext({
+    sizeBytes: info.sizeBytes,
+    numCtx,
+    resident: view.loaded,
+    totalMemBytes: input.assembly.totalMemBytes,
+    availableBytes: available,
+    kvBytesPerToken,
+  })
   const msPerGB = measuredMsPerGB(profile.coldLoadSec, profile.memoryGB)
   const plan = planColdLoad({
     info,
-    numCtx,
+    numCtx: sized.numCtx,
     loaded: view.loaded,
     roster: view.roster,
     totalMemBytes: input.assembly.totalMemBytes,
     allowLoad: false,
+    kvBytesPerToken,
     ...(msPerGB === undefined ? {} : { loadMsPerGB: msPerGB }),
   })
-  return { plan, usesBytes: estimateLoadBytes(info.sizeBytes, numCtx, DEFAULT_KV_BYTES_PER_TOKEN) }
+  const owned = input.targetInput.ownership?.ownedNames()
+  const wontFit = sized.fit.fits
+    ? undefined
+    : wontFitText({
+        model: info.name,
+        neededBytes: sized.fit.neededBytes,
+        roomBytes: sized.fit.roomBytes,
+        others: view.loaded.map((m) => m.name).filter((n) => owned?.has(n) !== true),
+        unloadable: [],
+      })
+  return { plan, usesBytes: sized.fit.neededBytes, numCtx: sized.numCtx, wontFit }
 }
 
-const loadTarget = (input: SelectInput, name: string, allowLoad: boolean): Promise<TurnTarget> =>
-  resolveTarget({ ...input.targetInput, model: name, allowLoad, numCtx: undefined })
+const notUsing = (name: string, fallback: string, why: string): string =>
+  `Not using ${name}: ${why} Using ${fallback} instead.`
+
+const loadTarget = (
+  input: SelectInput,
+  name: string,
+  allowLoad: boolean,
+  numCtx?: number,
+): Promise<TurnTarget> => resolveTarget({ ...input.targetInput, model: name, allowLoad, numCtx })
 
 async function coldSelection(input: SelectInput, view: ModelView, pick: ModelPick) {
   const { base, assembly } = input
-  const { plan, usesBytes } = await assessCold(input, view, pick.name)
+  const { plan, usesBytes, numCtx, wontFit } = await assessCold(input, view, pick.name)
+  if (wontFit !== undefined) {
+    return { target: base, notes: [notUsing(pick.name, base.info.name, wontFit)] }
+  }
   const decision = decideCold({
     model: pick.name,
     plan,
@@ -93,9 +128,23 @@ async function coldSelection(input: SelectInput, view: ModelView, pick: ModelPic
   if (decision.kind === 'fallback') return { target: base, notes: [decision.note] }
   const cold: ColdOffer = {
     question: decision.question,
-    accept: () => loadTarget(input, pick.name, true),
+    accept: () => loadTarget(input, pick.name, true, numCtx),
   }
   return { target: base, cold, notes: [] }
+}
+
+/** Loading was allowed in advance: load the pick at a context that fits, or keep the base and say why. */
+async function preApproved(input: SelectInput, view: ModelView, name: string) {
+  const { numCtx, wontFit } = await assessCold(input, view, name)
+  if (wontFit !== undefined) {
+    const note = notUsing(name, input.base.info.name, wontFit)
+    return { target: input.base, cold: undefined, notes: [note] }
+  }
+  return {
+    target: await loadTarget(input, name, true, numCtx),
+    cold: undefined,
+    notes: [],
+  }
 }
 
 /**
@@ -124,7 +173,7 @@ export async function selectTarget(input: SelectInput): Promise<Selection> {
   }
   if (pick.name === base.info.name) return none
   if (pick.isLoaded) return { ...none, target: await loadTarget(input, pick.name, false) }
-  if (input.allowColdLoad) return { ...none, target: await loadTarget(input, pick.name, true) }
+  if (input.allowColdLoad) return preApproved(input, view, pick.name)
   const chosen = await coldSelection(input, view, pick)
   return { cold: undefined, notes: [], ...chosen }
 }
@@ -172,11 +221,11 @@ export async function escalationOffer(
       accept: () => loadTarget(input, pick.name, false),
     }
   }
-  const { plan, usesBytes } = await assessCold(input, view, pick.name)
-  if (plan.action === 'refuse') return undefined
+  const { plan, usesBytes, numCtx, wontFit } = await assessCold(input, view, pick.name)
+  if (plan.action === 'refuse' || wontFit !== undefined) return undefined
   const cold = { estimateMs: plan.estimateMs, usesBytes }
   return {
     question: retryQuestion({ ...base, cold }),
-    accept: () => loadTarget(input, pick.name, true),
+    accept: () => loadTarget(input, pick.name, true, numCtx),
   }
 }

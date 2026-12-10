@@ -114,7 +114,7 @@ describe('a turn on a model that is not loaded', () => {
     const notes = events.flatMap((e) => (e.type === 'progress.note' ? [e.text] : []))
     expect(
       notes.some((text) =>
-        /Couldn't load cold:2b: needs ~.* GB, only .* (MB|GB) free now/.test(text),
+        /Couldn't load cold:2b: it needs about .* GB, but only .* (MB|GB) is free/.test(text),
       ),
     ).toBe(true)
     expect(t.loadModel).not.toHaveBeenCalled()
@@ -150,7 +150,9 @@ describe('a turn on a model that is not loaded', () => {
     const t = await setup({ loaded: [loadedModel('m:4b', 16384)], sizeBytes: 60 * GIB })
     const { events } = await runOn(t, answerWith('keep'))
     const [question] = questions(events)
-    expect(question?.prompt).toMatch(/won't fit.*needs about .* GB.* GB/s)
+    expect(question?.prompt).toMatch(/cold:2b needs about .* GB, but only .* GB is free/)
+    expect(question?.prompt).toContain("SIRUS will not unload another app's models")
+    expect(question?.prompt).toContain('m:4b, which is already loaded')
     expect(question?.choices?.map((c) => c.label)).toEqual(['Use m:4b instead', 'Cancel'])
     expect(t.loadModel).not.toHaveBeenCalled()
     expect(t.inner.requests().map((r) => r.model)).toEqual(['m:4b'])

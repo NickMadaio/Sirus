@@ -62,8 +62,6 @@ describe('noStarterError', () => {
   it('says what to do for each case', () => {
     expect(noStarterError(0).message).toMatch(/ollama pull/)
     expect(noStarterError(0).message).toMatch(/built-in model/)
-    expect(noStarterError(3).message).toMatch(
-      /No model fits in memory right now.*Settings › Setup/,
-    )
+    expect(noStarterError(3).message).toMatch(/No model fits in memory right now.*Settings › Setup/)
   })
 })

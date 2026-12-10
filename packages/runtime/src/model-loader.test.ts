@@ -15,6 +15,8 @@ const NOW = Date.parse('2026-12-09T10:00:00.000Z')
 interface Options {
   readonly installed?: readonly string[]
   readonly sizeBytes?: number
+  /** Per-model sizes; others use `sizeBytes`. */
+  readonly sizes?: Readonly<Record<string, number>>
   readonly loaded?: readonly LoadedModel[]
   readonly available?: number
   readonly total?: number
@@ -36,7 +38,7 @@ function setup(options: Options = {}) {
     listModels: () =>
       Promise.resolve(
         (options.installed ?? ['small:2b']).map((name) =>
-          modelInfo(name, { sizeBytes: options.sizeBytes ?? 1.5 * GIB }),
+          modelInfo(name, { sizeBytes: options.sizes?.[name] ?? options.sizeBytes ?? 1.5 * GIB }),
         ),
       ),
     loadedModels: () => Promise.resolve(state.loaded),
@@ -87,6 +89,42 @@ function setup(options: Options = {}) {
   })
   return { loader, loads, unloads, ownership, state }
 }
+
+describe('model loader context and refusal copy', () => {
+  it('loads at a lower context when the usual one would not fit', async () => {
+    const t = setup({ sizeBytes: 2 * GIB, total: 32 * GIB, available: 6.5 * GIB })
+    const found = await t.loader.assess('small:2b')
+    expect(found.fit.fits).toBe(true)
+    expect(found.numCtx).toBeLessThan(found.reducedFrom ?? 0)
+    await t.loader.load('small:2b')
+    expect(t.loads[0]?.numCtx).toBe(found.numCtx)
+  })
+
+  it('keeps a context the caller chose, even when it will not fit', async () => {
+    const t = setup({ sizeBytes: 2 * GIB, total: 32 * GIB, available: 6.5 * GIB })
+    const found = await t.loader.assess('small:2b', 131072)
+    expect(found.numCtx).toBe(131072)
+    expect(found.fit.fits).toBe(false)
+    expect(found.reducedFrom).toBeUndefined()
+  })
+
+  it('suggests the largest smaller installed model that fits, and names the other app models', async () => {
+    const t = setup({
+      installed: ['big:8b', 'tiny:1b', 'mid:3b'],
+      sizes: { 'big:8b': 8 * GIB, 'tiny:1b': 1 * GIB, 'mid:3b': 3 * GIB },
+      total: 32 * GIB,
+      available: 8 * GIB,
+      loaded: [loadedModel('theirs:8b', 4096)],
+    })
+    const found = await t.loader.assess('big:8b')
+    expect(found.fit.fits).toBe(false)
+    expect(found.smaller?.name).toBe('mid:3b')
+    expect(found.others).toEqual(['theirs:8b'])
+    const error = (await t.loader.load('big:8b').catch((e: unknown) => e)) as WontFitError
+    expect(error.message).toContain('mid:3b is installed and fits')
+    expect(error.message).toContain('theirs:8b was loaded by another app')
+  })
+})
 
 describe('model loader', () => {
   it("loads a model that fits, warms it at the planned context and makes it SIRUS's", async () => {
@@ -143,7 +181,7 @@ describe('model loader', () => {
     const error = (await t.loader.load('small:2b', 4096).catch((e: unknown) => e)) as WontFitError
     expect(error.unloadable).toEqual(['mine:8b'])
     expect(error.message).toContain('mine:8b')
-    expect(error.message).not.toContain('theirs:8b')
+    expect(error.message).toContain('theirs:8b was loaded by another app')
     expect(t.unloads).toEqual([])
   })
 

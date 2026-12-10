@@ -9,6 +9,8 @@ import { nextMode } from './permission-modes.js'
 import { PlusMenu } from './plus-menu.js'
 import { SKILL_META, SkillIcon } from './skill-meta.js'
 import { fitHeight, watchWidth } from './composer-grow.js'
+import { fitHint } from './memory-view.js'
+import { useModelLoad } from './use-model-load.js'
 import { usableSkills } from './skill-rules.js'
 import { optionId, SlashPopover } from './slash-popover.js'
 import { useSkillList, type LoadSkills } from './use-skill-list.js'
@@ -82,7 +84,20 @@ export function Composer({
   const slash = useSlash(text, usable)
   const field = useRef<HTMLTextAreaElement>(null)
   const sending = useRef(false)
-  const canSend = text.trim() !== '' && !running
+  const modelLoad = useModelLoad(onLoadModel)
+  const chosen = model ?? defaultModel
+  // A model picked from the list loads at once; the send waits until it is loaded or has failed.
+  const waitingOnLoad = modelLoad.loading !== null && modelLoad.loading === chosen
+  const canSend = text.trim() !== '' && !running && !waitingOnLoad
+
+  const chooseModel = (name: string): void => {
+    setModel(name)
+    modelLoad.clearProblem()
+    const info = models.find((entry) => entry.name === name)
+    if (info === undefined || info.loaded) return
+    if (fitHint(info)?.fits === false) return
+    modelLoad.start(name)
+  }
 
   // A skill picked for one chat or project is dropped when the chat or project changes, and when
   // the skill is no longer in the list (it was removed, switched off, or lost its trust).
@@ -244,10 +259,16 @@ export function Composer({
         <ModelPicker
           models={models}
           value={model ?? defaultModel}
-          onChange={setModel}
-          onLoad={onLoadModel}
+          onChange={chooseModel}
+          onLoad={onLoadModel === undefined ? undefined : modelLoad.start}
+          loading={modelLoad.loading}
         />
       </div>
+      {modelLoad.problem !== null && (
+        <p class="composer-note" role="alert">
+          {modelLoad.problem}
+        </p>
+      )}
       <p class="composer-note">Runs on your Mac.</p>
     </div>
   )

@@ -12,7 +12,7 @@ import {
   type DiscoveredModel,
   type ProfileStore,
 } from '@sirus/models'
-import { loadFit } from './model-loader.js'
+import { fitContext } from './load-fit.js'
 
 export interface ProfileSummary {
   readonly callMode: string
@@ -87,7 +87,9 @@ function toSummary(
     ownedBySirus: hit !== undefined && owned.has(info.name),
     profile: summarize(profile, info.digest),
     loadFit:
-      hit !== undefined || fit === undefined ? null : fitFor(info.sizeBytes, profile, loaded, fit),
+      hit !== undefined || fit === undefined
+        ? null
+        : fitFor(info.sizeBytes, profile, loaded, fit, model.details.kvBytesPerToken),
   }
 }
 
@@ -96,10 +98,12 @@ function fitFor(
   profile: ModelProfile | undefined,
   resident: readonly LoadedModel[],
   context: FitContext,
+  kvBytesPerToken: number | undefined,
 ): { readonly needsBytes: number; readonly fits: boolean } {
   const numCtx = TIER_DEFAULTS[profile?.tier ?? 'small'].numCtx
-  const result = loadFit({ sizeBytes, numCtx, resident, ...context })
-  return { needsBytes: result.neededBytes, fits: result.fits }
+  // The same context choice the loader makes, so the list and a load agree.
+  const { fit } = fitContext({ sizeBytes, numCtx, resident, kvBytesPerToken, ...context })
+  return { needsBytes: fit.neededBytes, fits: fit.fits }
 }
 
 /** What is installed, what is loaded (Ollama only), and what each profile says. */

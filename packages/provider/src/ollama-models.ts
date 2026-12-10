@@ -60,6 +60,50 @@ function contextLength(info: Readonly<Record<string, unknown>> | undefined): num
   return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : undefined
 }
 
+const KV_BYTES_PER_ELEMENT = 2
+
+function archNumber(info: Readonly<Record<string, unknown>>, arch: string, key: string) {
+  const value = info[`${arch}.${key}`]
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined
+}
+
+/** Heads per layer may be one number or a list with one number per layer; the layers sum either way. */
+function kvHeadTotal(info: Readonly<Record<string, unknown>>, arch: string, layers: number) {
+  const value = info[`${arch}.attention.head_count_kv`]
+  if (Array.isArray(value)) {
+    const heads = value.filter((entry): entry is number => typeof entry === 'number')
+    return heads.length === value.length && heads.length > 0
+      ? heads.reduce((sum, entry) => sum + entry, 0)
+      : undefined
+  }
+  const single = archNumber(info, arch, 'attention.head_count_kv')
+  return single === undefined ? undefined : single * layers
+}
+
+/**
+ * KV cache bytes per context token from the architecture: layers x KV heads x (key + value head
+ * size) x 2 bytes. Undefined when a needed number is missing, so the caller can fall back.
+ */
+export function kvBytesPerToken(
+  info: Readonly<Record<string, unknown>> | undefined,
+): number | undefined {
+  const arch = info?.['general.architecture']
+  if (info === undefined || typeof arch !== 'string') return undefined
+  const layers = archNumber(info, arch, 'block_count')
+  const heads = archNumber(info, arch, 'attention.head_count')
+  const embedding = archNumber(info, arch, 'embedding_length')
+  if (layers === undefined) return undefined
+  const kvHeads = kvHeadTotal(info, arch, layers)
+  const fallbackHead =
+    embedding !== undefined && heads !== undefined ? embedding / heads : undefined
+  const keyLength = archNumber(info, arch, 'attention.key_length') ?? fallbackHead
+  const valueLength = archNumber(info, arch, 'attention.value_length') ?? keyLength
+  if (kvHeads === undefined || keyLength === undefined || valueLength === undefined) {
+    return undefined
+  }
+  return Math.round(kvHeads * (keyLength + valueLength) * KV_BYTES_PER_ELEMENT)
+}
+
 export function toModelDetails(name: string, show: z.output<typeof OllamaShow>): ModelDetails {
   const maxContext = contextLength(show.model_info)
   if (maxContext === undefined) {
@@ -68,6 +112,7 @@ export function toModelDetails(name: string, show: z.output<typeof OllamaShow>):
   const capabilities = new Set(show.capabilities ?? [])
   const family = nonEmpty(show.details?.family)
   const families = show.details?.families ?? (family === undefined ? [] : [family])
+  const kv = kvBytesPerToken(show.model_info)
   return {
     name,
     families: families.filter((entry) => entry !== ''),
@@ -80,5 +125,6 @@ export function toModelDetails(name: string, show: z.output<typeof OllamaShow>):
       embedding: capabilities.has('embedding'),
     },
     maxContext,
+    ...(kv === undefined ? {} : { kvBytesPerToken: kv }),
   }
 }

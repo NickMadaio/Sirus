@@ -1,13 +1,13 @@
 import { SirusError, type LoadedModel, type ModelInfo, type ModelProvider } from '@sirus/contracts'
 import { keepAliveFor, type Ownership, type ProfileStore } from '@sirus/models'
 import { checkFit, gpuBudgetBytes, type FitResult } from '@sirus/provider'
-import { formatBytes } from './format-bytes.js'
-import { loadFit } from './load-fit.js'
+import { fitContext, loadFit } from './load-fit.js'
+import { wontFitText, type SmallerChoice } from './wont-fit-copy.js'
 import { readResident } from './memory-status.js'
 import type { RosterCache } from './roster-cache.js'
 import { planTarget, type TargetInput } from './target.js'
 
-export { loadFit, type LoadFitInput } from './load-fit.js'
+export { loadFit, fitContext, type LoadFitInput } from './load-fit.js'
 
 /** A load refused because it would not fit in memory. Nothing was loaded or unloaded. */
 export class WontFitError extends SirusError {
@@ -25,6 +25,8 @@ export class WontFitError extends SirusError {
     this.unloadable = unloadable
   }
 }
+
+const MAX_SMALLER_LOOKS = 6
 
 export interface ModelLoaderDeps {
   readonly provider: ModelProvider
@@ -48,6 +50,12 @@ export interface LoadAssessment {
   readonly fit: FitResult
   /** SIRUS-loaded models whose unloading would make it fit; empty when none would. */
   readonly unloadable: readonly string[]
+  /** Loaded models SIRUS did not load: another app's, which it never unloads. */
+  readonly others: readonly string[]
+  /** An installed model smaller than this one that would fit; only looked for when this one won't. */
+  readonly smaller: SmallerChoice | undefined
+  /** The context a turn would have used, when `numCtx` was lowered so the load fits. */
+  readonly reducedFrom: number | undefined
 }
 
 export interface LoadResult {
@@ -90,19 +98,17 @@ function unloadableFor(
   return []
 }
 
-function wontFitMessage(info: ModelInfo, needed: number, room: number, unload: readonly string[]) {
-  const head = `${info.name} needs about ${formatBytes(needed)}, but only ${formatBytes(room)} is free.`
-  const tail =
-    unload.length > 0
-      ? ` SIRUS loaded ${unload.join(', ')}, so you can unload it and try again.`
-      : " Close something or choose a smaller model; SIRUS will not unload another app's model."
-  return head + tail
-}
-
 /** The refusal for a load that does not fit, with the numbers and what SIRUS could unload. */
 export function wontFitError(found: LoadAssessment): WontFitError {
   const { info, neededBytes, fit, unloadable } = found
-  const message = wontFitMessage(info, neededBytes, fit.roomBytes, unloadable)
+  const message = wontFitText({
+    model: info.name,
+    neededBytes,
+    roomBytes: fit.roomBytes,
+    others: found.others,
+    unloadable,
+    smaller: found.smaller,
+  })
   return new WontFitError(message, neededBytes, fit.roomBytes, [...unloadable])
 }
 
@@ -127,6 +133,37 @@ export function createModelLoader(deps: ModelLoaderDeps): ModelLoader {
     roster: deps.roster,
   })
 
+  /** The largest installed model smaller than `info` that would fit, for a refusal to suggest. */
+  async function smallerThat(
+    info: ModelInfo,
+    context: {
+      readonly numCtx: number
+      readonly resident: readonly LoadedModel[]
+      readonly available: number
+      readonly roster: readonly ModelInfo[]
+    },
+  ): Promise<SmallerChoice | undefined> {
+    const names = new Set(context.resident.map((entry) => entry.name))
+    const candidates = context.roster
+      .filter((entry) => entry.sizeBytes < info.sizeBytes && !names.has(entry.name))
+      .sort((a, b) => b.sizeBytes - a.sizeBytes)
+      .slice(0, MAX_SMALLER_LOOKS)
+    for (const candidate of candidates) {
+      const details = await deps.roster.show(candidate.name).catch(() => undefined)
+      if (details?.capabilities.embedding === true) continue
+      const { fit } = fitContext({
+        sizeBytes: candidate.sizeBytes,
+        numCtx: context.numCtx,
+        resident: context.resident,
+        totalMemBytes: deps.totalMemBytes,
+        availableBytes: context.available,
+        kvBytesPerToken: details?.kvBytesPerToken,
+      })
+      if (fit.fits) return { name: candidate.name, neededBytes: fit.neededBytes }
+    }
+    return undefined
+  }
+
   async function assess(model: string, numCtx?: number): Promise<LoadAssessment> {
     const [resident, available, roster] = await Promise.all([
       readResident(provider, ownership, deps.now()),
@@ -134,26 +171,45 @@ export function createModelLoader(deps: ModelLoaderDeps): ModelLoader {
       deps.roster.list(),
     ])
     const plan = await planTarget(targetInput(model, numCtx), model, roster, resident)
-    const fit = loadFit({
+    const wanted = {
       sizeBytes: plan.info.sizeBytes,
       numCtx: plan.numCtx,
       resident,
       totalMemBytes: deps.totalMemBytes,
       availableBytes: available,
-    })
+      kvBytesPerToken: plan.kvBytesPerToken,
+    }
+    // A context the caller chose is kept; one SIRUS chose shrinks until the load fits.
+    const sized =
+      numCtx === undefined && plan.hit === undefined
+        ? fitContext(wanted)
+        : { numCtx: plan.numCtx, fit: loadFit(wanted) }
+    const fit = sized.fit
     const needed = fit.neededBytes
     const budget = gpuBudgetBytes(deps.totalMemBytes)
+    const owned = ownership.ownedNames()
     const unloadable = fit.fits
       ? []
-      : unloadableFor(needed, { budget, loaded: resident, available }, ownership.ownedNames())
+      : unloadableFor(needed, { budget, loaded: resident, available }, owned)
+    const smaller = fit.fits
+      ? undefined
+      : await smallerThat(plan.info, {
+          numCtx: plan.numCtx,
+          resident,
+          available,
+          roster: plan.roster,
+        })
     return {
       info: plan.info,
-      numCtx: plan.numCtx,
+      numCtx: sized.numCtx,
       alreadyLoaded: plan.hit !== undefined,
       loadedNumCtx: plan.hit?.contextLength,
       neededBytes: needed,
       fit,
       unloadable,
+      others: resident.map((entry) => entry.name).filter((name) => !owned.has(name)),
+      smaller,
+      reducedFrom: sized.numCtx < plan.numCtx ? plan.numCtx : undefined,
     }
   }
 

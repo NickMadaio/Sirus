@@ -4,6 +4,7 @@ export {
   AVAILABLE_MARGIN_BYTES,
   checkFit,
   checkMemoryForLoad,
+  estimateKvBytesPerToken,
   estimateLoadBytes,
   gpuBudgetBytes,
   DEFAULT_KV_BYTES_PER_TOKEN,

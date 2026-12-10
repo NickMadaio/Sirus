@@ -1,5 +1,4 @@
 import type { ModelSummary } from '@sirus/app-api'
-import { useState } from 'preact/hooks'
 import { formatBytes, formatContext } from '../state/selectors.js'
 import { CheckIcon, ChevronIcon } from '../ui/icons.js'
 import { useAnchoredMenu } from './composer-menu.js'
@@ -10,8 +9,12 @@ interface Props {
   readonly models: readonly ModelSummary[]
   readonly value: string | undefined
   readonly onChange: (name: string) => void
-  /** Load a model that fits. Resolves null when loaded, else why not. Absent: no Load button. */
-  readonly onLoad?: ((name: string) => Promise<string | null>) | undefined
+  /** Load a model that fits. Absent: no Load button. */
+  readonly onLoad?: ((name: string) => void) | undefined
+  /** The model loading now (from a pick or a Load button), shown on the chip. */
+  readonly loading?: string | null | undefined
+  /** Why the last load did not happen. */
+  readonly problem?: string | null | undefined
 }
 
 function detail(model: ModelSummary): string {
@@ -62,6 +65,7 @@ function Row({
           type="button"
           class="pill pill-quiet opt-load"
           disabled={loading || wont}
+          title={wont ? detail(model) : undefined}
           aria-label={wont ? `${model.name} won't fit in memory right now` : `Load ${model.name}`}
           onClick={onLoad}
         >
@@ -73,21 +77,21 @@ function Row({
 }
 
 /** A popover list of models, grouped by tier when the data has one. */
-export function ModelPicker({ models, value, onChange, onLoad }: Props) {
-  const [loading, setLoading] = useState<string | null>(null)
-  const [problem, setProblem] = useState<string | null>(null)
-  const load = async (name: string): Promise<void> => {
-    if (onLoad === undefined) return
-    setLoading(name)
-    setProblem(await onLoad(name))
-    setLoading(null)
-  }
+export function ModelPicker({
+  models,
+  value,
+  onChange,
+  onLoad,
+  loading = null,
+  problem = null,
+}: Props) {
   const menu = useAnchoredMenu({
     items: '[role="option"]',
     selected: (el) => el.getAttribute('aria-selected') === 'true',
     clear: '.composer-wrap',
   })
   const { open, placement } = menu
+  const loadingName = loading !== null && loading === value ? loading : null
 
   return (
     <div class="picker" ref={menu.root}>
@@ -95,13 +99,17 @@ export function ModelPicker({ models, value, onChange, onLoad }: Props) {
         ref={menu.trigger}
         type="button"
         class="picker-btn"
-        aria-label={`Model: ${value ?? 'Default'}`}
+        aria-label={
+          loadingName !== null ? `Loading ${loadingName}…` : `Model: ${value ?? 'Default'}`
+        }
+        aria-busy={loadingName !== null}
         aria-haspopup="listbox"
         aria-expanded={open}
         onMouseDown={menu.holdFocus}
         onClick={menu.toggle}
       >
-        <span>{value ?? 'Default'}</span>
+        {loadingName !== null && <span class="spinner" aria-hidden="true" />}
+        <span>{loadingName !== null ? `Loading ${loadingName}…` : (value ?? 'Default')}</span>
         <ChevronIcon size={12} class="chev chev-down" />
       </button>
       {open && (
@@ -133,7 +141,7 @@ export function ModelPicker({ models, value, onChange, onLoad }: Props) {
                       onLoad === undefined
                         ? undefined
                         : () => {
-                            void load(model.name)
+                            onLoad(model.name)
                           }
                     }
                     onPick={() => {
