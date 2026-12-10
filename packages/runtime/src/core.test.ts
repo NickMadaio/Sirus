@@ -127,13 +127,12 @@ describe('startTurn', () => {
     }
     const names = t.provider.requests().map((r) => (r.tools ?? []).map((tool) => tool.name))
     // The clock, then the read-only awareness set; no brain and no screen viewing here.
-    expect(names[0]).toEqual([
-      'get_time',
-      'front_app',
-      'running_apps',
-      'system_status',
-      'find_files',
-    ])
+    // The awareness tools exist only on macOS; elsewhere chat has just the clock.
+    const awareness =
+      process.platform === 'darwin'
+        ? ['front_app', 'running_apps', 'system_status', 'find_files']
+        : []
+    expect(names[0]).toEqual(['get_time', ...awareness])
     expect(names[1]).toContain('edit_file')
     expect(names[2]).toContain('web_search')
     expect(t.provider.requests()[1]?.messages[0]?.content).toContain('working on code')

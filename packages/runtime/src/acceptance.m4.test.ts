@@ -59,7 +59,11 @@ describe('M4: a research turn with no SearXNG and no API key', () => {
     const turn = await t.core.startTurn(session.id, { text: 'hi', skill: 'research' })
     await collect(turn.events)
     const names = (t.provider.requests()[0]?.tools ?? []).map((tool) => tool.name).sort()
-    const awareness = ['find_files', 'front_app', 'running_apps', 'system_status']
+    // The awareness tools exist only on macOS.
+    const awareness =
+      process.platform === 'darwin'
+        ? ['find_files', 'front_app', 'running_apps', 'system_status']
+        : []
     expect(names).toEqual(
       ['read_document', 'read_page', 'social_search', 'web_search', ...awareness].sort(),
     )
