@@ -5,12 +5,15 @@ import { WontFitError } from './model-loader.js'
 
 const ok = { model: 'tev1:0.8b', numCtx: 2048, status: 'loaded' } as const
 
+const via = vi.fn(() => Promise.resolve())
+
 function make(load: () => Promise<typeof ok>, presence: 'here' | 'missing' | 'remote' = 'here') {
   let clock = 0
   const loader = { load: vi.fn(load) }
   const warmup = createDecisionWarmup({
     model: 'tev1:0.8b',
     loader,
+    via,
     presence: () => Promise.resolve(presence),
     now: () => clock,
     retryMs: 1000,
@@ -30,7 +33,8 @@ describe('createDecisionWarmup', () => {
     const pending = t.warmup.start()
     expect(t.warmup.state().kind).toBe('warming')
     expect((await pending).kind).toBe('ready')
-    expect(t.loader.load).toHaveBeenCalledWith('tev1:0.8b')
+    // Decision models answer only the decision route, so the load goes through it.
+    expect(t.loader.load).toHaveBeenCalledWith('tev1:0.8b', undefined, undefined, { via })
   })
 
   it('shares one load between callers', async () => {

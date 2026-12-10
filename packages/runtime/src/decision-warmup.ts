@@ -1,5 +1,5 @@
 import { SirusError } from '@sirus/contracts'
-import { WontFitError, type ModelLoader } from './model-loader.js'
+import { WontFitError, type LoadVia, type ModelLoader } from './model-loader.js'
 
 /** Where the decision model stands, as far as being ready to answer. */
 export type WarmState =
@@ -29,6 +29,8 @@ export interface WarmupDeps {
   readonly model: string
   /** The one loader: its fit check and ownership claim apply to this model like any other. */
   readonly loader: Pick<ModelLoader, 'load'>
+  /** How the model is put in memory: a decision model has no generate route to load it by. */
+  readonly via?: LoadVia
   /** Whether the model is installed here, absent, or only a hosted stand-in. */
   readonly presence: () => Promise<'here' | 'missing' | 'remote'>
   readonly now: () => number
@@ -67,7 +69,12 @@ export function createDecisionWarmup(deps: WarmupDeps): DecisionWarmup {
         const message = `${deps.model} runs in the cloud, not on this Mac. The orchestrator runs on your Mac only.`
         return settle({ kind: 'remote', message })
       }
-      await deps.loader.load(deps.model)
+      await deps.loader.load(
+        deps.model,
+        undefined,
+        undefined,
+        deps.via === undefined ? {} : { via: deps.via },
+      )
       return settle({ kind: 'ready' })
     } catch (error) {
       if (error instanceof WontFitError) {

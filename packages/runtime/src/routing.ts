@@ -286,8 +286,10 @@ export function createRouting(deps: RoutingDeps): Routing {
     if (warmup === undefined || decision === undefined) return undefined
     if (models.resident.some((model) => model.name === decision.model)) return undefined
     warmup.reset()
-    void warmup.start()
+    // What the last try ended in is what is reported, even as the next try starts: a retry must
+    // not turn "won't fit" or "failed" back into "warming up".
     const state = warmup.state()
+    void warmup.start()
     switch (state.kind) {
       case 'not_installed':
       case 'wont_fit':

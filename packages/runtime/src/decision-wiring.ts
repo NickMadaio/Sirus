@@ -1,4 +1,8 @@
-import { createOllamaDecisionBackend } from '@sirus/decision'
+import {
+  DECISION_TIMEOUT_MS,
+  createOllamaDecisionBackend,
+  type DecisionBackend,
+} from '@sirus/decision'
 import type { FetchLike } from '@sirus/provider'
 import type { SirusCoreConfig } from './config.js'
 import type { DecisionRoutingDeps } from './decision-routing.js'
@@ -25,4 +29,18 @@ export function decisionDeps(
     // Kept as long as SIRUS's own models, so a later turn does not wait on a cold load.
     keepAlive: config.keepAliveSeconds,
   }
+}
+
+/** A backend that waits as long as a cold load takes, for warming the decision model. */
+export function decisionWarmBackend(
+  config: SirusCoreConfig,
+  fetch: FetchLike | undefined,
+): DecisionBackend | undefined {
+  const { decision, runtime } = config
+  if (decision === undefined || runtime.kind !== 'ollama') return undefined
+  return createOllamaDecisionBackend({
+    baseUrl: runtime.baseUrl,
+    timeoutMs: DECISION_TIMEOUT_MS.warm,
+    ...(fetch === undefined ? {} : { fetch }),
+  })
 }
