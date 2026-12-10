@@ -170,14 +170,41 @@ describe('BrainFinder', () => {
     })
   })
 
-  it('says it is using the current brain, and leaves it out of the candidates', async () => {
+  it('says it is using the current brain, ticks it, and still lists the others', async () => {
     const current = { path: marked.path, name: "Orion's brain" }
     const { setup } = stub({ ...base, status: 'choose', candidates: [marked, vault] })
     render(h(BrainFinder, { setup, current }))
     expect(await screen.findByText("Using Orion's brain")).toBeTruthy()
     expect(screen.queryByText('No brain found')).toBeNull()
-    expect(screen.queryByRole('button', { name: /Use Orion's brain at/ })).toBeNull()
+    const ticked = screen.getByRole('button', { name: `In use: Orion's brain at ${marked.path}` })
+    expect(ticked.getAttribute('aria-pressed')).toBe('true')
+    expect(ticked.hasAttribute('disabled')).toBe(true)
     expect(screen.getByRole('button', { name: `Use Vault at ${vault.path}` })).toBeTruthy()
+  })
+
+  it('lists a brain another app made next to the one in use, and connects it on a click', async () => {
+    const other = { ...marked, path: '/Users/me/Desktop/Shared', name: "Shared's brain" }
+    const { setup, applyBrain } = stub({
+      ...base,
+      status: 'found',
+      source: 'settings',
+      brain: INFO,
+      candidates: [{ ...marked, path: INFO.path, name: INFO.name }, other],
+    })
+    render(h(BrainFinder, { setup }))
+    expect(await screen.findByText("Using Orion's brain")).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: `Use Shared's brain at ${other.path}` }))
+    await waitFor(() => {
+      expect(applyBrain).toHaveBeenCalledWith({ action: 'locate', path: other.path })
+    })
+  })
+
+  it('ticks the brain in use even when the search did not list it', async () => {
+    const { setup } = stub({ ...base, status: 'found', source: 'settings', brain: INFO })
+    render(h(BrainFinder, { setup }))
+    expect(
+      await screen.findByRole('button', { name: `In use: Orion's brain at ${INFO.path}` }),
+    ).toBeTruthy()
   })
 
   it('falls back to the path when the current brain has no name', async () => {

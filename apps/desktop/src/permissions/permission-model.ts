@@ -3,11 +3,7 @@ import type { PrivacyPane } from '../ui/bridge.js'
 export type PermissionId = 'accessibility' | 'screenRecording' | 'notifications'
 
 export type PermissionStatus =
-  | 'checking'
-  | 'granted'
-  | 'not_granted'
-  | 'needs_restart'
-  | 'unavailable'
+  'checking' | 'granted' | 'not_granted' | 'needs_restart' | 'unavailable'
 
 export interface PermissionRow {
   readonly id: PermissionId

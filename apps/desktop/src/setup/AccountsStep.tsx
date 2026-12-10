@@ -1,6 +1,9 @@
 import type { AppClient, SetupAccounts } from '@sirus/app-api'
 import { useState } from 'preact/hooks'
+import { ChoiceCard, ChoiceGrid, PrivacyNote } from '../home/settings-parts.js'
+import { Monogram } from '../ui/Monogram.js'
 import { Async } from './Async.js'
+import { LaterTile } from './LaterTile.js'
 import { messageOf, useAsync } from './use-async.js'
 
 function Body({
@@ -11,49 +14,50 @@ function Body({
   readonly initial: SetupAccounts
 }) {
   const [accounts, setAccounts] = useState(initial)
+  // What the switch shows right now. It moves on the click and goes back if saving fails, so it
+  // never sits in a state the core does not have.
+  const [xOn, setXOn] = useState(initial.x.enabled)
   const [problem, setProblem] = useState<string | null>(null)
   const toggle = (enabled: boolean): void => {
     setProblem(null)
-    client.setup.applyAccounts({ socialX: enabled }).then(setAccounts, (error: unknown) => {
-      setProblem(messageOf(error))
-    })
+    setXOn(enabled)
+    client.setup.applyAccounts({ socialX: enabled }).then(
+      (next) => {
+        setAccounts(next)
+        setXOn(next.x.enabled)
+      },
+      (error: unknown) => {
+        setXOn(!enabled)
+        setProblem(messageOf(error))
+      },
+    )
   }
   return (
     <>
-      <ul class="setup-list">
-        <li class="setup-row">
-          <span class="setup-row-main">
-            <strong>X (Twitter)</strong>
-            <small>{accounts.x.note}</small>
-          </span>
-          <label class="switch">
-            <input
-              type="checkbox"
-              role="switch"
-              aria-label="Include X in social search"
-              checked={accounts.x.enabled}
-              onChange={(e) => {
-                toggle(e.currentTarget.checked)
-              }}
-            />
-            <span>{accounts.x.enabled ? 'On' : 'Off'}</span>
-          </label>
-        </li>
-        <li class="setup-row">
-          <span class="setup-row-main">
-            <strong>Reddit app (OAuth)</strong>
-            <small>{accounts.reddit.note}</small>
-          </span>
-          <span class="setup-tag">Later</span>
-        </li>
-        <li class="setup-row">
-          <span class="setup-row-main">
-            <strong>Cloud models</strong>
-            <small>{accounts.cloud.note}</small>
-          </span>
-          <span class="setup-tag">Later</span>
-        </li>
-      </ul>
+      <ChoiceGrid>
+        <ChoiceCard
+          kind="checkbox"
+          checked={xOn}
+          onChange={toggle}
+          icon={<Monogram letter="X" rgb="235 240 255" />}
+          title="X (Twitter)"
+          sub={accounts.x.note}
+          label="Include X in social search"
+        />
+        <LaterTile
+          icon={<Monogram letter="R" rgb="245 200 107" />}
+          title="Reddit app (OAuth)"
+          sub={accounts.reddit.note}
+        />
+        <LaterTile
+          icon={<Monogram letter="C" rgb="214 196 255" />}
+          title="Cloud models"
+          sub={accounts.cloud.note}
+        />
+      </ChoiceGrid>
+      <PrivacyNote>
+        Nothing is signed in for you. Keys will live in your keychain, never in a file.
+      </PrivacyNote>
       {problem !== null && (
         <p class="setup-problem" role="alert">
           {problem}

@@ -27,13 +27,31 @@ interface ChoiceProps {
   readonly icon: ComponentChildren
   readonly title: string
   readonly sub?: string | undefined
+  /** The name a screen reader hears, when the title alone is not enough. */
+  readonly label?: string | undefined
+  readonly disabled?: boolean
 }
 
 /** A large pill card for a choice: icon, name, a dim line, and a tick when it is on. */
-export function ChoiceCard({ kind, name, checked, onChange, icon, title, sub }: ChoiceProps) {
+export function ChoiceCard({
+  kind,
+  name,
+  checked,
+  onChange,
+  icon,
+  title,
+  sub,
+  label,
+  disabled = false,
+}: ChoiceProps) {
   return (
     <label
-      class={['pill-card', checked ? 'is-on' : '', kind === 'checkbox' ? 'is-check' : '']
+      class={[
+        'pill-card',
+        checked ? 'is-on' : '',
+        kind === 'checkbox' ? 'is-check' : '',
+        disabled ? 'is-disabled' : '',
+      ]
         .filter((name) => name !== '')
         .join(' ')}
     >
@@ -42,6 +60,8 @@ export function ChoiceCard({ kind, name, checked, onChange, icon, title, sub }: 
         type={kind}
         {...(name === undefined ? {} : { name })}
         checked={checked}
+        disabled={disabled}
+        {...(label === undefined ? {} : { 'aria-label': label })}
         onChange={(event) => {
           onChange(event.currentTarget.checked)
         }}
@@ -52,13 +72,7 @@ export function ChoiceCard({ kind, name, checked, onChange, icon, title, sub }: 
         {sub !== undefined && <span class="pill-card-sub">{sub}</span>}
       </span>
       <span class="pill-card-mark" aria-hidden="true">
-        {kind === 'checkbox' ? (
-          <span class="mini-switch" />
-        ) : checked ? (
-          <CheckIcon size={14} />
-        ) : (
-          <PlusIcon size={14} />
-        )}
+        {checked ? <CheckIcon size={16} /> : <PlusIcon size={16} />}
       </span>
     </label>
   )

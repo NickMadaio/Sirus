@@ -110,7 +110,8 @@ describe('PermissionsPanel', () => {
 
   it('explains why a permission cannot be looked at, and offers no Grant', async () => {
     const api: PermissionsApi = {
-      check: () => Promise.resolve({ status: 'unavailable', reason: 'The SIRUS helper was not found.' }),
+      check: () =>
+        Promise.resolve({ status: 'unavailable', reason: 'The SIRUS helper was not found.' }),
       request: vi.fn(),
     }
     render(<PermissionsPanel api={api} />)

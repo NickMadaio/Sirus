@@ -78,12 +78,10 @@ export function usePermissions(
       done()
     }
     if (id === 'notifications') {
-      latest.current.notify
-        ?.requestPermission()
-        .then((state) => {
-          setNotifyState(state)
-          done()
-        }, fail)
+      latest.current.notify?.requestPermission().then((state) => {
+        setNotifyState(state)
+        done()
+      }, fail)
       return
     }
     api.request(id).then((next) => {

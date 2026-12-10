@@ -62,7 +62,9 @@ describe('rowView', () => {
   })
 
   it('explains an unavailable permission and offers nothing', () => {
-    expect(view('accessibility', undefined, false, 'The SIRUS helper was not found.')).toMatchObject({
+    expect(
+      view('accessibility', undefined, false, 'The SIRUS helper was not found.'),
+    ).toMatchObject({
       status: 'unavailable',
       canGrant: false,
       canOpenSettings: false,

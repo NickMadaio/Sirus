@@ -45,7 +45,9 @@ describe('mock setup', () => {
 
   it('remembers the brain, search and account choices', async () => {
     const setup = createMockSetup('fresh', at)
-    expect((await setup.brain()).status).toBe('none')
+    const first = await setup.brain()
+    expect(first.status).toBe('choose')
+    expect(first.candidates.map((item) => item.name)).toEqual(["Atlas's brain", 'Notes'])
     await setup.applyBrain({ action: 'create', path: '~/Brain' })
     expect((await setup.brain()).brain?.path).toBe('~/Brain')
     await setup.applySearch({ searxngUrl: 'http://127.0.0.1:8888', ddgs: false })
