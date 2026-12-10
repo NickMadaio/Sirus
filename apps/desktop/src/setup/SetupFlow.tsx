@@ -6,6 +6,7 @@ import { STEP_COPY } from './copy.js'
 import { DoneStep } from './DoneStep.js'
 import { ModelsStep } from './ModelsStep.js'
 import { PermissionsStep } from './PermissionsStep.js'
+import { BinaryMark } from '../ui/icons-brand.js'
 import { SearchStep } from './SearchStep.js'
 import {
   currentStep,
@@ -100,9 +101,7 @@ export function SetupFlow({ client, status, rerun, startAt, onExit, onTryIt }: P
     <div class="setup">
       <section class="setup-card card" aria-labelledby="setup-title">
         <header class="setup-head">
-          <span class="star-ring" aria-hidden="true">
-            <span class="star-dot" />
-          </span>
+          <BinaryMark size={24} />
           <span class="caption">Set up SIRUS</span>
           {rerun && (
             <button type="button" class="pill pill-quiet setup-close" onClick={onExit}>

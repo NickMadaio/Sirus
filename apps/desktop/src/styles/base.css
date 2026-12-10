@@ -4,6 +4,11 @@
   box-sizing: border-box;
 }
 
+/* The ink is on <html> so the star field (body pseudo-elements, z-index -1) sits above it. */
+html {
+  background: var(--ink);
+}
+
 html,
 body {
   height: 100%;
@@ -13,9 +18,7 @@ body {
 body {
   font: 400 13px/1.5 var(--font-sans);
   color: var(--text);
-  background:
-    radial-gradient(900px 560px at 50% -12%, rgb(var(--star-rgb) / 0.05), transparent 62%),
-    var(--bg);
+  background: transparent;
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
 }
@@ -179,17 +182,6 @@ button:disabled {
 @keyframes pulse {
   50% {
     opacity: 0.45;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.001ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.001ms !important;
-    scroll-behavior: auto !important;
   }
 }
 

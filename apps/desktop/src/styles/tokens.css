@@ -1,50 +1,73 @@
-/* Starlight: graphite glass, a pale gold accent, a still white star glow. Dark only. */
+/* Binary: a precision instrument under a deep-blue sky. Dark only. */
 :root {
   color-scheme: dark;
 
-  --ink: #0a0b10;
-  --bg: #0a0b10;
-  --ink-rgb: 10 11 16;
+  /* Binary palette: Sirius A (blue-white) is the interface, Sirius B (gold) is "needs you". */
+  --ink: #070912;
+  --ink-2: #0b1020;
+  --bg: var(--ink);
+  --ink-rgb: 7 9 18;
+  --ink-2-rgb: 11 16 32;
+  --surface-hi: #172040;
+  --rule: rgb(150 180 255 / 0.14);
+  --rule-hi: rgb(150 180 255 / 0.28);
 
-  --accent: #f3e7c4;
-  --chat: #ebf0ff;
-  --green: #9fe0b4;
-  --orange: #f5c86b;
-  --red: #ff8a8a;
-  --violet: #d6c4ff;
-  --lavender: #c9cdd8;
-  --deep: #8a8f9c;
+  --sirius: #bfd8ff;
+  --sirius-hot: #eef5ff;
+  --azure: #5aa9ff;
+  --cobalt: #2a5fd0;
+  --dwarf: #ffc86b;
+  --dwarf-deep: #d68a1c;
+  --nebula: #9a8cff;
+  --ok: #7be0b0;
+  --warn: #ffc86b;
+  --bad: #ff7a8a;
+  --sirius-rgb: 191 216 255;
+  --azure-rgb: 90 169 255;
+  --dwarf-rgb: 255 200 107;
+  --nebula-rgb: 154 140 255;
+  --ok-rgb: 123 224 176;
+  --bad-rgb: 255 122 138;
+
+  --accent: var(--sirius);
+  --chat: #eaf0ff;
+  --green: var(--ok);
+  --orange: var(--dwarf);
+  --red: var(--bad);
+  --violet: var(--nebula);
+  --lavender: #b4bed6;
+  --deep: #8893b0;
 
   /* r g b triples, for rgb(var(--x) / alpha) */
-  --accent-rgb: 243 231 196;
-  --chat-rgb: 235 240 255;
-  --star-rgb: 235 240 255;
-  --green-rgb: 159 224 180;
-  --orange-rgb: 245 200 107;
-  --red-rgb: 255 138 138;
-  --violet-rgb: 214 196 255;
+  --accent-rgb: 191 216 255;
+  --chat-rgb: 234 240 255;
+  --star-rgb: 191 216 255;
+  --green-rgb: 123 224 176;
+  --orange-rgb: 255 200 107;
+  --red-rgb: 255 122 138;
+  --violet-rgb: 154 140 255;
 
   /* Per-skill tints; the composer maps data-skill onto --skill-rgb. */
-  --skill-rgb: 235 240 255;
-  --skill-auto-rgb: 235 240 255;
-  --skill-chat-rgb: 235 240 255;
-  --skill-code-rgb: 243 231 196;
-  --skill-research-rgb: 185 228 201;
-  --skill-computer-rgb: 246 193 168;
-  --skill-lilac-rgb: 214 196 255;
+  --skill-rgb: 191 216 255;
+  --skill-auto-rgb: 191 216 255;
+  --skill-chat-rgb: 191 216 255;
+  --skill-code-rgb: 90 169 255;
+  --skill-research-rgb: 123 224 176;
+  --skill-computer-rgb: 255 200 107;
+  --skill-lilac-rgb: 154 140 255;
 
-  --text: #eef1f8;
-  --text-soft: #c9cdd8;
-  --text-dim: #8a8f9c;
-  --line: rgba(235, 240, 255, 0.12);
-  --hairline: rgba(235, 240, 255, 0.08);
-  --glass: rgba(14, 15, 20, 0.74);
-  --glass-border: rgba(235, 240, 255, 0.16);
-  --glass-border-hi: rgba(235, 240, 255, 0.28);
+  --text: #eaf0ff;
+  --text-soft: #b4bed6;
+  --text-dim: #8893b0;
+  --line: rgb(150 180 255 / 0.14);
+  --hairline: rgb(150 180 255 / 0.09);
+  --glass: rgb(11 16 32 / 0.74);
+  --glass-border: rgb(150 180 255 / 0.18);
+  --glass-border-hi: rgb(150 180 255 / 0.3);
 
   --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, monospace;
-  --font-display: var(--font-sans);
+  --font-display: ui-serif, 'New York', 'Iowan Old Style', Georgia, serif;
   --font-serif: var(--font-sans);
 
   /* Type scale (ORION: meta 10, small 12, body 13, prose 14, title 15). */
@@ -53,6 +76,8 @@
   --fs-body: 13px;
   --fs-prose: 14px;
   --fs-title: 15px;
+  --fs-hero: 40px;
+  --fs-label: 10.5px;
 
   /* Spacing rhythm (ORION: 4 / 8 / 14 / 22 / 34 / 56); only the steps in use. */
   --sp-s: 8px;
@@ -69,16 +94,14 @@
   --ts-section: 15px; /* section (card) title */
   --ts-row: 13px; /* row label */
   --ts-help: 12px; /* help text */
-  --focus-ring: 0 0 0 2px #0a0b10, 0 0 0 4px rgb(var(--accent-rgb) / 0.8);
-  --surface:
-    linear-gradient(180deg, rgb(var(--star-rgb) / 0.05), rgb(var(--star-rgb) / 0.015)),
-    rgba(20, 21, 28, 0.94);
-  --surface-line: rgb(var(--star-rgb) / 0.14);
+  --focus-ring: 0 0 0 2px var(--ink), 0 0 0 4px rgb(var(--accent-rgb) / 0.8);
+  --surface: #10162a;
+  --surface-line: var(--rule);
   --surface-shadow:
     inset 0 1px 0 rgb(255 255 255 / 0.05), 0 1px 2px rgba(0, 0, 0, 0.3),
     0 10px 28px rgba(0, 0, 0, 0.26);
-  /* The on-colour of switches and chosen items: the accent, a little warmer. */
-  --vivid-rgb: 247 211 120;
+  /* The on-colour of switches and chosen items: the lit star. */
+  --vivid-rgb: 191 216 255;
 
   /* Corner radii. */
   --r-xs: 6px;
@@ -100,14 +123,16 @@
   --w08: rgba(255, 255, 255, 0.08);
   --w12: rgba(255, 255, 255, 0.12);
   --w20: rgba(255, 255, 255, 0.2);
-  --plate: rgba(14, 15, 20, 0.74);
-  --plate-strong: rgba(14, 15, 20, 0.88);
-  --plate-solid: rgba(14, 15, 20, 0.96);
+  --plate: rgb(11 16 32 / 0.74);
+  --plate-strong: rgb(11 16 32 / 0.88);
+  --plate-solid: rgb(11 16 32 / 0.96);
   --blur-glass: blur(24px) saturate(1.4);
   --shadow-float: 0 18px 48px rgba(0, 0, 0, 0.45);
 
   /* Motion: things settle, they do not bounce. 120-220 ms for UI, longer only for the hero. */
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
   --t-fast: 150ms;
   --t-med: 200ms;

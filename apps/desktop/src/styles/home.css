@@ -14,7 +14,7 @@
   flex-direction: column;
   min-height: 0;
   padding: 18px 12px 12px;
-  background: linear-gradient(180deg, rgba(10, 11, 16, 0.5), rgba(10, 11, 16, 0.2));
+  background: linear-gradient(180deg, rgb(var(--ink-2-rgb) / 0.7), rgb(var(--ink-2-rgb) / 0.35));
 }
 
 .brand {
@@ -25,9 +25,9 @@
 }
 .wordmark {
   flex: 1;
-  font: 600 14px/1 var(--font-sans);
-  letter-spacing: 0.3em;
-  color: rgba(255, 255, 255, 0.92);
+  font: 400 15px/1 var(--font-display);
+  letter-spacing: 0.1em;
+  color: var(--text);
 }
 
 .new-chat,

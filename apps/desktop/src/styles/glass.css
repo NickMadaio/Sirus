@@ -149,28 +149,3 @@
   background: var(--violet);
   box-shadow: 0 0 8px rgb(var(--violet-rgb) / 0.8);
 }
-
-/* The star mark (brand, empty state). */
-.star-ring {
-  display: inline-grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  border: 1px solid rgb(var(--star-rgb) / 0.35);
-}
-.star-ring-lg {
-  width: 44px;
-  height: 44px;
-}
-.star-ring-lg .star-dot {
-  width: 22px;
-  height: 22px;
-}
-.star-dot {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: radial-gradient(circle, #fff 0%, var(--accent) 55%, rgb(var(--accent-rgb) / 0) 100%);
-  box-shadow: 0 0 12px rgb(var(--star-rgb) / 0.5);
-}

@@ -2,6 +2,7 @@ import type { ProjectSummary, SessionSummary } from '@sirus/app-api'
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { chipFor, relativeTime, sessionRunning } from '../state/selectors.js'
 import { BellIcon, BookIcon, GearIcon, PlusIcon } from '../ui/icons.js'
+import { BinaryMark } from '../ui/icons-brand.js'
 import { StatusChip } from '../ui/StatusChip.js'
 import { ChatActionsView, POPOVER_SIZE } from './chat-actions-menu.js'
 import { freshIds, useChatActions, waitForLeave } from './chat-actions.js'
@@ -144,9 +145,7 @@ export function Sidebar(props: Props) {
   return (
     <aside class="sidebar" aria-label="Chats">
       <div class="brand">
-        <span class="star-ring">
-          <span class="star-dot" />
-        </span>
+        <BinaryMark size={24} />
         <span class="wordmark">SIRUS</span>
         <button type="button" class="icon-btn" aria-label="Settings" onClick={props.onSettings}>
           <GearIcon size={15} />
