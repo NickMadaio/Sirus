@@ -319,6 +319,9 @@ function handOffTools(
       scoped: spec.scoped,
       permissionMode: spec.permissionMode,
       ask: announcingAsk(spec.ask, side),
+      note: (text) => {
+        side.emit({ type: 'progress.note', text })
+      },
       targetInput: select.targetInput,
       view: select.routed.view,
       roles: ctx.routing.roles,

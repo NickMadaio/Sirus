@@ -23,6 +23,7 @@ const node = (n: number) => ({
 const ANSWERS: Readonly<Record<string, unknown>> = {
   frontmost: FRONT,
   window_title: { app: FRONT.name, title: 'Inbox' },
+  permissions: { accessibility: true, screenRecording: true },
   snapshot: {
     pid: FRONT.pid,
     nodes: [1, 2, 3, 4].map(node),
@@ -34,7 +35,14 @@ const ANSWERS: Readonly<Record<string, unknown>> = {
   },
 }
 
-export function createFakeHelper(): FakeHelper {
+export interface FakeHelperOptions {
+  /** Answers that replace the built-in ones, by method. */
+  readonly answers?: Readonly<Record<string, unknown>>
+  /** A method that fails with this error instead of answering. */
+  readonly failures?: Readonly<Record<string, Error>>
+}
+
+export function createFakeHelper(options: FakeHelperOptions = {}): FakeHelper {
   let methods: readonly string[] = []
   let closed = false
   let closes = 0
@@ -42,7 +50,9 @@ export function createFakeHelper(): FakeHelper {
     call(method) {
       methods = [...methods, method]
       if (closed) return Promise.reject(new Error('the fake helper is closed'))
-      return Promise.resolve(ANSWERS[method] as never)
+      const failure = options.failures?.[method]
+      if (failure !== undefined) return Promise.reject(failure)
+      return Promise.resolve((options.answers?.[method] ?? ANSWERS[method]) as never)
     },
     get closed() {
       return closed

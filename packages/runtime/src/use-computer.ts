@@ -12,7 +12,10 @@ import {
 } from '@sirus/contracts'
 import { DEFAULT_PERMISSION_MODE, type PermissionMode } from '@sirus/contracts'
 import type { Assembly, ScopedTools } from './assemble.js'
-import { finish, targetFor, type DelegationSpec } from './delegation.js'
+import { ACCESSIBILITY_MISSING_MESSAGE } from '@sirus/computer'
+import { logged, report } from './computer-action-log.js'
+import { NO_COMPUTER_MODEL, NO_COMPUTER_MODEL_MESSAGE, computerModelFor } from './computer-model.js'
+import { finish, targetNamed, type DelegationSpec } from './delegation.js'
 import { promptForSkill } from './skills.js'
 import { modePrompt } from './turn-mode.js'
 
@@ -36,6 +39,8 @@ export interface UseComputerSpec extends Pick<
   readonly permissionMode: PermissionMode | undefined
   /** The turn's own ask, drawing cards on the turn's stream: app and sensitive-action cards. */
   readonly ask: Ask
+  /** A line for the user in the turn's stream (a progress note). */
+  readonly note: (text: string) => void
 }
 
 const DESCRIPTION =
@@ -61,6 +66,16 @@ export function createUseComputerTool(
     asksAfterUntrusted: true,
     async run(input, ctx) {
       const { assembly } = spec
+      const blocked = await missingPermission(spec, ctx.signal)
+      if (blocked !== undefined) {
+        spec.note(blocked)
+        return toolError('policy_denied', blocked)
+      }
+      const target = await computerTarget(spec)
+      if (target === undefined) {
+        spec.note(NO_COMPUTER_MODEL_MESSAGE)
+        return toolError('unsupported', NO_COMPUTER_MODEL_MESSAGE)
+      }
       let computerTools: readonly ToolDefinition[]
       try {
         computerTools = await assembly.kit.computer.prepare(spec.ask, {
@@ -69,7 +84,6 @@ export function createUseComputerTool(
       } catch (error) {
         return toolError('unsupported', `Computer use could not start: ${String(error)}`)
       }
-      const target = await targetFor(spec, 'standard')
       const turnId = assembly.idGen.next('turn')
       const model: ModelRef = { provider: assembly.provider.id, name: target.info.name }
       const turn: TurnInput = {
@@ -94,25 +108,56 @@ export function createUseComputerTool(
       }
       // The user's own words are the only source of addresses the sub-turn may follow.
       assembly.provenance.begin(turnId, spec.parent.text)
-      const events = assembly.runTurn(turn, {
-        provider: assembly.provider,
-        tools: createToolRegistry(computerTools),
-        profile: target.profile,
-        trace: assembly.trace,
-        clock: assembly.clock,
-        idGen: assembly.idGen,
-        ask: spec.ask,
-        signal: ctx.signal,
-        policy: spec.scoped.policy,
-      })
-      const outcome = await finish(events).finally(() => {
+      const run = logged(
+        assembly.runTurn(turn, {
+          provider: assembly.provider,
+          tools: createToolRegistry(computerTools),
+          profile: target.profile,
+          trace: assembly.trace,
+          clock: assembly.clock,
+          idGen: assembly.idGen,
+          ask: spec.ask,
+          signal: ctx.signal,
+          policy: spec.scoped.policy,
+        }),
+      )
+      const outcome = await finish(run.events).finally(() => {
         assembly.provenance.end(turnId)
       })
-      return outcome.state === 'done'
-        ? toolOk(`Computer use result (${model.name}):\n${outcome.summary}`, { untrusted: true })
-        : toolError('tool_failed', `Computer use did not finish: ${outcome.summary}`, {
-            untrusted: true,
-          })
+      if (outcome.state !== 'done') {
+        const text = report(outcome.summary, run.records())
+        return toolError('tool_failed', `Computer use did not finish. ${text.text}`, {
+          untrusted: true,
+        })
+      }
+      const done = report(outcome.summary, run.records())
+      const text = `${done.text}\n(Computer use ran on ${model.name}.)`
+      return done.ok
+        ? toolOk(text, { untrusted: true })
+        : toolError('tool_failed', text, { untrusted: true })
     },
   })
+}
+
+/** The message to show when macOS has not given the helper Accessibility, else undefined. */
+async function missingPermission(
+  spec: UseComputerSpec,
+  signal: AbortSignal,
+): Promise<string | undefined> {
+  const found = await spec.assembly.kit.computer.permissions(signal).catch(() => undefined)
+  // A check that could not be made says nothing: the first tool call finds out.
+  return found?.status === 'checked' && !found.accessibility
+    ? ACCESSIBILITY_MISSING_MESSAGE
+    : undefined
+}
+
+/** The model the sub-agent runs on, or undefined when no loaded one is strong enough. */
+async function computerTarget(spec: UseComputerSpec) {
+  const parent = spec.parentTarget()
+  const name = computerModelFor({
+    parent: parent.info,
+    parentProfile: parent.profile,
+    view: spec.view,
+  })
+  return name === NO_COMPUTER_MODEL ? undefined : targetNamed(spec, name)
 }
