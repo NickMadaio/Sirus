@@ -24,15 +24,15 @@ const ids = (cfg: SirusCoreConfig, browser = fakeBrowser('missing')): readonly s
   }).map((p) => p.id)
 
 describe('the search chain order', () => {
-  it('on a clean machine: SearXNG, Tavily keyless, ddgs, then the reference sources', () => {
-    expect(ids(config())).toEqual(['searxng', 'tavily-keyless', 'ddgs', 'wikipedia', 'ddg-instant'])
+  it('on a clean machine: SearXNG, ddgs (when installed), Tavily keyless, then the reference sources', () => {
+    expect(ids(config())).toEqual(['searxng', 'ddgs', 'tavily-keyless', 'wikipedia', 'ddg-instant'])
   })
 
   it('puts the browser scraper before the reference-only sources', () => {
     expect(ids(config({ browser: { enabled: true } }))).toEqual([
       'searxng',
-      'tavily-keyless',
       'ddgs',
+      'tavily-keyless',
       'browser',
       'wikipedia',
       'ddg-instant',
@@ -116,8 +116,8 @@ describe('search keys from the keychain', () => {
       'brave',
       'tavily',
       'exa',
-      'tavily-keyless',
       'ddgs',
+      'tavily-keyless',
       'wikipedia',
       'ddg-instant',
     ])

@@ -1,4 +1,5 @@
 import { SirusError } from '@sirus/contracts'
+import { memoryCell, type BrowserLimits, type Cell } from './cell.js'
 import { classifyPage } from './classify.js'
 import type { SearchEngineAdapter } from './search-adapter.js'
 import { systemWebClock, type SearchProvider, type WebClock } from './types.js'
@@ -29,6 +30,8 @@ export interface BrowserSearchOptions {
   readonly clock?: WebClock
   readonly minIntervalMs?: number
   readonly dailyCap?: number
+  /** Where the limits are kept. A server shares one across cores so a rebuild cannot reset them. */
+  readonly limits?: Cell<BrowserLimits | undefined>
 }
 
 const refuse = (message: string): SirusError => new SirusError('unsupported', message)
@@ -50,23 +53,22 @@ export function createBrowserSearchProvider(options: BrowserSearchOptions): Sear
   const clock = options.clock ?? systemWebClock
   const interval = options.minIntervalMs ?? MIN_INTERVAL_MS
   const cap = options.dailyCap ?? DAILY_CAP
-  let lastStart: number | undefined
-  let blockedUntil = 0
-  let window = { startedAt: clock.now(), count: 0 }
+  const limits = options.limits ?? memoryCell<BrowserLimits | undefined>(undefined)
 
   function admit(): void {
     if (!options.available())
       throw refuse('SIRUS browser search needs the browser installed and on.')
     const now = clock.now()
-    if (now < blockedUntil)
+    const state = limits.get() ?? { blockedUntil: 0, windowStartedAt: now, count: 0 }
+    if (now < state.blockedUntil)
       throw refuse('The search page showed a bot check; not trying again for a while.')
-    if (now - window.startedAt >= DAY_MS) window = { startedAt: now, count: 0 }
-    if (window.count >= cap) throw refuse('The browser search daily limit is used up.')
-    if (lastStart !== undefined && now - lastStart < interval) {
+    const fresh =
+      now - state.windowStartedAt >= DAY_MS ? { ...state, windowStartedAt: now, count: 0 } : state
+    if (fresh.count >= cap) throw refuse('The browser search daily limit is used up.')
+    if (fresh.lastStart !== undefined && now - fresh.lastStart < interval) {
       throw refuse('Browser search is limited to one query every 10 seconds.')
     }
-    lastStart = now
-    window = { ...window, count: window.count + 1 }
+    limits.set({ ...fresh, lastStart: now, count: fresh.count + 1 })
   }
 
   return {
@@ -77,7 +79,10 @@ export function createBrowserSearchProvider(options: BrowserSearchOptions): Sear
       const rows = options.adapter.parse(html, limit)
       // A page that gave results is not a challenge, even if its scripts mention one.
       if (rows.length === 0 && isChallenge(html)) {
-        blockedUntil = clock.now() + CHALLENGE_BACKOFF_MS
+        const current = limits.get()
+        if (current !== undefined) {
+          limits.set({ ...current, blockedUntil: clock.now() + CHALLENGE_BACKOFF_MS })
+        }
         throw refuse('The search page showed a bot check. SIRUS does not try to get past it.')
       }
       return rows

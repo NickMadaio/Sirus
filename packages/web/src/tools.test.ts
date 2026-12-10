@@ -103,6 +103,20 @@ describe('web_search', () => {
     const noHits = await setup({}, [empty]).search.run({ query: 'q', limit: 5 }, ctx())
     expect(noHits).toMatchObject({ ok: false, untrusted: true })
     expect(noHits.content).toContain('No results')
+    const away: SearchProvider = {
+      id: 'away',
+      isAvailable: () => Promise.resolve(false),
+      search: () => Promise.resolve([]),
+    }
+    const skipped = await setup({}, [away]).search.run({ query: 'q', limit: 5 }, ctx())
+    expect(skipped).toMatchObject({ ok: false, untrusted: true })
+    expect(skipped.content).toContain('No search source is switched on')
+    expect(skipped.content).toContain('Tavily, Exa or Brave')
+    expect(skipped.content).toContain('local search tools')
+    expect(skipped.content).toContain("SIRUS's own browser")
+    const stillEmpty = await setup({}, [away, empty]).search.run({ query: 'q', limit: 5 }, ctx())
+    expect(stillEmpty.content).toContain('No results')
+    expect(stillEmpty.content).toContain('Tavily, Exa or Brave')
     const down: SearchProvider = {
       id: 'd',
       search: () => Promise.reject(new SirusError('timeout', 'slow')),

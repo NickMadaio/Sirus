@@ -101,7 +101,15 @@ export const SEARCH_OPTIONS_NOTE =
   "or SIRUS's own browser (Settings, Web)."
 
 function searchFailure(outcome: SearchOutcome): ReturnType<typeof toolError> {
+  const nothingOn = outcome.attempts.length === 0
+  const idle = nothingOn || (outcome.skipped?.length ?? 0) > 0
   if (outcome.attempts.every((attempt) => attempt.outcome === 'empty')) {
+    if (idle) {
+      const lead = nothingOn
+        ? 'No search source is switched on.'
+        : 'No results found, and some search sources are not switched on.'
+      return toolError('tool_failed', `${lead} ${SEARCH_OPTIONS_NOTE}`, { untrusted: true })
+    }
     return toolError('tool_failed', 'No results found. Try different words.', {
       content: 'No results found. Try different words or a broader query.',
       untrusted: true,

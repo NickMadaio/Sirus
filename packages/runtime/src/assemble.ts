@@ -47,6 +47,7 @@ import {
   type LookupAll,
   type PageReader,
   type SearchChain,
+  type SearchLimits,
   type WebClock,
 } from '@sirus/web'
 import {
@@ -115,6 +116,8 @@ export interface SirusCoreDeps {
   readonly browser?: BrowserManager
   /** Where the user's search keys are kept (the OS keychain); read each time a search runs. */
   readonly secrets?: SecretStore
+  /** The scraper's and Tavily's limits, kept by a server across core rebuilds and saved to disk. */
+  readonly searchLimits?: SearchLimits
   /** Replace how the computer helper is started and found (tests). Nothing real runs otherwise. */
   readonly computerHelper?: Pick<ComputerKitOptions, 'connect' | 'exists' | 'sleep' | 'trust'>
 }
@@ -311,6 +314,7 @@ export function assemble(config: SirusCoreConfig, deps: SirusCoreDeps = {}): Ass
       browser: browser.manager,
       version: deps.version ?? '0.0.0',
       ...(deps.secrets === undefined ? {} : { secrets: deps.secrets }),
+      ...(deps.searchLimits === undefined ? {} : { limits: deps.searchLimits }),
       ...(deps.webClock === undefined ? {} : { clock: deps.webClock }),
     }),
   )

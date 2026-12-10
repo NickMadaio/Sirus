@@ -1,5 +1,5 @@
 export { UV_VERSION, uvTargetFor, isTrustedDownload, type UvTarget } from './pins.js'
-export { resolveManagedUv, type ManagedUv } from './managed-uv.js'
+export { resolveManagedUv, allowListedEnv, type ManagedUv } from './managed-uv.js'
 export {
   createSearchToolsManager,
   type ManagerDeps,

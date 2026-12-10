@@ -1,3 +1,5 @@
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { ARTICLE_HTML } from '../../web/src/__fixtures__/pages.js'
 import { call, collect, createTestCore, finalOf, say } from './testing/harness.js'
@@ -12,6 +14,21 @@ const ddgsRows = JSON.stringify([
   { title: 'Snippet', href: SNIPPET_ONLY, body: 'never read' },
 ])
 
+/** The managed uv the install route would have downloaded; SIRUS never looks for one on PATH. */
+function installFakeUv(dataDir: string): void {
+  const folder = join(dataDir, 'tools', 'uv', '0.0.0')
+  mkdirSync(folder, { recursive: true })
+  writeFileSync(join(folder, 'uv'), '#!/bin/sh\n', { mode: 0o755 })
+  const record = {
+    version: '0.0.0',
+    target: 't',
+    executable: 'uv',
+    archiveSha256: 'a'.repeat(64),
+    installedAt: 1,
+  }
+  writeFileSync(join(dataDir, 'tools', 'uv', 'install.json'), JSON.stringify(record))
+}
+
 describe('M4: a research turn with no SearXNG and no API key', () => {
   it('searches (ddgs fallback), reads two pages, and cites exactly those two', async () => {
     const t = await createTestCore({
@@ -23,7 +40,7 @@ describe('M4: a research turn with no SearXNG and no API key', () => {
       ],
       exec: (command, args) =>
         Promise.resolve(
-          command === 'uv' && args[0] === 'run'
+          command.endsWith('/uv') && args[0] === 'run'
             ? { code: 0, stdout: `${ddgsRows}\n`, stderr: '' }
             : { code: 1, stdout: '', stderr: '' },
         ),
@@ -32,6 +49,7 @@ describe('M4: a research turn with no SearXNG and no API key', () => {
           ? new Response('', { status: 404 })
           : new Response(ARTICLE_HTML, { headers: { 'content-type': 'text/html' } }),
     })
+    installFakeUv(t.dataDir)
     const session = await t.core.sessions.create()
     const turn = await t.core.startTurn(session.id, {
       text: 'Research how HTTP caching works and cite sources',
@@ -44,7 +62,7 @@ describe('M4: a research turn with no SearXNG and no API key', () => {
     expect(result.sources.map((s) => s.n)).toEqual([1, 2])
     const search = events.find((e) => e.type === 'tool.result' && e.callId === 'q1')
     expect(search).toMatchObject({ status: 'ok', untrusted: true })
-    expect(t.execCalls.some((c) => c[0] === 'uv')).toBe(true)
+    expect(t.execCalls.some((c) => c[0]?.endsWith('/uv') === true)).toBe(true)
     expect(t.fetched()).not.toContain(SNIPPET_ONLY)
     const system = t.provider.requests()[0]?.messages[0]?.content ?? ''
     expect(system).toContain('You are doing web research')

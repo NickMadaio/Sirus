@@ -178,9 +178,7 @@ describe('Settings > Web search > Search', () => {
 
   it('toggles keyless Tavily with its plain hint', () => {
     const { drafts } = mount()
-    expect(
-      screen.getByText('Sends your search words to Tavily. Free and rate-limited.'),
-    ).toBeTruthy()
+    expect(screen.getByText(/your search words go to Tavily, a cloud service/)).toBeTruthy()
     fireEvent.click(screen.getByRole('switch', { name: 'Use Tavily without a key' }))
     expect(drafts.at(-1)?.search.cloudKeyless).toBe(false)
   })

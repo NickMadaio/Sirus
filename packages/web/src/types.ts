@@ -38,8 +38,11 @@ export type ExecFn = (
   args: readonly string[],
   options?: {
     readonly input?: string
-    /** Added to the process environment for this one run. */
+    readonly cwd?: string
+    /** Added to the process environment for this one run (the whole environment when `inheritEnv` is false). */
     readonly env?: Readonly<Record<string, string>>
+    /** False runs the program with only `env`, none of the parent's variables. Defaults to true. */
+    readonly inheritEnv?: boolean
     readonly timeoutMs?: number
     readonly signal?: AbortSignal
   },

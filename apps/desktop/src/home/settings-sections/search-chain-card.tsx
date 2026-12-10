@@ -83,7 +83,7 @@ export function SearchChainCard({ draft, onChange, web }: Props) {
         <SourceRow step={3} title="Tavily without a key" state={keylessState(facts)}>
           <ToggleRow
             label="Use Tavily without a key"
-            hint="Sends your search words to Tavily. Free and rate-limited."
+            hint="On by default. When no key, SearXNG or local search tool answers first, your search words go to Tavily, a cloud service. Free and rate-limited."
             on={draft.search.cloudKeyless !== false}
             onChange={(on) => {
               onChange(withSearch(draft, { cloudKeyless: on }))
@@ -93,7 +93,7 @@ export function SearchChainCard({ draft, onChange, web }: Props) {
         <SourceRow step={4} title="Local search tools" state={localToolsState(facts)}>
           <ToggleRow
             label="Use local search tools"
-            hint="Runs on this Mac. Nothing leaves it but the search itself."
+            hint="Runs on this Mac once installed, and is tried before Tavily. Only the search itself goes out, to DuckDuckGo."
             on={draft.search.ddgs}
             onChange={(on) => {
               onChange(withSearch(draft, { ddgs: on }))

@@ -62,11 +62,13 @@ function Body({ client, initial }: { readonly client: AppClient; readonly initia
             setSaved(false)
           }}
         />
-        <span>Use the keyless DuckDuckGo fallback when there is no SearXNG</span>
+        <span>Use the local DuckDuckGo search tools once they are installed</span>
       </label>
       <p class="setup-note">
         {result.fallback.note}{' '}
-        {result.fallback.ready === false ? '"uv" was not found on this computer.' : ''}
+        {result.fallback.ready === true
+          ? 'The local search tools are installed.'
+          : 'The local search tools are not installed yet (Settings, Search).'}
       </p>
       <h3 class="setup-h">API keys</h3>
       <p class="setup-note">Coming soon. {result.keys.note}</p>

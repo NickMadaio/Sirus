@@ -47,6 +47,8 @@ export {
   type UvRunner,
 } from './ddgs.js'
 export { nodeExec } from './exec.js'
+export { createSearchLimits, type SearchLimits } from './search-state.js'
+export type { BrowserLimits, Cell } from './cell.js'
 export {
   isHttpUrl,
   normalizeUrl,

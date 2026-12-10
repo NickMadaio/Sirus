@@ -97,9 +97,10 @@ describe('installUv', () => {
     expect(existsSync(join(uvVersionDir(dir, UV_VERSION), 'uv-test/uv'))).toBe(true)
     expect(readInstallRecordSync(dir)).toEqual(record)
     expect((await readdir(join(dir, 'tools', 'uv'))).sort()).toEqual([UV_VERSION, 'install.json'])
-    const uv = resolveManagedUv(dir)
+    const uv = resolveManagedUv(dir, { PATH: '/usr/bin' })
     expect(uv?.command).toBe(join(uvVersionDir(dir, UV_VERSION), 'uv-test/uv'))
-    expect(uv?.env).toEqual({
+    expect(uv?.env).toMatchObject({
+      PATH: '/usr/bin',
       UV_CACHE_DIR: join(dir, 'tools', 'cache'),
       UV_PYTHON_INSTALL_DIR: join(dir, 'tools', 'python'),
       UV_NO_CONFIG: '1',
@@ -158,7 +159,7 @@ describe('installUv', () => {
   })
 
   it('finds no managed uv before an install', () => {
-    expect(resolveManagedUv(dir)).toBeUndefined()
+    expect(resolveManagedUv(dir, {})).toBeUndefined()
   })
 })
 

@@ -11,7 +11,7 @@ import { cacheSecrets, createSecretStore, nodeExec } from '@sirus/platform'
 import { createBrainSource, createSirusCore, resolveSirusHome } from '@sirus/runtime'
 import { createSearchToolsManager } from '@sirus/search-tools'
 import { createSetupService, type SetupDeps } from '@sirus/setup'
-import { checkHost } from '@sirus/web'
+import { checkHost, createSearchLimits } from '@sirus/web'
 import { APP_ORIGINS, type ServerArgs } from './args.js'
 import { createBrainService } from './brain-service.js'
 import { createBrowserService } from './browser-service.js'
@@ -96,6 +96,9 @@ export async function startServer(options: RunOptions): Promise<RunningServer> {
     now: () => Date.now(),
     unzip: extractZip,
   })
+  // The scraper's daily count and bot-check block, and Tavily's cooldown, belong to the process:
+  // a settings save rebuilds the core but must not reset them. They are kept in search-state.json.
+  const searchLimits = createSearchLimits({ file: join(dataDir, 'search-state.json') })
   const build = (settings: Parameters<typeof toCoreConfig>[0]) => {
     const config = toCoreConfig(settings, dataDir, env, home)
     // The default workspace is made the first time a core needs it.
@@ -107,6 +110,7 @@ export async function startServer(options: RunOptions): Promise<RunningServer> {
       brainSource,
       browser,
       secrets,
+      searchLimits,
       version: options.version,
     })
   }
@@ -142,6 +146,7 @@ export async function startServer(options: RunOptions): Promise<RunningServer> {
     totalMemBytes: totalmem(),
     clock: systemClock,
     exec: nodeExec,
+    localToolsReady: () => searchTools.state().status === 'ready',
     probe: probeModel,
     ...options.setup,
   })
