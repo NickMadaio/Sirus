@@ -28,7 +28,7 @@ describe('MODES', () => {
       "Don't ask",
     ])
     expect(modeInfo('auto').blurb).toBe(
-      'Runs everything without asking, except passwords, your keychain and outside the project folder.',
+      'Runs everything without asking, except passwords, your keychain and outside the project folder. In apps, only payment buttons it can recognise ask.',
     )
   })
 })

@@ -4,7 +4,9 @@ import type { ConcreteSkill } from './config.js'
 const ON_HINT =
   'When the user wants something done inside an app on their Mac (change a setting, click, ' +
   'type, open or operate an app), call the use_computer tool with their request. Do not ' +
-  'tell them to do it by hand, and do not say you cannot.'
+  'tell them to do it by hand, and do not say you cannot. Never tell the user an action ' +
+  'succeeded unless the use_computer log shows a successful click, type, key or scroll; ' +
+  'if it says nothing was changed, say so plainly, with the reason it gives.'
 
 const OFF_HINT =
   "SIRUS can use apps on the user's Mac (click, type, change settings in an app), but it is " +

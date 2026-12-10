@@ -1,5 +1,11 @@
 export { createComputerTools } from './create-computer-tools.js'
-export { COMPUTER_TOOL_INTENTS, readOnlyTools, type ToolIntent } from './computer-tools.js'
+export {
+  COMPUTER_TOOL_INTENTS,
+  changesApps,
+  readOnlyTools,
+  type ToolIntent,
+} from './computer-tools.js'
+export { whileAsking } from './waiting.js'
 export {
   createObservationMemory,
   type ComputerDeps,
@@ -12,6 +18,7 @@ export {
   type HelperClient,
   type HelperTransport,
 } from './helper-client.js'
+export { ACCESSIBILITY_MISSING_MESSAGE, permissionMessage } from './permission-message.js'
 export { spawnHelperTransport } from './spawn-helper-transport.js'
 export {
   HELPER_METHODS,

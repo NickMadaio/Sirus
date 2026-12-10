@@ -74,6 +74,21 @@ export async function targetFor(
   }).catch(() => parentTarget)
 }
 
+/** A loaded model by name, or undefined when it cannot be set up without loading anything. */
+export async function targetNamed(
+  spec: Pick<DelegationSpec, 'targetInput' | 'parentTarget'>,
+  name: string,
+): Promise<TurnTarget | undefined> {
+  const parentTarget = spec.parentTarget()
+  if (parentTarget.info.name === name) return parentTarget
+  return resolveTarget({
+    ...spec.targetInput,
+    model: name,
+    allowLoad: false,
+    numCtx: undefined,
+  }).catch(() => undefined)
+}
+
 export async function finish(events: AsyncIterable<TurnEvent>): Promise<SubTaskOutcome> {
   for await (const event of events) {
     if (event.type !== 'final') continue

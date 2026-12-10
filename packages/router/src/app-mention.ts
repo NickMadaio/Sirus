@@ -9,6 +9,8 @@ const MIN_NAME_CHARS = 2
 const MAX_NAMES = 2_000
 const GAP = String.raw`[^.?!\n]{0,60}?`
 const APOSTROPHE = `['’]`
+/** What a person has of an app: "my Claude session", "my Safari window". */
+const OWNED_THING = String.raw`(?=\s+(?:session|window|chat|tab|conversation|instance)\b)`
 const PREPOSITION = String.raw`(?:in|on|inside|within|using|via)`
 const ACTION = String.raw`\b(?:${ACTIONS.join('|')})\b`
 const DIRECT = String.raw`\b(?:open|launch|quit|close|switch to|go to|go into|get into|jump into|head into|set|change|adjust|configure)`
@@ -50,6 +52,7 @@ function patternsFor(name: string): readonly Pattern[] {
     exactCase,
   })
   const possessive = `${ACTION}${GAP}(?<!\\w)${app}${APOSTROPHE}s\\b`
+  const owned = `${ACTION}${GAP}\\b(?:(?:of|for|in|on|to) )?my ${app}${OWNED_THING}`
   if (common) {
     return [
       build(`${ACTION}${GAP}\\b${PREPOSITION} ${lead}${APP_SUFFIX}`, false),
@@ -57,12 +60,14 @@ function patternsFor(name: string): readonly Pattern[] {
       build(`${ACTION}${GAP}\\b${PREPOSITION} ${lead}${STANDALONE_END}`, true),
       build(`${DIRECT} ${lead}${STANDALONE_END}`, true),
       build(possessive, true),
+      build(owned, true),
       build(`${OPENER}${PREPOSITION} ${lead}\\s*,\\s*${THEN_ACTION}`, true),
     ]
   }
   return [
     build(`${ACTION}${GAP}\\b${PREPOSITION} ${lead}${CLAUSE_END}`, false),
     build(possessive, false),
+    build(owned, false),
     build(`${DIRECT} ${lead}${CLAUSE_END}`, false),
     build(`${OPENER}${PREPOSITION} ${lead}\\s*,?\\s+${THEN_ACTION}`, false),
   ]

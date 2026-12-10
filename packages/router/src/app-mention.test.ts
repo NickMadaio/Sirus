@@ -33,6 +33,10 @@ describe('mentionsApp', () => {
     'In Spotify, turn on shuffle',
     'inside Zoom, mute my mic',
     'on Safari click the reload button',
+    'change the permission mode of my claude session to plan',
+    'switch my Spotify window to full screen',
+    'close the Slack tab in my Safari window',
+    'set the effort for my Claude chat to max',
   ])('"%s" is about operating an app', (text) => {
     expect(mentionsApp(text, APPS)).toBe(true)
   })
@@ -61,6 +65,9 @@ describe('mentionsApp', () => {
     'go into detail about claude',
     'in claude shannon’s paper, what is entropy',
     'who is claude monet',
+    'change the title of my claude shannon book report',
+    'update my claude shannon notes',
+    'summarize my claude session logs in this repo',
     'in Spotify, what is a playlist',
     'go into the news and the home page of the repo',
   ])('"%s" is not', (text) => {
