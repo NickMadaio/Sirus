@@ -81,7 +81,7 @@ export function HomeApp({
     memory: store.memory.value,
     refresh: () => store.refreshMemory(),
     load: (model) => store.loadModel(model),
-    unload: (model) => store.unloadModel(model),
+    unload: (model, confirmed) => store.unloadModel(model, confirmed),
   }
   const screenApi: ScreenApi = {
     access: () => store.client.screenAccess(),
@@ -283,7 +283,7 @@ export function HomeApp({
                 onSend={send}
                 loadSkills={loadSkills}
                 onLoadModel={(name) => store.loadModel(name)}
-                onUnloadModel={(name) => store.unloadModel(name)}
+                onUnloadModel={(name, confirmed) => store.unloadModel(name, confirmed)}
                 projectId={projectId}
                 sessionId={selectedId}
                 onStop={() => last !== null && void store.cancel(last.turnId)}

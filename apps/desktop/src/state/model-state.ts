@@ -6,6 +6,7 @@ import {
   type PullInfo,
   type SystemMemory,
 } from '@sirus/app-api'
+import type { UnloadResult } from './unload-result.js'
 
 /** What the app knows about memory and the loaded models, and the calls that change them. */
 export interface ModelState {
@@ -17,8 +18,11 @@ export interface ModelState {
   refreshMemory(): Promise<void>
   /** Load a model that fits. Resolves null when loaded, else why not in plain words. */
   loadModel(model: string, numCtx?: number): Promise<string | null>
-  /** Unload a model SIRUS loaded. Resolves null when done, else why not. */
-  unloadModel(model: string): Promise<string | null>
+  /**
+   * Unload a model. `confirmed` is the user's yes for one another app loaded; without it the
+   * core refuses that model. Resolves null when done, else why not.
+   */
+  unloadModel(model: string, confirmed?: boolean): Promise<UnloadResult>
   /** Start a download on the user's click. Resolves null when started, else why not. */
   pullModel(name: string): Promise<string | null>
   /** A download frame arrived; the app is told again once it ends. */
@@ -62,7 +66,19 @@ export function createModelState(
     refreshMemory,
     loadModel: (model, numCtx) =>
       attempt(() => client.loadModel({ model, ...(numCtx === undefined ? {} : { numCtx }) })),
-    unloadModel: (model) => attempt(() => client.unloadModel(model)),
+    unloadModel: async (model, confirmed) => {
+      try {
+        await client.unloadModel(model, confirmed)
+        return null
+      } catch (caught) {
+        if (caught instanceof AppApiError && caught.code === 'needs_confirm') {
+          return { needsConfirm: true, message: caught.message }
+        }
+        return messageOf(caught)
+      } finally {
+        await refreshMemory()
+      }
+    },
     pullModel: async (name) => {
       try {
         pull.value = await client.pullModel(name)

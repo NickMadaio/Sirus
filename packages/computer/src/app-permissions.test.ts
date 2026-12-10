@@ -150,15 +150,17 @@ describe('grant store', () => {
     expect(persistence.saved.at(-1)).toEqual({ version: 1, grants: [grant('act')] })
   })
 
-  it('loads saved grants and consumes one-time grants once', async () => {
+  it('loads saved grants, and keeps a one-time grant to the chat it was given in', async () => {
     const persistence = memoryPersistence({ version: 1, grants: [grant('read')] })
     const store = await createGrantStore({ persistence, denyList: DEFAULT_DENY_LIST })
     expect(store.loadWarning).toBeUndefined()
-    const once = await store.grant({ bundleId: 'com.apple.finder', name: 'Finder' }, 'once', 'act')
-    store.consume(once)
-    store.consume(once)
-    store.consume(grant('read'))
+    const finder = { bundleId: 'com.apple.finder', name: 'Finder' }
+    await store.grant(finder, 'once', 'act', 'chat_a')
+    expect(store.grants('chat_a')).toHaveLength(2)
+    expect(store.grants('chat_b')).toEqual([grant('read')])
     expect(store.grants()).toEqual([grant('read')])
+    await store.revoke('com.apple.finder')
+    expect(store.grants('chat_a')).toEqual([grant('read')])
   })
 
   it('refuses to grant a denied app, even if asked directly', async () => {

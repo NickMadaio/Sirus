@@ -60,7 +60,7 @@ export const ModelSummarySchema = z.object({
   family: z.string().min(1).optional(),
   capabilities: ModelCapabilitiesSchema,
   loaded: z.boolean(),
-  /** SIRUS itself loaded this model, so it may offer to unload it. Never true for another app's. */
+  /** SIRUS itself loaded this model, so it unloads without asking. Another app's needs a confirm. */
   ownedBySirus: z.boolean().default(false),
   contextLength: z.number().int().positive().optional(),
   /** Memory the loaded model holds, in bytes: what unloading it frees. */
@@ -71,7 +71,14 @@ export const ModelSummarySchema = z.object({
 })
 export type ModelSummary = z.infer<typeof ModelSummarySchema>
 
-export const UnloadModelBodySchema = z.object({ model: z.string().min(1).max(256) })
+export const UnloadModelBodySchema = z.object({
+  model: z.string().min(1).max(256),
+  /**
+   * The user said yes to unloading a model another app loaded. Without it the server refuses
+   * such a model, so nothing automatic can free another app's memory.
+   */
+  confirmed: z.boolean().optional(),
+})
 export type UnloadModelBody = z.infer<typeof UnloadModelBodySchema>
 
 export const UnloadedSchema = z.object({ unloaded: z.literal(true), model: z.string() })

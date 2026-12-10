@@ -1,12 +1,12 @@
 import type { ModelSummary, SystemMemory } from '@sirus/app-api'
 import { describe, expect, it } from 'vitest'
 import {
-  canUnload,
   fitHint,
   memoryBar,
   memoryHeadline,
   memorySummary,
   modelRoomBytes,
+  orderLoaded,
   ownerLabel,
 } from './memory-view.js'
 
@@ -90,9 +90,7 @@ describe('fitHint', () => {
 })
 
 describe('owners', () => {
-  it('offers unload only for what SIRUS loaded', () => {
-    expect(canUnload('sirus')).toBe(true)
-    expect(canUnload('other')).toBe(false)
+  it('labels who loaded a model', () => {
     expect(ownerLabel('other')).toBe('Loaded by another app')
     expect(ownerLabel('sirus')).toBe('Loaded by SIRUS')
   })
@@ -103,5 +101,30 @@ describe('memoryBar over budget', () => {
     const bar = memoryBar({ ...memory, sirusBytes: 23 * GIB, otherBytes: 3.2 * GIB })
     expect(bar.otherPct).toBeGreaterThan(0)
     expect(bar.sirusPct + bar.otherPct + bar.freePct).toBeLessThanOrEqual(100)
+  })
+})
+
+describe('orderLoaded', () => {
+  const at = (name: string, owner: 'sirus' | 'other') => ({
+    name,
+    owner,
+    sizeBytes: 1,
+    vramBytes: 1,
+    contextLength: 1,
+    expiresAt: '2026-12-09T10:30:00.000Z',
+  })
+  const list = [at('a', 'other'), at('b', 'sirus'), at('c', 'other'), at('d', 'sirus')]
+
+  it("puts SIRUS's own first and keeps each group's order", () => {
+    expect(orderLoaded(list).map((m) => m.name)).toEqual(['b', 'd', 'a', 'c'])
+  })
+
+  it('puts the model in use first, whoever loaded it', () => {
+    expect(orderLoaded(list, 'c').map((m) => m.name)).toEqual(['c', 'b', 'd', 'a'])
+  })
+
+  it('does not change the list it was given', () => {
+    orderLoaded(list)
+    expect(list.map((m) => m.name)).toEqual(['a', 'b', 'c', 'd'])
   })
 })

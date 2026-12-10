@@ -1,7 +1,7 @@
 import type { ModelSummary } from '@sirus/app-api'
 import { describe, expect, it } from 'vitest'
 import { SEED_MODELS } from '../mock/seed.js'
-import { groupModels, nextIndex, placeMenu } from './model-menu.js'
+import { groupModels, nextIndex, orderModels, placeMenu } from './model-menu.js'
 
 describe('groupModels', () => {
   it('groups by tier as Fast, Balanced, Large', () => {
@@ -91,5 +91,21 @@ describe('nextIndex', () => {
     expect(nextIndex('Home', 2, 3)).toBe(0)
     expect(nextIndex('End', 0, 3)).toBe(2)
     expect(nextIndex('a', 0, 3)).toBeUndefined()
+  })
+})
+
+describe('orderModels', () => {
+  const mk = (name: string, loaded: boolean, ownedBySirus: boolean): ModelSummary => ({
+    name,
+    sizeBytes: 1,
+    capabilities: { tools: true, vision: false, thinking: false, embedding: false },
+    loaded,
+    ownedBySirus,
+  })
+  const list = [mk('a', true, false), mk('b', false, false), mk('c', true, true)]
+
+  it("lists the model in use, then SIRUS's loaded ones, then the rest", () => {
+    expect(orderModels(list, 'b').map((m) => m.name)).toEqual(['b', 'c', 'a'])
+    expect(orderModels(list).map((m) => m.name)).toEqual(['c', 'a', 'b'])
   })
 })

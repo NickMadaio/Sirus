@@ -1,7 +1,13 @@
 import { SirusError } from '@sirus/contracts'
 import { describe, expect, it } from 'vitest'
 import { createKit, snapshotResult, type Kit } from './__fixtures__/computer-kit.js'
-import { ClickInput, COMPUTER_TOOL_INTENTS, OpenUrlInput, readOnlyTools } from './computer-tools.js'
+import {
+  ClickInput,
+  COMPUTER_TOOL_INTENTS,
+  OpenUrlInput,
+  changesApps,
+  readOnlyTools,
+} from './computer-tools.js'
 import { HelperError } from './helper-client.js'
 
 const methods = (kit: Kit) => kit.calls.map((c) => c.method)
@@ -16,9 +22,9 @@ describe('permission flow for reading', () => {
     expect(kit.asked[0]?.title).toBe("Allow SIRUS to use 'Mail'?")
     expect(result).toMatchObject({ ok: true, untrusted: true })
     expect(result.content).toContain('[2] button "Send"')
-    // The one-time grant is spent, so the next look asks again.
+    // A grant for the session covers the next look.
     await kit.run('computer_snapshot', {})
-    expect(kit.asked).toHaveLength(2)
+    expect(kit.asked).toHaveLength(1)
   })
 
   it('does not ask again after "always", and then sends only the changes', async () => {
@@ -288,11 +294,11 @@ describe('acting', () => {
     expect((await kit.run('computer_scroll', { n: 42 })).ok).toBe(false)
   })
 
-  it('a one-time act grant is spent by one action', async () => {
+  it('an approval for an app covers the session, not one action', async () => {
     const kit = await createKit({ answer: () => ({ approve: ['act'], scope: 'once' }) })
     await kit.run('computer_key', { key: 'tab' })
     await kit.run('computer_key', { key: 'tab' })
-    expect(kit.asked).toHaveLength(2)
+    expect(kit.asked).toHaveLength(1)
   })
 })
 
@@ -412,5 +418,19 @@ describe('tool metadata', () => {
     expect(ClickInput.safeParse({}).success).toBe(false)
     expect(ClickInput.safeParse({ n: 1, box: 1 }).success).toBe(false)
     expect(ClickInput.safeParse({ box: 1 }).success).toBe(true)
+  })
+})
+
+describe('which calls change something', () => {
+  it('counts every declared acting tool except opening an app', () => {
+    for (const name of Object.keys(COMPUTER_TOOL_INTENTS)) {
+      const acts = COMPUTER_TOOL_INTENTS[name] === 'act' && name !== 'computer_open_app'
+      expect(changesApps(name)).toBe(acts)
+    }
+    expect(changesApps('computer_open_url')).toBe(true)
+    expect(changesApps('computer_clipboard_set')).toBe(true)
+    expect(changesApps('computer_open_app')).toBe(false)
+    expect(changesApps('computer_snapshot')).toBe(false)
+    expect(changesApps('not_a_tool')).toBe(false)
   })
 })

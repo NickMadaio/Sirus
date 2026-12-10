@@ -1,4 +1,5 @@
-import type { ModelSummary, SystemMemory } from '@sirus/app-api'
+import type { MemoryModel, ModelSummary, SystemMemory } from '@sirus/app-api'
+import { rankOrder } from './rank-order.js'
 import { formatBytes } from '../state/selectors.js'
 
 /** The memory bar: how much of the model budget each group holds, in whole percents. */
@@ -71,8 +72,18 @@ export function fitHint(model: ModelSummary): FitHint | undefined {
     : { text: `${size} · needs ~${needs}, won't fit now`, fits: false }
 }
 
-/** Whether SIRUS may offer to unload this loaded model: only one it loaded itself. */
-export const canUnload = (owner: 'sirus' | 'other'): boolean => owner === 'sirus'
+/**
+ * Pure: loaded models with SIRUS's own and the one in use first, then the rest. The order
+ * within each group is kept, so the list does not shuffle between refreshes.
+ */
+export function orderLoaded(
+  models: readonly MemoryModel[],
+  inUse?: string,
+): readonly MemoryModel[] {
+  const rank = (model: MemoryModel): number =>
+    model.name === inUse ? 0 : model.owner === 'sirus' ? 1 : 2
+  return rankOrder(models, rank)
+}
 
 /** The owner as words for the list ("SIRUS" or "another app"). */
 export const ownerLabel = (owner: 'sirus' | 'other'): string =>

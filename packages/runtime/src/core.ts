@@ -108,11 +108,12 @@ export interface SirusCore {
   undo(turnId?: string): Promise<UndoResult>
   models(): Promise<ModelsReport>
   /**
-   * Unload one model that SIRUS itself loaded, now. Refused (a `validation` error marked as a
-   * conflict) when SIRUS did not load it, when it is not loaded, when a turn is running, or when
-   * the runtime has nothing to unload. It never touches any other model.
+   * Unload one model now. Refused (a `validation` error marked as a conflict) when it is not
+   * loaded, when a turn is running, or when the runtime has nothing to unload. A model SIRUS did
+   * not load is refused too, unless the user confirmed it (`confirmed: true`). Nothing in SIRUS
+   * sets that flag by itself. It never touches any other model.
    */
-  unloadModel(name: string): Promise<void>
+  unloadModel(name: string, options?: UnloadOptions): Promise<void>
   /** Total and available memory, the GPU budget, and every loaded model with who loaded it. */
   memoryStatus(): Promise<SystemMemory>
   /**
@@ -195,6 +196,8 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
   const active = createActiveTurns()
   const pending = createPendingAsks()
   let claimed: ReadonlySet<string> = new Set()
+  /** Unloads in progress: a turn cannot start while the runtime is dropping a model. */
+  let unloading = 0
   let listeners: readonly ((event: CoreEvent) => void)[] = []
 
   const emit = (event: CoreEvent): void => {
@@ -337,6 +340,7 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
       listProjects: () => listProjectsWithCounts(store, projectStore),
     },
     async startTurn(sessionId, rawOptions) {
+      if (unloading > 0) throw conflict('A model is being unloaded. Try again in a moment.')
       if (claimed.has(sessionId) || active.bySession(sessionId) !== undefined) {
         throw new SirusError('validation', 'This session already has a turn running.', {
           details: { conflict: true },
@@ -378,14 +382,22 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
         totalMemBytes: assembly.totalMemBytes,
         availableBytes: await assembly.availableMemBytes(),
       }),
-    unloadModel: (name) =>
-      unloadOwned({
-        provider: assembly.provider,
-        ownership,
-        busy: () => claimed.size > 0 || active.count() > 0,
-        name,
-        nowMs: assembly.clock.now(),
-      }),
+    unloadModel: async (name, options) => {
+      // Held from the first look to the runtime's answer, so a turn cannot start on the model.
+      unloading += 1
+      try {
+        await unloadModel({
+          provider: assembly.provider,
+          ownership,
+          busy: () => claimed.size > 0 || active.count() > 0,
+          name,
+          confirmed: options?.confirmed === true,
+          nowMs: assembly.clock.now(),
+        })
+      } finally {
+        unloading -= 1
+      }
+    },
     memoryStatus: () =>
       memoryStatus({
         provider: assembly.provider,
@@ -467,11 +479,18 @@ interface UnloadInput {
   /** Asked after the runtime was read, so a turn that began meanwhile still counts. */
   readonly busy: () => boolean
   readonly name: string
+  /** The user said yes to unloading a model another app loaded. */
+  readonly confirmed: boolean
   readonly nowMs: number
 }
 
-/** The checks, in order, before SIRUS asks the runtime to drop a model. Only its own. */
-async function unloadOwned(input: UnloadInput): Promise<void> {
+/** The user's own words on an unload: only they can unlock another app's model. */
+export interface UnloadOptions {
+  readonly confirmed?: boolean
+}
+
+/** The checks, in order, before SIRUS asks the runtime to drop a model. */
+async function unloadModel(input: UnloadInput): Promise<void> {
   const { provider, ownership, name } = input
   if (provider.kind !== 'ollama' || provider.unloadModel === undefined) {
     throw conflict('This runtime keeps nothing resident, so there is nothing to unload.')
@@ -479,8 +498,10 @@ async function unloadOwned(input: UnloadInput): Promise<void> {
   const loaded = await provider.loadedModels()
   ownership.observe(loaded, input.nowMs)
   if (!loaded.some((model) => model.name === name)) throw conflict(`${name} is not loaded.`)
-  if (!ownership.isOwned(name)) {
-    throw conflict(`SIRUS did not load ${name}, so it will not unload it.`)
+  if (!input.confirmed && !ownership.isOwned(name)) {
+    throw new SirusError('validation', `Another app loaded ${name}. Confirm to unload it.`, {
+      details: { conflict: true, needsConfirm: true },
+    })
   }
   if (input.busy()) {
     throw conflict(`A chat is still running, so ${name} was left loaded.`)

@@ -257,6 +257,16 @@ describe('mock unloadModel', () => {
     expect((await core.models()).find((m) => m.name === 'qwen3:32b')?.loaded).toBe(false)
     await expect(core.unloadModel('gemma3:12b')).rejects.toMatchObject({ status: 409 })
   })
+
+  it('unloads another app’s model only when confirmed', async () => {
+    const core = createMockCore({ speed: Infinity })
+    await expect(core.unloadModel('llama3.2:3b')).rejects.toMatchObject({
+      status: 409,
+      code: 'needs_confirm',
+    })
+    await core.unloadModel('llama3.2:3b', true)
+    expect((await core.models()).find((m) => m.name === 'llama3.2:3b')?.loaded).toBe(false)
+  })
 })
 
 describe('skills in the mock core', () => {

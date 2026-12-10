@@ -367,8 +367,8 @@ export function createFakeCore(): FakeCore {
     },
     undo: () => Promise.reject(new SirusError('unsupported', 'No undo in the fake core.')),
     models: () => Promise.resolve(models),
-    unloadModel: (name) => {
-      note('unloadModel', name)
+    unloadModel: (name, options) => {
+      note('unloadModel', ...(options === undefined ? [name] : [name, options]))
       return unloadError === undefined ? Promise.resolve() : Promise.reject(unloadError)
     },
     memoryStatus: () => Promise.resolve(memory),

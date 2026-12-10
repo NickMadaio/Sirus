@@ -136,7 +136,7 @@ export interface AppClient {
   /** Makes macOS forget SIRUS's grants so Grant starts clean (what "Reset and ask again" does). */
   resetComputerPermissions(): Promise<Out<'computerPermissionsReset'>>
   models(): Promise<Out<'models'>>
-  unloadModel(model: string): Promise<Out<'unloadModel'>>
+  unloadModel(model: string, confirmed?: boolean): Promise<Out<'unloadModel'>>
   /** Memory, the GPU budget, and every loaded model with who loaded it. */
   systemMemory(): Promise<Out<'systemMemory'>>
   /** Load an installed model if it fits. Rejects with 409 `wont_fit` when it would not. */
@@ -267,7 +267,8 @@ export function createAppClient(options: AppClientOptions): AppClient {
     requestComputerPermission: (kind) => call('computerPermissionRequest', { body: { kind } }),
     resetComputerPermissions: () => call('computerPermissionsReset'),
     models: () => call('models'),
-    unloadModel: (model) => call('unloadModel', { body: { model } }),
+    unloadModel: (model, confirmed) =>
+      call('unloadModel', { body: confirmed === true ? { model, confirmed } : { model } }),
     systemMemory: () => call('systemMemory'),
     loadModel: (body) => call('loadModel', { body }),
     pullInfo: () => call('pullInfo'),

@@ -347,15 +347,18 @@ export function createMockCore(options: MockOptions = {}): AppClient {
       settings: () => settings,
       installed: (name) => models.some((model) => model.name === name),
     }),
-    unloadModel: (name) =>
+    unloadModel: (name, confirmed) =>
       run(() => {
         const hit = models.find((model) => model.name === name)
-        if (hit?.loaded !== true || !hit.ownedBySirus) {
+        if (hit?.loaded === true && !hit.ownedBySirus && confirmed !== true) {
           throw new AppApiError(
-            'conflict',
-            `SIRUS did not load ${name}, so it will not unload it.`,
+            'needs_confirm',
+            `Another app loaded ${name}. Confirm to unload it.`,
             409,
           )
+        }
+        if (hit?.loaded !== true) {
+          throw new AppApiError('conflict', `${name} is not loaded.`, 409)
         }
         models = models.map((model) =>
           model.name === name ? { ...model, loaded: false, ownedBySirus: false } : model,

@@ -13,6 +13,7 @@ import { SKILL_META, SkillIcon } from './skill-meta.js'
 import { fitHeight, watchWidth } from './composer-grow.js'
 import { fitHint } from './memory-view.js'
 import { useModelLoad } from './use-model-load.js'
+import type { UnloadResult } from '../state/unload-result.js'
 import { usableSkills } from './skill-rules.js'
 import { optionId, SlashPopover } from './slash-popover.js'
 import { useSkillList, type LoadSkills } from './use-skill-list.js'
@@ -47,8 +48,8 @@ interface Props {
   readonly sessionId?: string | null
   /** Load a model that fits, from the model list. Absent where there is no core to ask. */
   readonly onLoadModel?: (name: string) => Promise<string | null>
-  /** Unload a model SIRUS loaded. Absent where there is no core to ask. */
-  readonly onUnloadModel?: (name: string) => Promise<string | null>
+  /** Unload a loaded model (another app's only once the user confirms). Absent where there is no core to ask. */
+  readonly onUnloadModel?: (name: string, confirmed?: boolean) => Promise<UnloadResult>
   /** The latest chat, offered on the empty home: Tab on an empty field opens it. */
   readonly resume?: Resume | undefined
 }
@@ -300,6 +301,8 @@ export function Composer({
           onLoad={onLoadModel === undefined ? undefined : modelLoad.start}
           onUnload={onUnloadModel === undefined ? undefined : modelUnload.start}
           unloading={modelUnload.loading}
+          confirmFor={modelUnload.confirmFor}
+          onConfirmShown={modelUnload.clearConfirm}
           loading={modelLoad.loading}
         />
       </div>
