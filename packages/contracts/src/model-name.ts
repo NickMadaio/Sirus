@@ -14,7 +14,7 @@ export const PullModelNameSchema = z
   .max(MAX_MODEL_NAME)
   .regex(
     /^[a-z0-9]+([._-][a-z0-9]+)*(:[A-Za-z0-9]+([._-][A-Za-z0-9]+)*)?$/,
-    'a model name like "name" or "name:tag"',
+    'a model name like "name" or "name:tag" (namespaced names such as user/model or hf.co/... are not supported yet)',
   )
 
 export type PullModelName = z.infer<typeof PullModelNameSchema>

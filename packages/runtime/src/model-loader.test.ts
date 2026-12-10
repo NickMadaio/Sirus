@@ -51,6 +51,9 @@ function setup(options: Options = {}) {
         ...state.loaded,
         {
           ...loadedModel(request.model, request.numCtx),
+          ...(options.sizeBytes === undefined
+            ? {}
+            : { sizeBytes: options.sizeBytes, vramBytes: options.sizeBytes }),
           expiresAt: new Date(NOW + 1_800_000).toISOString(),
         },
       ]
@@ -162,6 +165,38 @@ describe('model loader', () => {
     const first = t.loader.load('small:2b')
     await expect(t.loader.load('small:2b')).rejects.toMatchObject({ code: 'validation' })
     await first
+  })
+
+  it('serializes loads of different models: the second sees the first and is refused', async () => {
+    const t = setup({
+      installed: ['a:14b', 'b:14b'],
+      sizeBytes: 14 * GIB,
+      total: 32 * GIB,
+      available: 20 * GIB,
+    })
+    const results = await Promise.allSettled([
+      t.loader.load('a:14b', 2048),
+      t.loader.load('b:14b', 2048),
+    ])
+    expect(results[0].status).toBe('fulfilled')
+    expect(results[1]).toMatchObject({ status: 'rejected' })
+    const reason = (results[1] as PromiseRejectedResult).reason as WontFitError
+    expect(reason).toBeInstanceOf(WontFitError)
+    expect(reason.details).toMatchObject({ reason: 'wont_fit' })
+    expect(t.loads.map((entry) => entry.model)).toEqual(['a:14b'])
+    expect(t.ownership.isOwned('b:14b')).toBe(false)
+  })
+
+  it('keeps going after a failed load: the next one is not stuck behind it', async () => {
+    const t = setup()
+    await expect(t.loader.load('ghost:1b')).rejects.toBeDefined()
+    await expect(t.loader.load('small:2b')).resolves.toMatchObject({ status: 'loaded' })
+  })
+
+  it('reports the context the model is loaded at, not the one asked for', async () => {
+    const t = setup({ loaded: [loadedModel('small:2b', 8192)] })
+    const result = await t.loader.load('small:2b', 4096)
+    expect(result).toMatchObject({ status: 'already_loaded', numCtx: 8192 })
   })
 
   it('assesses without loading', async () => {

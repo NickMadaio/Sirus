@@ -30,9 +30,16 @@ interface Options {
   readonly available?: number
 }
 
+interface Room {
+  available: number
+}
+
 async function setup(options: Options) {
   const state = { loaded: options.loaded }
-  const loadModel = vi.fn((request: LoadRequest) => {
+  const signals: (AbortSignal | undefined)[] = []
+  const room: Room = { available: options.available ?? 40 * GIB }
+  const loadModel = vi.fn((request: LoadRequest, signal?: AbortSignal) => {
+    signals.push(signal)
     state.loaded = [
       ...state.loaded,
       {
@@ -58,9 +65,9 @@ async function setup(options: Options) {
   const t = await createTestCore({
     script: [],
     config: { allowColdLoad: false },
-    deps: { provider, availableMemBytes: () => Promise.resolve(options.available ?? 40 * GIB) },
+    deps: { provider, availableMemBytes: () => Promise.resolve(room.available) },
   })
-  return { ...t, state, loadModel, inner }
+  return { ...t, state, loadModel, inner, room, signals }
 }
 
 async function runOn(t: Awaited<ReturnType<typeof setup>>, ask: Ask, model = 'cold:2b') {
@@ -86,6 +93,32 @@ describe('a turn on a model that is not loaded', () => {
     expect((await t.core.memoryStatus()).loaded.find((m) => m.name === 'cold:2b')?.owner).toBe(
       'sirus',
     )
+    expect(finalOf(events).ending).toBe('answered')
+  })
+
+  it("passes the turn's cancel signal to the load", async () => {
+    const t = await setup({ loaded: [loadedModel('m:4b', 16384)] })
+    await runOn(t, answerWith('load'))
+    const [signal] = t.signals
+    expect(signal).toBeInstanceOf(AbortSignal)
+    expect(signal?.aborted).toBe(false)
+  })
+
+  it('says why a yes could not load, and carries on with the loaded model', async () => {
+    const t = await setup({ loaded: [loadedModel('m:4b', 16384)] })
+    const yesAfterRoomShrinks: Ask = (request, signal) => {
+      t.room.available = 2 * GIB
+      return answerWith('load')(request, signal)
+    }
+    const { events } = await runOn(t, yesAfterRoomShrinks)
+    const notes = events.flatMap((e) => (e.type === 'progress.note' ? [e.text] : []))
+    expect(
+      notes.some((text) =>
+        /Couldn't load cold:2b: needs ~.* GB, only .* (MB|GB) free now/.test(text),
+      ),
+    ).toBe(true)
+    expect(t.loadModel).not.toHaveBeenCalled()
+    expect(t.inner.requests().map((r) => r.model)).toEqual(['m:4b'])
     expect(finalOf(events).ending).toBe('answered')
   })
 

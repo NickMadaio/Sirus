@@ -1,9 +1,9 @@
-import type { LoadedModel, Question } from '@sirus/contracts'
+import { SirusError, type LoadedModel, type Question } from '@sirus/contracts'
 import { CANCEL_CHOICE_ID, KEEP_CHOICE_ID, LOAD_CHOICE_ID } from '@sirus/router'
 import { estimateColdLoadMs } from '@sirus/models'
 import { formatBytes } from './format-bytes.js'
 import type { ModelLoader, LoadAssessment } from './model-loader.js'
-import { wontFitError } from './model-loader.js'
+import { WontFitError, wontFitError } from './model-loader.js'
 import type { ColdOffer } from './orchestration.js'
 import {
   resolveTarget,
@@ -79,6 +79,19 @@ function wontFitQuestion(found: LoadAssessment, fallback: string, id: string): Q
   }
 }
 
+/** Why a yes could not load: a new refusal, in the user's terms, with the numbers when it did not fit. */
+function loadFailure(model: string, error: unknown): Error {
+  if (error instanceof WontFitError) {
+    return new Error(
+      `Couldn't load ${model}: needs ~${formatBytes(error.neededBytes)}, only ${formatBytes(error.roomBytes)} free now.`,
+    )
+  }
+  const reason = error instanceof Error ? error.message : String(error)
+  return error instanceof SirusError && error.code === 'cancelled'
+    ? error
+    : new Error(`Couldn't load ${model}: ${reason}`)
+}
+
 /**
  * The turn asked for a model that is not loaded. A model that fits is offered for loading (a yes
  * loads it through the loader, so it is SIRUS's); one that does not fit is explained and a loaded
@@ -98,8 +111,10 @@ export async function resolveColdBase(input: ColdBaseInput): Promise<ColdBase> {
     return { base: fallback, cold: { question, accept: () => Promise.resolve(fallback) } }
   }
   const question = loadQuestion(found, fallback?.info.name, input.questionId)
-  const accept = async (): Promise<TurnTarget> => {
-    await loader.load(model, targetInput.numCtx)
+  const accept = async (signal?: AbortSignal): Promise<TurnTarget> => {
+    await loader.load(model, targetInput.numCtx, signal).catch((error: unknown) => {
+      throw loadFailure(model, error)
+    })
     return loadedTarget(targetInput, model)
   }
   if (fallback !== undefined) return { base: fallback, cold: { question, accept } }

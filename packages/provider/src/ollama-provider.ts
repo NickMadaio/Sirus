@@ -1,4 +1,5 @@
 import {
+  LoadRequestSchema,
   SirusError,
   type ChatRequest,
   type IdGen,
@@ -79,9 +80,14 @@ export function createOllamaProvider(options: OllamaProviderOptions): ModelProvi
       return toModelDetails(name, await requestJson(call('/api/show', init, signal), OllamaShow))
     },
     async loadModel(load, signal) {
-      // 0 would unload, and a negative number other than -1 is not a keep-alive: refuse both.
-      if (load.keepAliveSeconds === 0 || load.keepAliveSeconds < -1) {
-        throw new SirusError('validation', 'A load needs a positive keep-alive, or -1 for forever.')
+      // One schema for every surface: 0 would unload, and a negative number other than -1 is not
+      // a keep-alive; the context must be in range too.
+      const checked = LoadRequestSchema.safeParse(load)
+      if (!checked.success) {
+        const detail = checked.error.issues.map(
+          (issue) => `${issue.path.join('.')}: ${issue.message}`,
+        )
+        throw new SirusError('validation', `A load needs a valid request (${detail.join('; ')}).`)
       }
       const init = {
         method: 'POST',

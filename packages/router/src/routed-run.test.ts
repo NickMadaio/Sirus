@@ -143,6 +143,27 @@ describe('the cold-model question', () => {
     expect(modelsRun(calls())).toEqual(['small:4b'])
   })
 
+  it('says why the yes could not be set up, and passes the turn signal to the offer', async () => {
+    const { run, calls } = scriptedRun([ending('answered')])
+    const controller = new AbortController()
+    const first = attemptOf('small:4b', choose('load'), controller.signal)
+    const seen: (AbortSignal | undefined)[] = []
+    const cold = {
+      ...offerTo('big:27b', 'cold'),
+      accept: (signal?: AbortSignal) => {
+        seen.push(signal)
+        return Promise.reject(new Error("Couldn't load big:27b: needs ~18 GB, only 4 GB free now"))
+      },
+    }
+    const events = await collect(runRouted(plan({ first, cold }), run))
+    expect(checkTurnStream(events)).toEqual([])
+    expect(seen).toEqual([controller.signal])
+    expect(modelsRun(calls())).toEqual(['small:4b'])
+    expect(
+      events.some((e) => e.type === 'progress.note' && e.text.includes('only 4 GB free now')),
+    ).toBe(true)
+  })
+
   it('ends as cancelled when the user cancels while the question is open', async () => {
     const controller = new AbortController()
     const cancelAsk: AnswerScript = () => {

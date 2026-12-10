@@ -1,8 +1,9 @@
 import { SetupStepSchema } from '@sirus/app-api'
+import { NumCtxSchema as SharedNumCtxSchema } from '@sirus/contracts'
 import { z } from 'zod'
 
-/** `--num-ctx`: a whole number of tokens, at least 512. */
-export const NumCtxSchema = z.coerce.number().int().min(512)
+/** `--num-ctx`: a whole number of tokens, 512 to 1048576. */
+export const NumCtxSchema = z.coerce.number().pipe(SharedNumCtxSchema)
 
 /** `--mode`: the user-facing names; `chat` means no tools at all. */
 export const ModeSchema = z

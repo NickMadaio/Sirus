@@ -1,16 +1,10 @@
 import { PullModelNameSchema } from '@sirus/contracts'
 import { availableMemoryBytes } from '@sirus/platform'
-import {
-  checkFit,
-  DEFAULT_KV_BYTES_PER_TOKEN,
-  estimateLoadBytes,
-  gpuBudgetBytes,
-} from '@sirus/provider'
-import { formatBytes } from '@sirus/runtime'
+import { defaultNumCtx, formatBytes, loadFit } from '@sirus/runtime'
 import { CliFailure } from '../cli-failure.js'
+import { NumCtxSchema } from '../options.js'
 import { findModel, type CommandContext } from './context.js'
 
-const DEFAULT_NUM_CTX = 8192
 /** How long a CLI load keeps the model: a short, finite time, never "forever". */
 const KEEP_ALIVE_SECONDS = 300
 
@@ -18,13 +12,13 @@ export interface LoadOptions {
   readonly numCtx?: string | undefined
 }
 
-function parseNumCtx(text: string | undefined): number {
-  if (text === undefined) return DEFAULT_NUM_CTX
-  const value = Number(text)
-  if (!Number.isInteger(value) || value < 256) {
-    throw new CliFailure('--num-ctx must be a whole number of tokens, at least 256.')
+function parseNumCtx(text: string | undefined): number | undefined {
+  if (text === undefined) return undefined
+  const parsed = NumCtxSchema.safeParse(text)
+  if (!parsed.success) {
+    throw new CliFailure('--num-ctx must be a whole number of tokens, from 512 to 1048576.')
   }
-  return value
+  return parsed.data
 }
 
 /** `sirus models load <name>`: load an installed model, only when it fits in memory. */
@@ -35,12 +29,13 @@ export async function modelsLoadCommand(
 ): Promise<void> {
   const load = ctx.provider.loadModel?.bind(ctx.provider)
   if (load === undefined) throw new CliFailure('This runtime does not load models on request.')
-  const numCtx = parseNumCtx(options.numCtx)
+  const asked = parseNumCtx(options.numCtx)
   const [roster, resident] = await Promise.all([
     ctx.provider.listModels(),
     ctx.provider.loadedModels(),
   ])
   const model = findModel(roster, name)
+  const numCtx = asked ?? defaultNumCtx(model)
   if (resident.some((entry) => entry.name === name)) {
     ctx.io.stdout(`${name} is already loaded.\n`)
     return
@@ -50,10 +45,11 @@ export async function modelsLoadCommand(
     exec: ctx.env.exec,
     freemem: ctx.env.freeMemBytes,
   })
-  const fit = checkFit({
-    neededBytes: estimateLoadBytes(model.sizeBytes, numCtx, DEFAULT_KV_BYTES_PER_TOKEN),
-    budgetBytes: gpuBudgetBytes(ctx.env.totalMemBytes),
-    loadedVramBytes: resident.reduce((sum, entry) => sum + entry.vramBytes, 0),
+  const fit = loadFit({
+    sizeBytes: model.sizeBytes,
+    numCtx,
+    resident,
+    totalMemBytes: ctx.env.totalMemBytes,
     availableBytes: available,
   })
   if (!fit.fits) {

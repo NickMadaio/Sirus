@@ -29,4 +29,11 @@ describe('PullModelNameSchema', () => {
   ])('rejects %s', (name) => {
     expect(PullModelNameSchema.safeParse(name).success).toBe(false)
   })
+
+  it('says namespaced names are not supported yet', () => {
+    const result = PullModelNameSchema.safeParse('user/model')
+    expect(result.success ? '' : result.error.issues[0]?.message).toMatch(
+      /user\/model.*hf\.co.*not supported yet/,
+    )
+  })
 })

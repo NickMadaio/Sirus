@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { ApprovalRequestSchema, ApprovalVerdictSchema } from './approval.js'
 import { ChatMessageSchema } from './chat-message.js'
 import { SirusErrorDataSchema } from './errors.js'
+import { LoadRequestSchema } from './load-request.js'
 import { LoadedModelSchema, ModelDetailsSchema, ModelInfoSchema } from './model-info.js'
 import { ModelProfileSchema } from './model-profile.js'
 import { AnswerSchema, QuestionSchema } from './question.js'
@@ -30,6 +31,7 @@ const CONTRACTS = {
   ApprovalRequest: ApprovalRequestSchema,
   ApprovalVerdict: ApprovalVerdictSchema,
   ChatMessage: ChatMessageSchema,
+  LoadRequest: LoadRequestSchema,
   LoadedModel: LoadedModelSchema,
   ModelDetails: ModelDetailsSchema,
   ModelInfo: ModelInfoSchema,

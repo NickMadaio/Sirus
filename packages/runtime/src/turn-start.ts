@@ -145,7 +145,10 @@ async function turnScope(ctx: StartContext, projectId: string): Promise<TurnScop
   })
 }
 
-/** The attempt a yes would run: a failure to set it up means the turn carries on as it was. */
+/**
+ * The attempt a yes would run. A failure to set it up is thrown: the routed run tells the user why
+ * and the turn carries on as it was.
+ */
 function offerFrom(
   offer: ColdOffer | undefined,
   attemptFor: (t: TurnTarget) => Promise<Attempt>,
@@ -158,7 +161,7 @@ function offerFrom(
   }
   return {
     question: offer.question,
-    accept: () => offer.accept().then(switchTo, () => undefined),
+    accept: (signal) => offer.accept(signal).then(switchTo),
     ...(offer.required === true ? { required: true } : {}),
   } satisfies Offer
 }
@@ -313,6 +316,7 @@ async function choose(
     numCtx: options.numCtx,
     ownership: ctx.ownership,
     roster: ctx.roster,
+    availableMemBytes: assembly.availableMemBytes,
   }
   // The router's look at the models and the model the turn would use do not depend on each other,
   // so they run side by side; both finish before either's failure is reported.

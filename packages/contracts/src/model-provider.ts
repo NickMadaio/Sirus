@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { ChatRequest } from './chat-request.js'
+import type { LoadRequest } from './load-request.js'
 import type { LoadedModel, ModelDetails, ModelInfo } from './model-info.js'
 import type { ProviderChunk } from './provider-chunk.js'
 
@@ -8,13 +9,6 @@ export interface PullProgress {
   readonly status: string
   readonly completedBytes?: number
   readonly totalBytes?: number
-}
-
-/** What to load: the model, the context it is loaded at, and how long to keep it (-1 forever). */
-export interface LoadRequest {
-  readonly model: string
-  readonly numCtx: number
-  readonly keepAliveSeconds: number
 }
 
 export const PROVIDER_KINDS = ['ollama', 'openai-compatible', 'cloud'] as const

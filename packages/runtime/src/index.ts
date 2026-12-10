@@ -59,6 +59,7 @@ export {
 } from './models-summary.js'
 export { LoadRefusedError } from './target.js'
 export { WontFitError, type LoadAssessment, type LoadResult } from './model-loader.js'
+export { loadFit, type LoadFitInput } from './load-fit.js'
 export { memoryStatus } from './memory-status.js'
 export { routeSkill, resolveSkill } from './skills.js'
 export {
@@ -67,7 +68,11 @@ export {
   type LoadGuardResult,
   type LoadRefusalReason,
 } from './load-guard.js'
-export { createDefaultProfile, type DefaultProfileInputs } from './default-profile.js'
+export {
+  createDefaultProfile,
+  defaultNumCtx,
+  type DefaultProfileInputs,
+} from './default-profile.js'
 export { exchangeMessages, historyBudgetChars, trimHistory } from './history.js'
 export { formatBytes } from './format-bytes.js'
 export {

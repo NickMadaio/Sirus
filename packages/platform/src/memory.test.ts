@@ -15,8 +15,23 @@ Pages occupied by compressor:             40000.
 `
 
 describe('parseVmStat', () => {
-  it('adds free, inactive, speculative and purgeable pages times the page size', () => {
-    expect(parseVmStat(VM_STAT)).toBe((10000 + 20000 + 5000 + 2000) * 16384)
+  it('adds free, inactive and speculative pages times the page size', () => {
+    expect(parseVmStat(VM_STAT)).toBe((10000 + 20000 + 5000) * 16384)
+  })
+
+  it('does not count purgeable pages again: they are already inside inactive or active', () => {
+    const real = `Mach Virtual Memory Statistics: (page size of 16384 bytes)
+Pages free:                                3612.
+Pages active:                            519880.
+Pages inactive:                          505391.
+Pages speculative:                         9514.
+Pages throttled:                              0.
+Pages wired down:                        156118.
+Pages purgeable:                          61203.
+"Translation faults":                1923346570.
+Pages occupied by compressor:            583009.
+`
+    expect(parseVmStat(real)).toBe((3612 + 505391 + 9514) * 16384)
   })
 
   it('falls back to 4096 bytes when no page size is stated', () => {
@@ -41,7 +56,7 @@ describe('availableMemoryBytes', () => {
       exec: exec(VM_STAT),
       freemem: () => 1,
     })
-    expect(bytes).toBe(37000 * 16384)
+    expect(bytes).toBe(35000 * 16384)
   })
 
   it('uses the OS free-memory figure elsewhere, without running anything', async () => {

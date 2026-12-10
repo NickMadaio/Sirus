@@ -387,6 +387,18 @@ describe('loadModel', () => {
     expect(fake.calls).toHaveLength(0)
   })
 
+  it.each([100, 2_000_000, 2048.5])(
+    'refuses a context of %s tokens before calling',
+    async (numCtx) => {
+      const fake = fakeFetch(() => jsonResponse({ done: true }))
+      const provider = createOllamaProvider({ baseUrl: BASE, fetch: fake.fetch })
+      await expect(
+        provider.loadModel?.({ model: 'm', numCtx, keepAliveSeconds: 60 }),
+      ).rejects.toMatchObject({ code: 'validation' })
+      expect(fake.calls).toHaveLength(0)
+    },
+  )
+
   it('reports a runtime that runs out of memory', async () => {
     const fake = fakeFetch(
       () => new Response('{"error":"model requires more system memory"}', { status: 500 }),

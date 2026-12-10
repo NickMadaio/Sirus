@@ -17,6 +17,7 @@ describe('buildJsonSchemas', () => {
       'ApprovalRequest',
       'ApprovalVerdict',
       'ChatMessage',
+      'LoadRequest',
       'LoadedModel',
       'ModelDetails',
       'ModelInfo',

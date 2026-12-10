@@ -43,6 +43,8 @@ export interface TargetInput {
   readonly ownership?: Ownership
   /** What is installed, kept for a short while; without it the runtime is asked every turn. */
   readonly roster?: RosterCache
+  /** Free memory now; when given, a load is also checked against it, as the loader does. */
+  readonly availableMemBytes?: () => Promise<number>
 }
 
 const installed = (input: TargetInput): Promise<readonly ModelInfo[]> =>
@@ -177,6 +179,7 @@ export async function resolveTarget(
   let notice: string | undefined
   if (provider.kind === 'ollama') {
     input.ownership?.observe(loaded, input.nowMs)
+    const availableBytes = await input.availableMemBytes?.()
     const safety = checkLoadSafety({
       info,
       numCtx,
@@ -184,6 +187,7 @@ export async function resolveTarget(
       roster: plan.roster,
       totalMemBytes: input.totalMemBytes,
       allowLoad: input.allowLoad,
+      ...(availableBytes === undefined ? {} : { availableBytes }),
       ...(input.ownership === undefined ? {} : { ownedBy: input.ownership.ownedNames() }),
     })
     if (!safety.proceed) {

@@ -30,8 +30,11 @@ export interface Attempt {
 /** A question that, answered yes, switches the turn to another attempt. */
 export interface Offer {
   readonly question: Question
-  /** The attempt to run on a yes; `undefined` if it cannot be set up now. */
-  accept(): Promise<Attempt | undefined>
+  /**
+   * The attempt to run on a yes; `undefined` if it cannot be set up now. A throw is reported to
+   * the user as a note with its message. `signal` is the turn's: cancelling the turn aborts it.
+   */
+  accept(signal?: AbortSignal): Promise<Attempt | undefined>
   /**
    * Nothing else can run: the turn's first attempt is only a stand-in. Anything but a yes that
    * works ends the turn instead of running it.
@@ -171,7 +174,14 @@ async function* putOffer(
     }
   }
   yield ctx.stamp({ type: 'turn.state', state: 'working' })
-  return { cancelled: false, attempt: accepted ? await offer.accept() : undefined }
+  if (!accepted) return { cancelled: false, attempt: undefined }
+  try {
+    return { cancelled: false, attempt: await offer.accept(signal) }
+  } catch (error) {
+    if (signal.aborted) return { cancelled: true }
+    yield note(ctx, error instanceof Error ? error.message : String(error))
+  }
+  return { cancelled: false, attempt: undefined }
 }
 
 function* cancelledEnd(ctx: Ctx): Generator<TurnEvent, void> {

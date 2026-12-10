@@ -7,6 +7,7 @@ import {
   loadedModel,
   modelInfo,
 } from '../testing/fakes.js'
+import { loadFit } from '@sirus/runtime'
 import type { LoadRequest, PullProgress } from '@sirus/contracts'
 
 const GIB = 1024 ** 3
@@ -50,8 +51,29 @@ describe('sirus models load', () => {
   it('loads an installed model with a finite keep-alive', async () => {
     const r = await exec(['models', 'load', 'small:1b'])
     expect(r.code).toBe(0)
-    expect(r.loads).toEqual([{ model: 'small:1b', numCtx: 8192, keepAliveSeconds: 300 }])
+    expect(r.loads).toEqual([{ model: 'small:1b', numCtx: 32768, keepAliveSeconds: 300 }])
     expect(r.out).toContain('Loaded small:1b')
+  })
+
+  it('uses the context asked for, within the shared range', async () => {
+    const r = await exec(['models', 'load', 'small:1b', '--num-ctx', '4096'])
+    expect(r.loads[0]?.numCtx).toBe(4096)
+    const bad = await exec(['models', 'load', 'small:1b', '--num-ctx', '2000000'])
+    expect(bad.code).not.toBe(0)
+    expect(bad.loads).toHaveLength(0)
+  })
+
+  it('decides the fit with the same function as the runtime loader', async () => {
+    const free = 3 * GIB
+    const fit = loadFit({
+      sizeBytes: 1 * GIB,
+      numCtx: 32768,
+      resident: [],
+      totalMemBytes: 32 * GIB,
+      availableBytes: free,
+    })
+    const r = await exec(['models', 'load', 'small:1b'], { free })
+    expect(r.loads.length === 1).toBe(fit.fits)
   })
 
   it('does nothing when it is already loaded', async () => {

@@ -1,12 +1,16 @@
 import type { ExecFn } from './types.js'
 
 const DEFAULT_PAGE_BYTES = 4096
-/** The pages macOS can hand to a new process without evicting anything in use. */
-const REUSABLE = /^Pages (free|inactive|speculative|purgeable):\s+(\d+)\./
+/**
+ * The pages macOS can hand to a new process without evicting anything in use. Purgeable pages are
+ * left out on purpose: they are a subset of the active and inactive pages, so adding them would
+ * count the same memory twice.
+ */
+const REUSABLE = /^Pages (free|inactive|speculative):\s+(\d+)\./
 
 /**
- * Memory a new process could get on macOS, from `vm_stat`: free + inactive + speculative +
- * purgeable pages, times the page size. `undefined` when the text is not `vm_stat` output.
+ * Memory a new process could get on macOS, from `vm_stat`: free + inactive + speculative
+ * pages, times the page size. `undefined` when the text is not `vm_stat` output.
  */
 export function parseVmStat(text: string): number | undefined {
   const sizeMatch = /page size of (\d+) bytes/.exec(text)

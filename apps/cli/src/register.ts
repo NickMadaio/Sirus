@@ -45,7 +45,10 @@ export function registerCommands(
     ?.command('load')
     .description('load an installed model into memory, if it fits')
     .argument('<model>', 'model name, as listed by "sirus models"')
-    .option('--num-ctx <tokens>', 'context window to load at (default 8192)')
+    .option(
+      '--num-ctx <tokens>',
+      'context window to load at (default: the tier default for the model)',
+    )
     .action(async (model: string, options: { numCtx?: string }, command: Command) => {
       await modelsLoadCommand(contextFor(command, io, makeEnv), model, options)
     })

@@ -1,16 +1,13 @@
 import { SirusError, type LoadedModel, type ModelInfo, type ModelProvider } from '@sirus/contracts'
 import { keepAliveFor, type Ownership, type ProfileStore } from '@sirus/models'
-import {
-  DEFAULT_KV_BYTES_PER_TOKEN,
-  checkFit,
-  estimateLoadBytes,
-  gpuBudgetBytes,
-  type FitResult,
-} from '@sirus/provider'
+import { checkFit, gpuBudgetBytes, type FitResult } from '@sirus/provider'
 import { formatBytes } from './format-bytes.js'
+import { loadFit } from './load-fit.js'
 import { readResident } from './memory-status.js'
 import type { RosterCache } from './roster-cache.js'
 import { planTarget, type TargetInput } from './target.js'
+
+export { loadFit, type LoadFitInput } from './load-fit.js'
 
 /** A load refused because it would not fit in memory. Nothing was loaded or unloaded. */
 export class WontFitError extends SirusError {
@@ -29,25 +26,6 @@ export class WontFitError extends SirusError {
   }
 }
 
-export interface LoadFitInput {
-  readonly sizeBytes: number
-  readonly numCtx: number
-  readonly resident: readonly LoadedModel[]
-  readonly totalMemBytes: number
-  readonly availableBytes: number
-}
-
-/** The memory a load would take and whether it fits right now. Pure. */
-export function loadFit(input: LoadFitInput): FitResult {
-  const needed = estimateLoadBytes(input.sizeBytes, input.numCtx, DEFAULT_KV_BYTES_PER_TOKEN)
-  return checkFit({
-    neededBytes: needed,
-    budgetBytes: gpuBudgetBytes(input.totalMemBytes),
-    loadedVramBytes: input.resident.reduce((sum, entry) => sum + entry.vramBytes, 0),
-    availableBytes: input.availableBytes,
-  })
-}
-
 export interface ModelLoaderDeps {
   readonly provider: ModelProvider
   readonly ownership: Ownership
@@ -64,6 +42,8 @@ export interface LoadAssessment {
   readonly info: ModelInfo
   readonly numCtx: number
   readonly alreadyLoaded: boolean
+  /** The context a loaded model is resident at; undefined when it is not loaded. */
+  readonly loadedNumCtx: number | undefined
   readonly neededBytes: number
   readonly fit: FitResult
   /** SIRUS-loaded models whose unloading would make it fit; empty when none would. */
@@ -129,6 +109,9 @@ export function wontFitError(found: LoadAssessment): WontFitError {
 export function createModelLoader(deps: ModelLoaderDeps): ModelLoader {
   const { provider, ownership } = deps
   let loading: ReadonlySet<string> = new Set()
+  // Every load runs behind this chain: assess, load and ownership claim are one step, so a second
+  // load always sees what the first one took before it checks the fit.
+  let queue: Promise<unknown> = Promise.resolve()
 
   const targetInput = (model: string, numCtx: number | undefined): TargetInput => ({
     provider,
@@ -167,6 +150,7 @@ export function createModelLoader(deps: ModelLoaderDeps): ModelLoader {
       info: plan.info,
       numCtx: plan.numCtx,
       alreadyLoaded: plan.hit !== undefined,
+      loadedNumCtx: plan.hit?.contextLength,
       neededBytes: needed,
       fit,
       unloadable,
@@ -179,7 +163,11 @@ export function createModelLoader(deps: ModelLoaderDeps): ModelLoader {
     }
     const found = await assess(model, numCtx)
     if (found.alreadyLoaded) {
-      return { model, numCtx: found.numCtx, status: 'already_loaded' } as const
+      return {
+        model,
+        numCtx: found.loadedNumCtx ?? found.numCtx,
+        status: 'already_loaded',
+      } as const
     }
     if (!found.fit.fits) {
       throw wontFitError(found)
@@ -205,8 +193,10 @@ export function createModelLoader(deps: ModelLoaderDeps): ModelLoader {
         })
       }
       loading = new Set([...loading, model])
+      const turn = queue.then(() => doLoad(model, numCtx, signal))
+      queue = turn.catch(() => undefined)
       try {
-        return await doLoad(model, numCtx, signal)
+        return await turn
       } finally {
         loading = new Set([...loading].filter((entry) => entry !== model))
       }

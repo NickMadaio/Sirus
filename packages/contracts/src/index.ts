@@ -77,7 +77,6 @@ export {
 export {
   PROVIDER_KINDS,
   ProviderKindSchema,
-  type LoadRequest,
   type ModelProvider,
   type PullProgress,
   type ProviderKind,
@@ -290,3 +289,10 @@ export {
   type SystemMemory,
 } from './system-memory.js'
 export { PullModelNameSchema, type PullModelName } from './model-name.js'
+export {
+  LoadRequestSchema,
+  NUM_CTX_MAX,
+  NUM_CTX_MIN,
+  NumCtxSchema,
+  type LoadRequest,
+} from './load-request.js'

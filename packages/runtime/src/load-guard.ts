@@ -1,6 +1,7 @@
 import type { LoadedModel, ModelInfo } from '@sirus/contracts'
 import { DEFAULT_KV_BYTES_PER_TOKEN, estimateLoadBytes, gpuBudgetBytes } from '@sirus/provider'
 import { planLoad, type LoadPlan } from '@sirus/models'
+import { loadFit } from './load-fit.js'
 import { formatBytes } from './format-bytes.js'
 
 export interface LoadGuardInput {
@@ -16,6 +17,8 @@ export interface LoadGuardInput {
   readonly loadMsPerGB?: number
   /** Models SIRUS itself loaded (see `createOwnership`); none when not given. */
   readonly ownedBy?: ReadonlySet<string>
+  /** Free memory right now; when known the load is also checked against it (see `loadFit`). */
+  readonly availableBytes?: number
 }
 
 /** Why a load was refused: it needs the caller's say-so, or it can never be allowed. */
@@ -91,6 +94,26 @@ export function planColdLoad(input: LoadGuardInput): LoadPlan {
   })
 }
 
+/** A refusal when the free memory cannot hold the load, by the loader's own fit check. */
+function memoryRefusal(input: LoadGuardInput): LoadGuardResult | undefined {
+  if (input.availableBytes === undefined) return undefined
+  const fit = loadFit({
+    sizeBytes: input.info.sizeBytes,
+    numCtx: input.numCtx,
+    // A model being reloaded frees its own memory first.
+    resident: input.loaded.filter((model) => model.name !== input.info.name),
+    totalMemBytes: input.totalMemBytes,
+    availableBytes: input.availableBytes,
+  })
+  if (fit.fits) return undefined
+  return {
+    proceed: false,
+    refusal: `${input.info.name} needs about ${formatBytes(fit.neededBytes)}, but only ${formatBytes(fit.roomBytes)} is free right now. Nothing was loaded.`,
+    overridable: false,
+    reason: 'not_allowed',
+  }
+}
+
 /**
  * The safety check before SIRUS touches a model on a shared runtime. A model
  * that is loaded at the requested context is used as is. A cold load, or a
@@ -114,6 +137,8 @@ export function checkLoadSafety(input: LoadGuardInput): LoadGuardResult {
     }
   }
   if (plan.wouldEvict.length > 0) return refuseEviction(input, plan.wouldEvict)
+  const tooBig = memoryRefusal(input)
+  if (tooBig !== undefined) return tooBig
   if (hit !== undefined) {
     return input.allowLoad
       ? { proceed: true, notice: `Reloading ${input.info.name} at ${String(input.numCtx)} tokens.` }
