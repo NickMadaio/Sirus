@@ -5,7 +5,6 @@ import type { ProbeOptions } from '@sirus/models'
 import { PROBE_VERSION, createProfileStore } from '@sirus/models'
 import { dataDirs } from '@sirus/runtime'
 import { describe, expect, it } from 'vitest'
-import { BUILTIN_MODEL, BUILTIN_MODEL_LOW_MEMORY } from './builtin-model.js'
 import { createSetupService } from './service.js'
 import {
   digestOf,
@@ -78,31 +77,25 @@ describe('setup service: models', () => {
     expect(result.starterSet?.label.toLowerCase()).toContain('example')
   })
 
-  it("offers SIRUS's built-in model, sized for the machine, until it is installed", async () => {
-    const big = await createSetupService(
+  it('has no built-in model: nothing named in the answer but suggestions and the orchestrator', async () => {
+    const result = await createSetupService(
       testDeps({ fetch: routedFetch(up), totalMemBytes: 16 * GIB }),
     ).models()
-    expect(big.builtin).toMatchObject({ name: BUILTIN_MODEL.name, installed: false, loaded: false })
-    expect(big.builtin?.approxGb).toBeGreaterThan(0)
-    const small = await createSetupService(
-      testDeps({ fetch: routedFetch(up), totalMemBytes: 8 * GIB }),
-    ).models()
-    expect(small.builtin?.name).toBe(BUILTIN_MODEL_LOW_MEMORY.name)
+    expect(Object.keys(result)).not.toContain('builtin')
   })
 
-  it('sees the built-in model once it is installed and loaded', async () => {
+  it('keeps suggesting models after some are installed, marking the installed ones', async () => {
     const result = await createSetupService(
       testDeps({
         fetch: routedFetch(up),
         totalMemBytes: 16 * GIB,
         createProvider: () =>
-          fakeProvider({
-            models: [modelInfo(BUILTIN_MODEL.name)],
-            loaded: [loadedModel(BUILTIN_MODEL.name)],
-          }),
+          fakeProvider({ models: [modelInfo('qwen3.5:4b')], loaded: [loadedModel('qwen3.5:4b')] }),
       }),
     ).models()
-    expect(result.builtin).toMatchObject({ installed: true, loaded: true })
+    const four = result.starterSet?.models.find((m) => m.name === 'qwen3.5:4b')
+    expect(four?.installed).toBe(true)
+    expect(result.starterSet?.models.some((m) => !m.installed)).toBe(true)
   })
 
   it("offers SIRUS's orchestrator (the 0.8b on every machine) until installed", async () => {
@@ -141,7 +134,7 @@ describe('setup service: models', () => {
     expect(by['a:1b']).toMatchObject({ loaded: true, probe: 'idle', embedding: false })
     expect(by['b:3b']).toMatchObject({ loaded: false, probe: 'probed' })
     expect(by['embed:s']?.embedding).toBe(true)
-    expect(result.starterSet).toBeUndefined()
+    expect(result.starterSet?.models.map((m) => m.installed)).toContain(false)
   })
 
   it('switches to a detected runtime and saves it', async () => {

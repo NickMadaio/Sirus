@@ -23,6 +23,7 @@ import type {
   WebApi,
 } from './settings-sections/types.js'
 import type { OrchestratorApi } from './settings-sections/orchestrator.js'
+import type { SuggestedApi } from './settings-sections/suggested.js'
 import { SettingsSaveBar } from './settings-savebar.js'
 import { useEscape, useInertSiblings } from './settings-shell.js'
 
@@ -51,6 +52,8 @@ interface Props {
   readonly modelsApi?: ModelsApi
   /** The orchestrator's decision model, from the core. */
   readonly orchestratorApi?: OrchestratorApi
+  /** The suggested models, from the core. */
+  readonly suggestedApi?: SuggestedApi
 }
 
 /** Screen viewing went from off to on with this save. */
@@ -218,6 +221,7 @@ export function SettingsPage(props: Props) {
               permissionsApi={props.permissionsApi}
               modelsApi={props.modelsApi}
               orchestratorApi={props.orchestratorApi}
+              suggestedApi={props.suggestedApi}
               onOpenBrain={
                 onOpenBrain === undefined
                   ? undefined

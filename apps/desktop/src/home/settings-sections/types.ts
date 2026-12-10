@@ -1,4 +1,5 @@
 import type { OrchestratorApi } from './orchestrator.js'
+import type { SuggestedApi } from './suggested.js'
 import type { PermissionsApi } from '../../permissions/types.js'
 import type {
   AppClient,
@@ -80,4 +81,6 @@ export interface SectionProps {
   readonly modelsApi?: ModelsApi | undefined
   /** The orchestrator's decision model. Absent where there is no core to ask. */
   readonly orchestratorApi?: OrchestratorApi | undefined
+  /** The suggested models and their downloads. Absent where there is no core to ask. */
+  readonly suggestedApi?: SuggestedApi | undefined
 }

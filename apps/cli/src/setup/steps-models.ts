@@ -48,9 +48,9 @@ function printHelp(ctx: StepContext, data: SetupModels): void {
     for (const [index, step] of data.install.steps.entries()) say(`  ${String(index + 1)}. ${step}`)
     say(`  ${data.install.url}`)
   }
-  if (data.starterSet !== undefined) {
+  if (data.starterSet !== undefined && data.models.length === 0) {
     say('')
-    say(style.bold(`Example starter set for ${String(data.starterSet.memoryGb)} GB of memory`))
+    say(style.bold(`Suggested models for ${String(data.starterSet.memoryGb)} GB of memory`))
     say(style.dim(data.starterSet.label))
     for (const model of data.starterSet.models) {
       say(`  ${model.pullCommand}   (about ${String(model.approxGb)} GB, ${model.note})`)

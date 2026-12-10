@@ -2,85 +2,94 @@ import type { StarterModel, StarterSet } from '@sirus/app-api'
 
 const GIB = 1024 ** 3
 
-type Pick = Omit<StarterModel, 'pullCommand'>
-
-interface Tier {
-  /** The set applies from this much total memory (in GB) up to the next tier. */
-  readonly fromGb: number
-  readonly models: readonly Pick[]
-}
-
-const TINY: Pick = {
-  name: 'llama3.2:1b',
-  approxGb: 1.3,
-  role: 'small',
-  note: 'Quick answers on a small machine.',
-}
-const SMALL: Pick = {
-  name: 'llama3.2:3b',
-  approxGb: 2,
-  role: 'small',
-  note: 'Fast; good for routing and short answers.',
-}
-
-const PHI: Pick = {
-  name: 'phi4:14b',
-  approxGb: 9.1,
-  role: 'standard',
-  note: 'Strong reasoning for its size.',
-}
-const MISTRAL_SMALL: Pick = {
-  name: 'mistral-small3.2:24b',
-  approxGb: 15,
-  role: 'standard',
-  note: 'A strong worker for harder problems.',
-}
-
-const SMALLEST_TIER: Tier = { fromGb: 0, models: [TINY] }
+/** A suggestion before it is judged against this machine. */
+export type Suggestion = Pick<StarterModel, 'name' | 'approxGb' | 'role' | 'kind' | 'note'>
 
 /**
- * Example starter models by how much memory the machine has. This is illustration only: the
- * names are public models from the Ollama library that fit the tier, and the catalogue changes,
- * so the screen says "example". A set never takes more than about 60% of the machine's memory,
- * so the system and other apps keep room. Nothing here is downloaded by SIRUS.
+ * The suggested models, smallest first within each kind. The names are public models from the
+ * Ollama library; the catalogue changes, so the screen says "example". They live here and nowhere
+ * else. Nothing is downloaded until the user clicks "Get it".
  */
-export const STARTER_TIERS: readonly Tier[] = [
-  SMALLEST_TIER,
-  { fromGb: 8, models: [SMALL] },
+export const SUGGESTIONS: readonly Suggestion[] = [
   {
-    fromGb: 12,
-    models: [
-      SMALL,
-      { name: 'llama3.1:8b', approxGb: 4.9, role: 'standard', note: 'A capable all-rounder.' },
-    ],
+    name: 'qwen3.5:2b',
+    approxGb: 2.7,
+    role: 'small',
+    kind: 'chat',
+    note: 'Quick answers and simple tasks on a small machine.',
   },
   {
-    fromGb: 16,
-    models: [
-      SMALL,
-      { name: 'mistral-nemo:12b', approxGb: 7.1, role: 'standard', note: 'A mid-size worker.' },
-    ],
+    name: 'qwen3.5:4b',
+    approxGb: 3.4,
+    role: 'small',
+    kind: 'chat',
+    note: 'A good everyday model for most laptops.',
   },
-  { fromGb: 24, models: [SMALL, PHI] },
-  { fromGb: 32, models: [SMALL, { ...MISTRAL_SMALL, role: 'large' }] },
-  { fromGb: 48, models: [SMALL, PHI, { ...MISTRAL_SMALL, role: 'large' }] },
   {
-    fromGb: 128,
-    models: [
-      SMALL,
-      MISTRAL_SMALL,
-      {
-        name: 'llama3.3:70b',
-        approxGb: 43,
-        role: 'large',
-        note: 'The biggest option here; it needs room.',
-      },
-    ],
+    name: 'qwen3.5:9b',
+    approxGb: 6.6,
+    role: 'standard',
+    kind: 'chat',
+    note: 'A strong all-rounder: research, writing and tools.',
+  },
+  {
+    name: 'qwen3.5:27b',
+    approxGb: 17,
+    role: 'large',
+    kind: 'chat',
+    note: 'Harder problems that need more thinking.',
+  },
+  {
+    name: 'llama3.3:70b',
+    approxGb: 43,
+    role: 'large',
+    kind: 'chat',
+    note: 'The biggest option here; it needs room.',
+  },
+  {
+    name: 'qwen2.5-coder:7b',
+    approxGb: 4.7,
+    role: 'standard',
+    kind: 'coder',
+    note: 'Writing and fixing code.',
+  },
+  {
+    name: 'qwen2.5-coder:14b',
+    approxGb: 9,
+    role: 'standard',
+    kind: 'coder',
+    note: 'A sharper coder for bigger changes.',
+  },
+  {
+    name: 'qwen3-coder:30b',
+    approxGb: 19,
+    role: 'large',
+    kind: 'coder',
+    note: 'The strongest coder here.',
+  },
+  {
+    name: 'qwen3-vl:4b',
+    approxGb: 3.3,
+    role: 'small',
+    kind: 'vision',
+    note: 'Reads screenshots and images.',
+  },
+  {
+    name: 'qwen3-vl:8b',
+    approxGb: 6.1,
+    role: 'standard',
+    kind: 'vision',
+    note: 'Reads images more carefully.',
   },
 ]
 
+/** A suggestion may take at most this share of the machine's memory; the rest stays free. */
+const MAX_SHARE = 0.6
+/** Up to this share it is "comfortable"; above it, a tight fit. */
+const COMFORT_SHARE = 0.4
+
 export const STARTER_LABEL =
-  'An example starter set for this much memory. Pick your own if you prefer: the catalogue changes.'
+  'Example suggestions for this much memory. Any model from the Ollama library works: the catalogue changes.'
 
 /** Install help when no runtime answered. */
 export const OLLAMA_INSTALL = {
@@ -93,18 +102,26 @@ export const OLLAMA_INSTALL = {
   ],
 } as const
 
-function tierFor(memoryGb: number): Tier {
-  return STARTER_TIERS.findLast((tier) => tier.fromGb <= memoryGb) ?? SMALLEST_TIER
-}
-
-/** The example starter set for a machine with `totalMemBytes` of memory. */
-export function starterSetFor(totalMemBytes: number): StarterSet {
+/**
+ * The suggested models for a machine with `totalMemBytes` of memory: what fits in about 60% of
+ * it (the smallest one when nothing does), each marked comfortable or tight, and installed when
+ * its name is in `installed`.
+ */
+export function starterSetFor(
+  totalMemBytes: number,
+  installed: readonly string[] = [],
+): StarterSet {
   const memoryGb = Math.round((totalMemBytes / GIB) * 10) / 10
+  const fitting = SUGGESTIONS.filter((model) => model.approxGb <= memoryGb * MAX_SHARE)
+  const [smallest] = SUGGESTIONS
+  const shown = fitting.length > 0 || smallest === undefined ? fitting : [smallest]
   return {
     memoryGb,
     label: STARTER_LABEL,
-    models: tierFor(memoryGb).models.map((model) => ({
+    models: shown.map((model) => ({
       ...model,
+      fit: model.approxGb <= memoryGb * COMFORT_SHARE ? 'comfortable' : 'tight',
+      installed: installed.includes(model.name),
       pullCommand: `ollama pull ${model.name}`,
     })),
   }

@@ -37,27 +37,47 @@ interface State {
   readonly runtimeUp: boolean
 }
 
-const STARTER: SetupModels['starterSet'] = {
+type MockSuggestion = Omit<NonNullable<SetupModels['starterSet']>['models'][number], 'installed'>
+
+const suggestion = (
+  name: string,
+  approxGb: number,
+  kind: MockSuggestion['kind'],
+  note: string,
+  fit: MockSuggestion['fit'] = 'comfortable',
+): MockSuggestion => ({
+  name,
+  approxGb,
+  role: approxGb > 8 ? 'large' : approxGb > 4 ? 'standard' : 'small',
+  kind,
+  note,
+  fit,
+  pullCommand: `ollama pull ${name}`,
+})
+
+/** Example suggestions for the mock's 16 GB machine; the mock core's pull marks one installed. */
+const MOCK_SUGGESTIONS: readonly MockSuggestion[] = [
+  suggestion('qwen3.5:2b', 2.7, 'chat', 'Quick answers and simple tasks on a small machine.'),
+  suggestion('qwen3.5:4b', 3.4, 'chat', 'A good everyday model for most laptops.'),
+  suggestion(
+    'qwen3.5:9b',
+    6.6,
+    'chat',
+    'A strong all-rounder: research, writing and tools.',
+    'tight',
+  ),
+  suggestion('qwen2.5-coder:7b', 4.7, 'coder', 'Writing and fixing code.'),
+  suggestion('qwen3-vl:4b', 3.3, 'vision', 'Reads screenshots and images.'),
+]
+
+const starterSet = (
+  isInstalled: (name: string) => boolean,
+): NonNullable<SetupModels['starterSet']> => ({
   memoryGb: 16,
   label:
-    'An example starter set for this much memory. Pick your own if you prefer: the catalogue changes.',
-  models: [
-    {
-      name: 'llama3.2:3b',
-      approxGb: 2,
-      role: 'small',
-      note: 'Fast; good for short answers.',
-      pullCommand: 'ollama pull llama3.2:3b',
-    },
-    {
-      name: 'mistral-nemo:12b',
-      approxGb: 7.1,
-      role: 'standard',
-      note: 'A mid-size worker.',
-      pullCommand: 'ollama pull mistral-nemo:12b',
-    },
-  ],
-}
+    'Example suggestions for this much memory. Any model from the Ollama library works: the catalogue changes.',
+  models: MOCK_SUGGESTIONS.map((model) => ({ ...model, installed: isInstalled(model.name) })),
+})
 
 /** What the mock's brain search finds: a brain another app made, and a plain notes folder. */
 const SAMPLE_BRAINS: SetupBrainFind['candidates'] = [
@@ -97,8 +117,6 @@ function modelRow(model: ModelSummary, probed: readonly string[]): SetupModel {
         }),
   }
 }
-
-const MOCK_BUILTIN = 'qwen3.5:2b'
 
 /** The setup half of the mock core: in memory, no network, same shapes as the real routes. */
 export function createMockSetup(
@@ -148,13 +166,6 @@ export function createMockSetup(
     ],
     ...(state.runtimeUp
       ? {
-          builtin: {
-            name: MOCK_BUILTIN,
-            approxGb: 2.7,
-            numCtx: 8192,
-            installed: isInstalled(MOCK_BUILTIN),
-            loaded: false,
-          },
           orchestrator: {
             ...MOCK_DECISION_MODEL,
             installed: isInstalled(MOCK_DECISION_MODEL.name),
@@ -166,9 +177,7 @@ export function createMockSetup(
         ? SEED_MODELS.map((m) => modelRow(m, state.probed))
         : [],
     ...(state.runtimeUp
-      ? mode === 'no-models'
-        ? { starterSet: STARTER }
-        : {}
+      ? { starterSet: starterSet(isInstalled) }
       : {
           install: {
             name: 'Ollama',

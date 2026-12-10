@@ -8,10 +8,9 @@ export interface DecisionModelInfo {
 
 /**
  * The decision models SIRUS offers, from Ollama's library. The tags live here and nowhere else.
- * The small one is the default on every machine; the 4b is only an opt-in choice in settings.
+ * The 0.8b is the only one SIRUS offers, on every machine; a `decisionModel` setting can name another.
  */
 export const DECISION_MODEL_SMALL: DecisionModelInfo = { name: 'tev1:0.8b', approxMb: 830 }
-export const DECISION_MODEL_LARGE: DecisionModelInfo = { name: 'tev1:4b', approxMb: 4400 }
 
 /** Every tag of a decision model family: these answer questions and are never chat candidates. */
 export const DECISION_FAMILIES = ['tev1', 'nimble', 'clef'] as const
@@ -36,10 +35,7 @@ export function isDecisionModel(name: string, configured?: string): boolean {
 export function decisionModelFor(override?: string): DecisionModelInfo {
   const chosen = DecisionModelNameSchema.safeParse(override?.trim())
   if (!chosen.success) return DECISION_MODEL_SMALL
-  return (
-    [DECISION_MODEL_SMALL, DECISION_MODEL_LARGE].find((m) => m.name === chosen.data) ?? {
-      name: chosen.data,
-      approxMb: 0,
-    }
-  )
+  return chosen.data === DECISION_MODEL_SMALL.name
+    ? DECISION_MODEL_SMALL
+    : { name: chosen.data, approxMb: 0 }
 }

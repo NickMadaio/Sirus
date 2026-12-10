@@ -131,14 +131,13 @@ export async function resolveColdBase(input: ColdBaseInput): Promise<ColdBase> {
 }
 
 export interface StarterBaseInput extends Omit<ColdBaseInput, 'refused'> {
-  /** The model the user assigned to this turn's role, and SIRUS's built-in model. */
+  /** The model the user assigned to this turn's role. */
   readonly roleModel: string | undefined
-  readonly builtinModel: string | undefined
 }
 
 /**
  * The turn named no model and none is loaded: pick one that is installed and fits (the role's
- * model, the built-in model, else the smallest) and offer to load it. A turn the user allowed to
+ * model, else the smallest) and offer to load it. A turn the user allowed to
  * load on its own just runs on it. With nothing that fits, the error says what to do.
  */
 export async function resolveStarterBase(
@@ -149,7 +148,6 @@ export async function resolveStarterBase(
   const chosen = await chooseStarter({
     roster,
     roleModel: input.roleModel,
-    builtinModel: input.builtinModel,
     isChatModel: input.isChatModel,
     assess: (name) => loader.assess(name, targetInput.numCtx),
   })

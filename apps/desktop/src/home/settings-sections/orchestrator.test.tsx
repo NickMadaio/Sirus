@@ -18,10 +18,6 @@ const missing: OrchestratorInfo = {
   model: 'tev1:0.8b',
   approxMb: 830,
   installed: false,
-  choices: [
-    { name: 'tev1:0.8b', approxMb: 830 },
-    { name: 'tev1:4b', approxMb: 4400 },
-  ],
 }
 const installed: OrchestratorInfo = { ...missing, installed: true, enabled: true }
 
@@ -173,18 +169,10 @@ describe('OrchestratorSection', () => {
     expect((await screen.findByRole('note')).textContent).toContain('not enough free memory')
   })
 
-  it('offers the 4b as a choice only, and clears it to go back to the default', async () => {
-    const { onChange } = draw(apiFor(missing))
-    const large = await screen.findByRole<HTMLInputElement>('radio', { name: /tev1:4b/ })
-    expect(screen.getByRole<HTMLInputElement>('radio', { name: /tev1:0\.8b/ }).checked).toBe(true)
-    fireEvent.click(large)
-    expect(onChange).toHaveBeenCalledWith({ ...settings, decisionModel: 'tev1:4b' })
-  })
-
-  it('returns to the default model by dropping the choice', async () => {
-    const { onChange } = draw(apiFor(missing), { ...settings, decisionModel: 'tev1:4b' })
-    const small = await screen.findByRole<HTMLInputElement>('radio', { name: /tev1:0\.8b/ })
-    fireEvent.click(small)
-    expect(onChange).toHaveBeenCalledWith(settings)
+  it('offers no choice of decision model: no 4b, no radio group', async () => {
+    draw(apiFor(missing))
+    await screen.findByText('tev1:0.8b')
+    expect(screen.queryByRole('radiogroup')).toBeNull()
+    expect(screen.queryByText(/tev1:4b/)).toBeNull()
   })
 })

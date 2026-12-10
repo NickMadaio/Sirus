@@ -204,7 +204,7 @@ describe('orchestrator on: the cold-model question', () => {
     expect(modelsCalled(t)).toEqual(['mid:9b'])
   })
 
-  it('falls back to the loaded model when the built-in small model is not installed', async () => {
+  it('falls back to the loaded model when the small role model is not installed', async () => {
     const { t, started, events } = await run(
       {
         script: [say(ROUTER_ANSWER), say('Done.')],
@@ -219,7 +219,7 @@ describe('orchestrator on: the cold-model question', () => {
     expect(finalOf(events).ending).toBe('answered')
   })
 
-  it('with nothing loaded and no model named, says so plainly (not a missing built-in model)', async () => {
+  it('with nothing loaded and no model named, says so plainly (not a missing small-role model)', async () => {
     await expect(
       run(
         {

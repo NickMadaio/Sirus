@@ -17,17 +17,6 @@ export { defaultSettings }
  */
 export const defaultWorkspace = (home: string): string => join(home, 'SIRUS Workspace')
 
-/** The role assignments, with the built-in model as the small role when nobody chose one. */
-function withBuiltinRole(
-  roles: Settings['roles'],
-  builtin: string | undefined,
-): { roles?: NonNullable<Settings['roles']> } {
-  if (roles?.small !== undefined || builtin === undefined) {
-    return roles === undefined ? {} : { roles }
-  }
-  return { roles: { ...roles, small: builtin } }
-}
-
 /**
  * Settings plus the environment (API keys never go in the settings file) as core config. `home`
  * is the user's home folder, passed in so tests never touch the real one.
@@ -37,8 +26,6 @@ export function toCoreConfig(
   dataDir: string,
   env: Env,
   home: string,
-  /** SIRUS's built-in model: the small role's pick unless the user assigned one. */
-  builtinModel?: string,
   /** The decision model that routes in orchestrator mode (Ollama only). */
   decisionModel?: string,
 ): SirusCoreConfigInput {
@@ -80,7 +67,7 @@ export function toCoreConfig(
     ...(decisionModel === undefined || settings.runtime.kind !== 'ollama'
       ? {}
       : { decision: { model: decisionModel, warm: settings.orchestrator !== false } }),
-    ...withBuiltinRole(settings.roles, builtinModel),
+    ...(settings.roles === undefined ? {} : { roles: settings.roles }),
     ...(settings.routerPolicy === undefined ? {} : { routerPolicy: settings.routerPolicy }),
   }
 }

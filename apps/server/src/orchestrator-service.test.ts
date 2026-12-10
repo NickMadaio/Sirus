@@ -97,10 +97,12 @@ describe('the orchestrator service', () => {
     expect(other.ok).toBe(false)
   })
 
-  it('offers the 0.8b on every machine, and the 4b only when it is chosen', async () => {
-    expect((await serviceWith(base, []).info()).model).toBe('tev1:0.8b')
-    const big = await serviceWith({ ...base, decisionModel: 'tev1:4b' }, ['tev1:4b']).info()
-    expect(big).toMatchObject({ model: 'tev1:4b', approxMb: 4400 })
+  it('offers only the 0.8b (no choices), and honours a hand-set override', async () => {
+    const info = await serviceWith(base, []).info()
+    expect(info.model).toBe('tev1:0.8b')
+    expect(info).not.toHaveProperty('choices')
+    const own = await serviceWith({ ...base, decisionModel: 'tev1:4b' }, ['tev1:4b']).info()
+    expect(own).toMatchObject({ model: 'tev1:4b', approxMb: 0 })
   })
 
   it('never uses a cloud model, even from a hand-edited settings file', async () => {

@@ -1,7 +1,7 @@
 import type { AppClient, OrchestratorOffer, PullInfo } from '@sirus/app-api'
 import { useState } from 'preact/hooks'
 import { getLabel } from '../home/settings-sections/orchestrator-view.js'
-import { watchPull } from './builtin-flow.js'
+import { watchPull } from './pull-flow.js'
 import { PullProgress } from './PullProgress.js'
 
 const POLL_MS = 700

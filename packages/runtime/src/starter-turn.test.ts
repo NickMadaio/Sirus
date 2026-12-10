@@ -82,13 +82,13 @@ describe('a chat with nothing loaded and no model named', () => {
     expect(finalOf(events).ending).toBe('cancelled')
   })
 
-  it("prefers the chat role's model (small; the built-in by default) over a smaller one", async () => {
+  it("prefers the chat role's model (small) over a smaller one", async () => {
     const t = await setup({
-      models: [small('tiny:1b', 1), small('builtin:2b', 2.7)],
-      config: { roles: { small: 'builtin:2b' } },
+      models: [small('tiny:1b', 1), small('pick:2b', 2.7)],
+      config: { roles: { small: 'pick:2b' } },
     })
     const events = await chat(t, answerWith('load'))
-    expect(questions(events)[0]?.prompt).toMatch(/Load builtin:2b\?/)
+    expect(questions(events)[0]?.prompt).toMatch(/Load pick:2b\?/)
   })
 
   it('skips a model that does not fit for one that does', async () => {
@@ -112,7 +112,7 @@ describe('a chat with nothing loaded and no model named', () => {
     const t = await setup({ models: [small('huge:70b', 60)] })
     const session = await t.core.sessions.create()
     await expect(t.core.startTurn(session.id, { text: 'hi' })).rejects.toThrow(
-      /No model fits in memory right now.*Settings › Setup/,
+      /No model fits in memory right now.*Suggested models/,
     )
     expect(t.loadModel).not.toHaveBeenCalled()
   })

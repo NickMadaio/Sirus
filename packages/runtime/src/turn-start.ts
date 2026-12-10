@@ -391,7 +391,6 @@ async function coldStart(
       questionId: ctx.assembly.idGen.next('question'),
       isChatModel: async (name) => !(await ctx.roster.show(name)).capabilities.embedding,
       roleModel: ctx.routing.roles?.[role],
-      builtinModel: ctx.routing.roles?.small,
     })
   }
   const asksToLoad =

@@ -12,7 +12,6 @@ export {
 export { MIN_OLLAMA_VERSION, atLeast, decisionSupport, parseVersion } from './ollama-version.js'
 export {
   DECISION_FAMILIES,
-  DECISION_MODEL_LARGE,
   DECISION_MODEL_SMALL,
   DecisionModelNameSchema,
   decisionModelFor,

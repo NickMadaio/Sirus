@@ -1,18 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import {
-  DECISION_MODEL_LARGE,
-  DecisionModelNameSchema,
-  decisionModelFor,
-  isDecisionModel,
-} from './models.js'
+import { DecisionModelNameSchema, decisionModelFor, isDecisionModel } from './models.js'
 
 describe('decisionModelFor', () => {
   it('is the 0.8b by default, on every machine', () => {
     expect(decisionModelFor().name).toBe('tev1:0.8b')
     expect(decisionModelFor('  ').name).toBe('tev1:0.8b')
   })
-  it('offers the 4b only when it is chosen', () => {
-    expect(decisionModelFor('tev1:4b')).toEqual(DECISION_MODEL_LARGE)
+  it('has no larger decision model of its own: another tag is only a user choice, size unknown', () => {
+    expect(decisionModelFor('tev1:4b')).toEqual({ name: 'tev1:4b', approxMb: 0 })
   })
   it('lets the user choose another local model', () => {
     expect(decisionModelFor(' nimble ')).toEqual({ name: 'nimble', approxMb: 0 })

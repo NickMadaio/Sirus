@@ -87,20 +87,14 @@ describe('SetupFlow', () => {
     expect(screen.queryByText('Installed models')).toBeNull()
   })
 
-  it('suggests an example starter set, with copyable commands and no download', async () => {
-    await draw('no-models')
-    expect(await screen.findByText(/Example starter set for 16 GB/)).toBeTruthy()
-    expect(screen.getByText('ollama pull llama3.2:3b')).toBeTruthy()
-    expect(screen.getByText(/never downloads a model on its own/)).toBeTruthy()
-    const write = vi.fn(() => Promise.resolve())
-    Object.defineProperty(globalThis.navigator, 'clipboard', {
-      value: { writeText: write },
-      configurable: true,
-    })
-    const [copy] = screen.getAllByRole('button', { name: 'Copy command' })
-    if (copy === undefined) throw new Error('no copy button')
-    fireEvent.click(copy)
-    expect(write).toHaveBeenCalledWith('ollama pull llama3.2:3b')
+  it('shows Suggested models with a Get it button and downloads nothing until clicked', async () => {
+    const { client } = await draw('no-models')
+    expect(await screen.findByText('Suggested models')).toBeTruthy()
+    expect(screen.getByText('qwen3.5:4b')).toBeTruthy()
+    expect(screen.queryByText(/SIRUS's built-in model/)).toBeNull()
+    expect(await client.pullInfo()).toMatchObject({ status: 'idle' })
+    fireEvent.click(screen.getByRole('button', { name: 'Get qwen3.5:4b' }))
+    expect(await screen.findByRole('button', { name: 'Cancel' })).toBeTruthy()
   })
 
   it('asks before loading a model that is not loaded, then probes it', async () => {

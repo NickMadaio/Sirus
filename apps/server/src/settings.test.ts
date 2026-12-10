@@ -248,30 +248,19 @@ describe('settings to core config', () => {
     })
   })
 
-  it('makes the built-in model the small role unless the user assigned one', () => {
-    const plain = toCoreConfig(DEFAULT_SETTINGS, '/data', {}, '/h', 'qwen3.5:2b')
-    expect(plain.roles).toEqual({ small: 'qwen3.5:2b' })
+  it('passes the roles through as the user set them, with no built-in small role', () => {
+    expect(toCoreConfig(DEFAULT_SETTINGS, '/data', {}, '/h').roles).toBeUndefined()
     const mixed = toCoreConfig(
       { ...DEFAULT_SETTINGS, roles: { large: 'big:70b' } },
       '/data',
       {},
       '/h',
-      'qwen3.5:2b',
     )
-    expect(mixed.roles).toEqual({ large: 'big:70b', small: 'qwen3.5:2b' })
-    const chosen = toCoreConfig(
-      { ...DEFAULT_SETTINGS, roles: { small: 'mine:3b' } },
-      '/data',
-      {},
-      '/h',
-      'qwen3.5:2b',
-    )
-    expect(chosen.roles).toEqual({ small: 'mine:3b' })
-    expect(toCoreConfig(DEFAULT_SETTINGS, '/data', {}, '/h').roles).toBeUndefined()
+    expect(mixed.roles).toEqual({ large: 'big:70b' })
   })
 
   it('hands the core the decision model, on Ollama only', () => {
-    const config = toCoreConfig(DEFAULT_SETTINGS, '/data', {}, '/h', undefined, 'tev1:0.8b')
+    const config = toCoreConfig(DEFAULT_SETTINGS, '/data', {}, '/h', 'tev1:0.8b')
     expect(config.decision).toEqual({ model: 'tev1:0.8b', warm: true })
     const other = toCoreConfig(
       {
@@ -281,7 +270,6 @@ describe('settings to core config', () => {
       '/data',
       {},
       '/h',
-      undefined,
       'tev1:0.8b',
     )
     expect(other.decision).toBeUndefined()
@@ -290,9 +278,9 @@ describe('settings to core config', () => {
 
   it('warms the decision model unless the orchestrator is switched off', () => {
     const off = { ...DEFAULT_SETTINGS, orchestrator: false }
-    expect(toCoreConfig(off, '/d', {}, '/h', undefined, 'tev1:0.8b').decision?.warm).toBe(false)
+    expect(toCoreConfig(off, '/d', {}, '/h', 'tev1:0.8b').decision?.warm).toBe(false)
     const on = { ...DEFAULT_SETTINGS, orchestrator: true }
-    expect(toCoreConfig(on, '/d', {}, '/h', undefined, 'tev1:0.8b').decision?.warm).toBe(true)
+    expect(toCoreConfig(on, '/d', {}, '/h', 'tev1:0.8b').decision?.warm).toBe(true)
   })
 
   it('passes the search switches to the core, on unless false', () => {

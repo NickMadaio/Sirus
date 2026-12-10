@@ -11,7 +11,7 @@ import { cacheSecrets, createSecretStore, nodeExec } from '@sirus/platform'
 import { createBrainSource, createSirusCore, resolveSirusHome } from '@sirus/runtime'
 import { createSearchToolsManager } from '@sirus/search-tools'
 import { decisionModelFor } from '@sirus/decision'
-import { builtinModelFor, createSetupService, type SetupDeps } from '@sirus/setup'
+import { createSetupService, type SetupDeps } from '@sirus/setup'
 import { checkHost, createSearchLimits } from '@sirus/web'
 import { APP_ORIGINS, type ServerArgs } from './args.js'
 import { createBrainService } from './brain-service.js'
@@ -100,18 +100,8 @@ export async function startServer(options: RunOptions): Promise<RunningServer> {
   // The scraper's daily count and bot-check block, and Tavily's cooldown, belong to the process:
   // a settings save rebuilds the core but must not reset them. They are kept in search-state.json.
   const searchLimits = createSearchLimits({ file: join(dataDir, 'search-state.json') })
-  // SIRUS's built-in model is the small role's pick unless the user chose another.
-  const builtinFor = (settings: Parameters<typeof toCoreConfig>[0]): string =>
-    builtinModelFor(totalmem(), settings.orchestratorModel).name
   const coreConfigFor = (settings: Parameters<typeof toCoreConfig>[0]) =>
-    toCoreConfig(
-      settings,
-      dataDir,
-      env,
-      home,
-      builtinFor(settings),
-      decisionModelFor(settings.decisionModel).name,
-    )
+    toCoreConfig(settings, dataDir, env, home, decisionModelFor(settings.decisionModel).name)
   const build = (settings: Parameters<typeof toCoreConfig>[0]) => {
     const config = coreConfigFor(settings)
     // The default workspace is made the first time a core needs it.

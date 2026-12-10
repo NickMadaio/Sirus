@@ -21,7 +21,6 @@ export function createMockOrchestrator(
       model: MOCK_DECISION_MODEL.name,
       approxMb: MOCK_DECISION_MODEL.approxMb,
       installed,
-      choices: [MOCK_DECISION_MODEL, { name: 'tev1:4b', approxMb: 4400 }],
     }
   }
   return {

@@ -7,6 +7,7 @@ import { Field } from '../settings-parts.js'
 import { LoadedNow } from './loaded-now.js'
 import { ModelHero, ModelTabs, type ModelTab } from './model-hero.js'
 import { OrchestratorSection } from './orchestrator.js'
+import { SuggestedSection } from './suggested.js'
 import type { SectionProps } from './types.js'
 
 const DEFAULT_TAB: ModelTab = {
@@ -112,6 +113,12 @@ export function ModelsSection(props: SectionProps) {
             <OrchestratorSection {...props} api={props.orchestratorApi} />
           )}
           {modelsApi !== undefined && <LoadedNow api={modelsApi} models={models} />}
+          {props.suggestedApi !== undefined && (
+            <SuggestedSection
+              api={props.suggestedApi}
+              onChanged={() => void modelsApi?.refresh()}
+            />
+          )}
           <details class="s-how">
             <summary>How your models work together</summary>
             <p>

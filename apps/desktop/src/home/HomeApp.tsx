@@ -276,6 +276,7 @@ export function HomeApp({
           web={webApi}
           modelsApi={modelsApi}
           orchestratorApi={store.client}
+          suggestedApi={store.client}
           screenApi={screenApi}
           permissionsApi={permissionsApi}
           onRunSetup={() => {

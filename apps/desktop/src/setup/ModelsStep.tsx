@@ -1,10 +1,9 @@
 import type { AppClient, DetectedRuntime, SetupModels } from '@sirus/app-api'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { Async } from './Async.js'
-import { BuiltinRow } from './BuiltinRow.js'
 import { OrchestratorRow } from './OrchestratorRow.js'
-import { DOWNLOAD_NOTE, PROBE_NOTE } from './copy.js'
-import { StarterSetView } from './StarterSetView.js'
+import { PROBE_NOTE } from './copy.js'
+import { SuggestedModels } from './SuggestedModels.js'
 import { ModelRow } from './ModelRows.js'
 import { messageOf, useAsync } from './use-async.js'
 import { useProbe } from './use-probe.js'
@@ -113,14 +112,11 @@ function Body({
           </a>
         </div>
       )}
-      {data.install === undefined && data.builtin !== undefined && (
+      {data.install === undefined && data.orchestrator !== undefined && (
         <>
-          <h3 class="setup-h">SIRUS's own model</h3>
+          <h3 class="setup-h">SIRUS's orchestrator</h3>
           <ul class="setup-list">
-            <BuiltinRow client={client} builtin={data.builtin} reload={reload} />
-            {data.orchestrator !== undefined && (
-              <OrchestratorRow client={client} offer={data.orchestrator} reload={reload} />
-            )}
+            <OrchestratorRow client={client} offer={data.orchestrator} reload={reload} />
           </ul>
         </>
       )}
@@ -141,10 +137,7 @@ function Body({
         </p>
       )}
       {data.starterSet !== undefined && (
-        <>
-          <StarterSetView set={data.starterSet} />
-          <p class="setup-note">{DOWNLOAD_NOTE}</p>
-        </>
+        <SuggestedModels client={client} set={data.starterSet} reload={reload} />
       )}
       <button type="button" class="pill pill-quiet" onClick={reload}>
         Check again

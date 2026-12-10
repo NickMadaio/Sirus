@@ -17,29 +17,23 @@ const assessFits = (fitting: readonly string[]) => (name: string) =>
 const base = {
   roster,
   roleModel: undefined,
-  builtinModel: undefined,
   isChatModel: (name: string) => Promise.resolve(name !== 'embed:1b'),
 }
 
 describe('chooseStarter', () => {
-  it('prefers the role model, then the built-in model, when installed and fitting', async () => {
+  it('prefers the role model when installed and fitting, else the smallest', async () => {
     const all = assessFits(['big:32b', 'small:1b', 'mid:8b'])
-    expect(
-      await chooseStarter({ ...base, roleModel: 'mid:8b', builtinModel: 'small:1b', assess: all }),
-    ).toBe('mid:8b')
-    expect(
-      await chooseStarter({ ...base, roleModel: 'gone:1b', builtinModel: 'big:32b', assess: all }),
-    ).toBe('big:32b')
+    expect(await chooseStarter({ ...base, roleModel: 'mid:8b', assess: all })).toBe('mid:8b')
+    expect(await chooseStarter({ ...base, roleModel: 'gone:1b', assess: all })).toBe('small:1b')
   })
 
   it('skips a role model that does not fit', async () => {
     const pick = await chooseStarter({
       ...base,
       roleModel: 'big:32b',
-      builtinModel: 'mid:8b',
       assess: assessFits(['mid:8b', 'small:1b']),
     })
-    expect(pick).toBe('mid:8b')
+    expect(pick).toBe('small:1b')
   })
 
   it('falls back to the smallest chat model that fits, never an embedding model', async () => {
@@ -61,7 +55,8 @@ describe('chooseStarter', () => {
 describe('noStarterError', () => {
   it('says what to do for each case', () => {
     expect(noStarterError(0).message).toMatch(/ollama pull/)
-    expect(noStarterError(0).message).toMatch(/built-in model/)
-    expect(noStarterError(3).message).toMatch(/No model fits in memory right now.*Settings › Setup/)
+    expect(noStarterError(0).message).toMatch(/Suggested models/)
+    expect(noStarterError(0).message).not.toMatch(/built-in/)
+    expect(noStarterError(3).message).toMatch(/No model fits in memory right now.*Suggested models/)
   })
 })

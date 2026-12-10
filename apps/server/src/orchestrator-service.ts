@@ -1,7 +1,5 @@
 import type { OrchestratorInfo, OrchestratorTest, Settings } from '@sirus/app-api'
 import {
-  DECISION_MODEL_LARGE,
-  DECISION_MODEL_SMALL,
   DECISION_TIMEOUT_MS,
   TOO_OLD_MESSAGE,
   createOllamaDecisionBackend,
@@ -114,7 +112,6 @@ export function createOrchestratorService(deps: OrchestratorServiceDeps): Orches
         model: model.name,
         approxMb: model.approxMb,
         installed,
-        choices: [DECISION_MODEL_SMALL, DECISION_MODEL_LARGE],
         ...(tooOld ? { needsNewerOllama: true } : {}),
         ...(note === undefined ? {} : { note }),
       }

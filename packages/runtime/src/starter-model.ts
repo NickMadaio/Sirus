@@ -16,16 +16,14 @@ export interface StarterInput {
   readonly roster: readonly ModelInfo[]
   /** The model the user assigned to the turn's role, if any. */
   readonly roleModel: string | undefined
-  /** SIRUS's built-in model. */
-  readonly builtinModel: string | undefined
   readonly isChatModel: (name: string) => Promise<boolean>
   readonly assess: (name: string) => Promise<LoadAssessment>
 }
 
-/** Role model, then the built-in model, then the smallest chat model: installed names only, once each. */
+/** The role's model, then the smallest chat model: installed names only, once each. */
 function candidateOrder(input: StarterInput): readonly string[] {
   const bySize = [...input.roster].sort((a, b) => a.sizeBytes - b.sizeBytes).map((m) => m.name)
-  const wanted = [input.roleModel, input.builtinModel].flatMap((name) => (name ? [name] : []))
+  const wanted = [input.roleModel].flatMap((name) => (name ? [name] : []))
   const names = [...wanted, ...bySize].filter((name) => input.roster.some((m) => m.name === name))
   return [...new Set(names)]
 }
@@ -44,7 +42,7 @@ export async function chooseStarter(input: StarterInput): Promise<string | undef
 export function noStarterError(installedCount: number): SirusError {
   const message =
     installedCount === 0
-      ? "No models are installed yet. Get SIRUS's built-in model in Settings › Setup (or run `sirus setup`), or run `ollama pull <model>`."
-      : "No model fits in memory right now. Free some memory, or get SIRUS's built-in model in Settings › Setup (or run `sirus setup`)."
+      ? 'No models are installed yet. Get one from Suggested models in Settings › Models (or run `sirus setup`), or run `ollama pull <model>`.'
+      : 'No model fits in memory right now. Free some memory, or get a smaller one from Suggested models in Settings › Models.'
   return new SirusError('model_not_found', message)
 }

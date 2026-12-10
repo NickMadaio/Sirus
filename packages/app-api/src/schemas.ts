@@ -126,11 +126,6 @@ export const SettingsSchema = z.object({
   orchestrator: z.boolean().optional(),
   /** The decision model, when the user wants one other than SIRUS's own pick. */
   decisionModel: LocalModelNameSchema.optional(),
-  /**
-   * The small model for the chat bar and routing, when the user wants one other than SIRUS's
-   * built-in model. Used only when it is installed.
-   */
-  orchestratorModel: z.string().min(1).max(256).optional(),
   search: z.object({
     searxngUrl: z.string().optional(),
     /** Use the local search tools (uv and ddgs) once installed. */
