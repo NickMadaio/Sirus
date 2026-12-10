@@ -12,6 +12,7 @@ import {
 import { GuardIcon } from '../ui/icons-modes.js'
 import { APP_VERSION } from './settings-sections/about.js'
 import { visibleGroups, type PageId } from './settings-pages.js'
+import { pageTint } from './settings-tints.js'
 
 const ICONS: Readonly<Record<PageId, ComponentChildren>> = {
   shortcut: <KeyboardIcon size={16} />,
@@ -58,7 +59,9 @@ export function SettingsNav({ current, inShell, onSelect, onHome }: Props) {
                   onSelect(page.id)
                 }}
               >
-                {ICONS[page.id]}
+                <span class="s-nav-icon" style={{ '--page-rgb': pageTint(page.id) }}>
+                  {ICONS[page.id]}
+                </span>
                 {page.label}
               </button>
             ))}

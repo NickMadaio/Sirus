@@ -12,6 +12,7 @@ import {
 } from './settings-motion.js'
 import { SettingsNav } from './settings-nav.js'
 import { pageInfo, type PageId } from './settings-pages.js'
+import { pageTint } from './settings-tints.js'
 import { SectionFor } from './settings-sections/index.js'
 import type { ScreenApi, SkillsApi, WebApi } from './settings-sections/types.js'
 import { SettingsSaveBar } from './settings-savebar.js'
@@ -157,7 +158,7 @@ export function SettingsPage(props: Props) {
         }}
       />
       <main class="s-main">
-        <div class="s-content" key={page}>
+        <div class="s-content" key={page} style={{ '--page-rgb': pageTint(page) }}>
           <header class="s-head sp-rise" style={{ '--i': 1 }}>
             <h1>{info.title}</h1>
             <p>{info.blurb}</p>
