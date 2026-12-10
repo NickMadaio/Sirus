@@ -2,7 +2,8 @@ import { normalizeAppName, type AppRef } from './deny-list.js'
 
 /** SIRUS's own app and helper: acting in them would only act on SIRUS, never on the user's app. */
 const OWN_NAMES: ReadonlySet<string> = new Set(['sirus', 'sirus helper'])
-const OWN_BUNDLES: ReadonlySet<string> = new Set(['app.sirus.desktop', 'app.sirus.helper'])
+/** Every SIRUS bundle id starts with this, as the Swift helper's OwnApps matches them. */
+const OWN_BUNDLE_PREFIX = 'app.sirus.'
 
 export const OWN_APP_MESSAGE =
   "SIRUS cannot open or operate itself. The user's app is the one behind SIRUS: use " +
@@ -12,5 +13,5 @@ export const OWN_APP_MESSAGE =
 export function isOwnApp(app: Partial<AppRef> & { readonly name?: string }): boolean {
   const bundle = (app.bundleId ?? '').trim().toLowerCase()
   const name = normalizeAppName(app.name ?? '')
-  return OWN_BUNDLES.has(bundle) || OWN_NAMES.has(name) || OWN_NAMES.has(bundle)
+  return bundle.startsWith(OWN_BUNDLE_PREFIX) || OWN_NAMES.has(name) || OWN_NAMES.has(bundle)
 }

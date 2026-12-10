@@ -67,9 +67,11 @@ describe('use_computer, the hand-off from chat', () => {
     const events = await collect(turn.events)
     expect(finalOf(events).summary).toBe('Done: the effort level is max.')
     const [handOff] = results(events)
-    expect(handOff).toMatchObject({ status: 'ok' })
+    // It only looked, and a change was asked for: that is not a success, and its claim is dropped.
+    expect(handOff).toMatchObject({ status: 'error' })
     const last = t.provider.requests().at(-1)
-    expect(JSON.stringify(last?.messages)).toContain('Effort is now max.')
+    expect(JSON.stringify(last?.messages)).toContain('Nothing was changed')
+    expect(JSON.stringify(last?.messages)).not.toContain('Effort is now max.')
   })
 
   it('is offered to chat and research when computer use is on', async () => {
@@ -188,7 +190,11 @@ describe('use_computer, the hand-off from chat', () => {
 
 const CLAIM = 'I changed the permission mode of my Claude session to plan.'
 
-async function allowReading(t: Awaited<ReturnType<typeof setup>>['t'], turnId: string) {
+async function allowReading(
+  t: Awaited<ReturnType<typeof setup>>['t'],
+  turnId: string,
+  scope: 'once' | 'always' = 'always',
+) {
   await waitFor(() => t.core.pendingAsk(turnId) !== undefined)
   const card = t.core.pendingAsk(turnId) as { request: { id: string } }
   await t.core.answer(turnId, {
@@ -196,7 +202,7 @@ async function allowReading(t: Awaited<ReturnType<typeof setup>>['t'], turnId: s
     askId: card.request.id,
     decision: 'partial',
     itemIds: ['read'],
-    scope: 'always',
+    scope,
   })
 }
 
@@ -318,5 +324,79 @@ describe('use_computer and the model it runs on', () => {
     expect(results(events)[0]).toMatchObject({ status: 'error' })
     expect(results(events)[0]?.summary).toContain('7B')
     expect(helper.methods()).not.toContain('snapshot')
+  })
+})
+
+describe('an approval belongs to one chat', () => {
+  it("using an app in a don't-ask chat grants nothing to another chat", async () => {
+    const { t } = await setup({
+      enabled: true,
+      script: [
+        call('u1', 'use_computer', { request: 'look at Mail' }),
+        call('c1', 'computer_snapshot', {}),
+        say('Looked.'),
+        say('Done.'),
+        call('u2', 'use_computer', { request: 'look at Mail' }),
+        call('c2', 'computer_snapshot', {}),
+        say('Looked.'),
+        say('Done.'),
+      ],
+    })
+    const first = await t.core.sessions.create()
+    await t.core.sessions.update(first.id, { mode: 'auto' })
+    const turn1 = await t.core.startTurn(first.id, { text: 'look at Mail', skill: 'chat' })
+    const events1 = await collect(turn1.events)
+    expect(events1.some((e) => e.type === 'approval.request')).toBe(false)
+    const second = await t.core.sessions.create()
+    await t.core.sessions.update(second.id, { mode: 'ask' })
+    const turn2 = await t.core.startTurn(second.id, { text: 'look at Mail', skill: 'chat' })
+    // Ask-every-time also asks about each tool call: approve those until the app card shows.
+    interface Card {
+      request: { id: string; title: string }
+    }
+    let card: Card | undefined
+    for (let i = 0; i < 6 && card === undefined; i += 1) {
+      await waitFor(() => t.core.pendingAsk(turn2.turnId) !== undefined)
+      const open = t.core.pendingAsk(turn2.turnId) as Card
+      if (open.request.title.startsWith('Allow SIRUS to use')) card = open
+      else {
+        await t.core.answer(turn2.turnId, {
+          kind: 'approval',
+          askId: open.request.id,
+          decision: 'approve_all',
+        })
+        await waitFor(() => {
+          const next = t.core.pendingAsk(turn2.turnId) as Card | undefined
+          return next?.request.id !== open.request.id
+        })
+      }
+    }
+    expect(card?.request.title).toBe("Allow SIRUS to use 'Mail'?")
+    await allowReading(t, turn2.turnId)
+    await collect(turn2.events)
+  })
+
+  it('an approval in one chat is not an approval in another', async () => {
+    const { t } = await setup({
+      enabled: true,
+      script: [
+        call('u1', 'use_computer', { request: 'look at Mail' }),
+        call('c1', 'computer_snapshot', {}),
+        say('Looked.'),
+        say('Done.'),
+        call('u2', 'use_computer', { request: 'look at Mail' }),
+        call('c2', 'computer_snapshot', {}),
+        say('Looked.'),
+        say('Done.'),
+      ],
+    })
+    const first = await t.core.sessions.create()
+    const turn1 = await t.core.startTurn(first.id, { text: 'look at Mail', skill: 'chat' })
+    await allowReading(t, turn1.turnId, 'once')
+    await collect(turn1.events)
+    const second = await t.core.sessions.create()
+    const turn2 = await t.core.startTurn(second.id, { text: 'look at Mail', skill: 'chat' })
+    await allowReading(t, turn2.turnId, 'once')
+    await collect(turn2.events)
   })
 })

@@ -4,7 +4,6 @@ import {
   GrantSchema,
   decideAppAccess,
   type SensitiveLevel,
-  scopeCovers,
   type AccessDecision,
   type Grant,
   type GrantDuration,
@@ -24,13 +23,12 @@ const GrantFileSchema = z.strictObject({
 })
 
 export interface GrantStore {
-  /** Everything currently granted: lasting grants plus this session's grants. */
-  grants(): readonly Grant[]
+  /** Everything granted for `session` (one chat): lasting grants plus that chat's own. */
+  grants(session?: string): readonly Grant[]
   /** A message when the saved file could not be read and SIRUS started with no grants. */
   readonly loadWarning: string | undefined
-  grant(app: AppRef, duration: GrantDuration, scope: Intent): Promise<Grant>
-  /** Take back one session grant. Lasting grants are untouched. */
-  consume(grant: Grant): void
+  /** A `once` grant lasts for `session` (one chat) only; an `always` grant is for every chat. */
+  grant(app: AppRef, duration: GrantDuration, scope: Intent, session?: string): Promise<Grant>
   revoke(bundleId: string): Promise<void>
 }
 
@@ -42,7 +40,7 @@ export interface GrantStoreOptions {
 export async function createGrantStore(options: GrantStoreOptions): Promise<GrantStore> {
   const { persistence, denyList } = options
   let lasting: readonly Grant[] = []
-  let onetime: readonly Grant[] = []
+  let onetime: readonly { readonly grant: Grant; readonly session: string }[] = []
   let loadWarning: string | undefined
 
   try {
@@ -61,31 +59,27 @@ export async function createGrantStore(options: GrantStoreOptions): Promise<Gran
 
   return {
     loadWarning,
-    grants: () => [...lasting, ...onetime],
-    async grant(app, duration, scope) {
+    grants: (session = '') => [
+      ...lasting,
+      ...onetime.filter((entry) => entry.session === session).map((entry) => entry.grant),
+    ],
+    async grant(app, duration, scope, session = '') {
       const denied = matchDenyList(app, denyList)
       if (denied !== undefined) {
         throw new SirusError('policy_denied', `${app.name} can never be granted: ${denied.reason}`)
       }
       const grant: Grant = { bundleId: app.bundleId, name: app.name, duration, scope }
       if (duration === 'once') {
-        onetime = [...onetime, grant]
+        onetime = [...onetime, { grant, session }]
         return grant
       }
       lasting = [...lasting.filter((g) => g.bundleId !== app.bundleId), grant]
       await save()
       return grant
     },
-    consume(grant) {
-      if (grant.duration !== 'once') return
-      const index = onetime.findIndex(
-        (g) => g.bundleId === grant.bundleId && scopeCovers(g.scope, grant.scope),
-      )
-      if (index >= 0) onetime = onetime.filter((_, i) => i !== index)
-    },
     async revoke(bundleId) {
       lasting = lasting.filter((g) => g.bundleId !== bundleId)
-      onetime = onetime.filter((g) => g.bundleId !== bundleId)
+      onetime = onetime.filter((entry) => entry.grant.bundleId !== bundleId)
       await save()
     },
   }
@@ -93,7 +87,7 @@ export async function createGrantStore(options: GrantStoreOptions): Promise<Gran
 
 /** The store plus the deny list: one object the tools ask "may I?". */
 export interface AppBroker {
-  decide(app: AppRef, intent: Intent, level?: SensitiveLevel): AccessDecision
+  decide(app: AppRef, intent: Intent, level?: SensitiveLevel, session?: string): AccessDecision
   readonly store: GrantStore
   readonly denyList: DenyList
 }
@@ -102,6 +96,7 @@ export function createAppBroker(store: GrantStore, denyList: DenyList): AppBroke
   return {
     store,
     denyList,
-    decide: (app, intent, level) => decideAppAccess(app, intent, store.grants(), denyList, level),
+    decide: (app, intent, level, session) =>
+      decideAppAccess(app, intent, store.grants(session), denyList, level),
   }
 }

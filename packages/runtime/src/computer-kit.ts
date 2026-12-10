@@ -121,6 +121,8 @@ export interface PrepareOptions {
    * deleting; `auto` never asks about an app and only about payments. Absent: the strictest.
    */
   readonly permissionMode?: PermissionMode
+  /** The chat the tools run for: an approval for an app lasts for this chat only. */
+  readonly sessionId?: string
 }
 
 export interface ComputerKitOptions {
@@ -336,6 +338,7 @@ export function createComputerKit(options: ComputerKitOptions): ComputerKit {
         // Screenshots are not passed to models yet, so the tools read by OCR.
         hasVision: false,
         ...askingFor(prepareOptions?.permissionMode),
+        ...(prepareOptions?.sessionId === undefined ? {} : { session: prepareOptions.sessionId }),
       })
     },
     close() {

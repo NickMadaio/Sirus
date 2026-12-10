@@ -1,3 +1,4 @@
+import { SirusError } from '@sirus/contracts'
 import { describe, expect, it } from 'vitest'
 import { createKit, snapshotResult, type Kit } from './__fixtures__/computer-kit.js'
 
@@ -61,6 +62,13 @@ describe('which actions still ask, by how strict the mode is', () => {
 })
 
 describe('the strongest "don\'t ask" level (autoGrant)', () => {
+  it('stores no grant, so no other chat inherits it', async () => {
+    const kit = await createKit({ autoGrant: true, sensitiveAsks: 'payments' })
+    await kit.run('computer_snapshot', {})
+    expect(kit.store.grants()).toEqual([])
+    expect(kit.store.grants('any-chat')).toEqual([])
+  })
+
   it('uses any app, reading and acting, without an access card', async () => {
     const kit = await createKit({ autoGrant: true, sensitiveAsks: 'payments' })
     expect((await kit.run('computer_snapshot', {})).ok).toBe(true)
@@ -92,6 +100,8 @@ describe('the strongest "don\'t ask" level (autoGrant)', () => {
     kit.state.front = { name: 'SIRUS', bundleId: 'app.sirus.desktop', pid: 4 }
     const own = await kit.run('computer_snapshot', {})
     expect(own.ok).toBe(false)
+    kit.state.front = { name: 'Other', bundleId: 'app.sirus.somethingnew', pid: 5 }
+    expect((await kit.run('computer_snapshot', {})).ok).toBe(false)
     expect(own.ok ? '' : own.error.message).toContain('behind SIRUS')
     expect(kit.asked).toHaveLength(0)
   })
@@ -155,6 +165,63 @@ describe('tools that only open things', () => {
   it('computer_open_app needs no confirm', async () => {
     const kit = await createKit()
     expect(kit.tools.get('computer_open_app')?.tier).toBe('auto')
+  })
+})
+
+describe('an approval belongs to one chat', () => {
+  it('covers that chat only: another chat is asked again', async () => {
+    const answer = () => ({ approve: ['act'], scope: 'once' as const })
+    const chatA = await createKit({ answer, session: 'chat_a' })
+    await chatA.run('computer_snapshot', {})
+    await chatA.run('computer_snapshot', {})
+    expect(chatA.asked).toHaveLength(1)
+    const mail = { bundleId: 'com.apple.mail', name: 'Mail' }
+    expect(chatA.store.grants('chat_a').some((g) => g.bundleId === mail.bundleId)).toBe(true)
+    expect(chatA.store.grants('chat_b').some((g) => g.bundleId === mail.bundleId)).toBe(false)
+  })
+})
+
+describe('a card that is cancelled', () => {
+  it('cancels the calls that joined it, not "the user did not allow"', async () => {
+    const first = new AbortController()
+    const kit = await createKit({
+      answer: () => ({ approve: [] }),
+      holdAsk: (_request, signal) =>
+        new Promise((_resolve, reject) => {
+          signal.addEventListener('abort', () => {
+            reject(new SirusError('cancelled', 'Cancelled'))
+          })
+        }),
+    })
+    const opener = kit.run('computer_snapshot', {}, { signal: first.signal })
+    const joiner = kit.run('computer_snapshot', {})
+    await Promise.resolve()
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    first.abort()
+    const results = await Promise.all([opener, joiner])
+    expect(results.map((r) => (r.ok ? 'ok' : r.error.code))).toEqual(['cancelled', 'cancelled'])
+    expect(kit.asked).toHaveLength(1)
+  })
+
+  it('lets a joiner leave alone: the card stays open for the rest', async () => {
+    let answerCard: () => void = () => undefined
+    const kit = await createKit({
+      answer: () => ({ approve: ['read'], scope: 'once' }),
+      holdAsk: () =>
+        new Promise((resolve) => {
+          answerCard = () => {
+            resolve(undefined)
+          }
+        }),
+    })
+    const leaving = new AbortController()
+    const opener = kit.run('computer_snapshot', {})
+    const joiner = kit.run('computer_snapshot', {}, { signal: leaving.signal })
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    leaving.abort()
+    expect((await joiner).ok).toBe(false)
+    answerCard()
+    expect((await opener).ok).toBe(true)
   })
 })
 

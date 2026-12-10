@@ -49,7 +49,7 @@ export type SensitiveLevel = 'all' | 'critical' | 'payments'
 const STILL_ASKS: Readonly<Record<SensitiveLevel, string>> = {
   all: 'Send, delete, submit, pay and settings changes still ask every time.',
   critical: 'Payments and deleting things still ask every time.',
-  payments: 'Payments still ask every time.',
+  payments: 'Payment buttons it can recognise still ask every time.',
 }
 
 /** "Allow SIRUS to use 'Mail'?" with read-only and act as items, once and always as scopes. */

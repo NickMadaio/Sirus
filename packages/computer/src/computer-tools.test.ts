@@ -1,7 +1,13 @@
 import { SirusError } from '@sirus/contracts'
 import { describe, expect, it } from 'vitest'
 import { createKit, snapshotResult, type Kit } from './__fixtures__/computer-kit.js'
-import { ClickInput, COMPUTER_TOOL_INTENTS, OpenUrlInput, readOnlyTools } from './computer-tools.js'
+import {
+  ClickInput,
+  COMPUTER_TOOL_INTENTS,
+  OpenUrlInput,
+  changesApps,
+  readOnlyTools,
+} from './computer-tools.js'
 import { HelperError } from './helper-client.js'
 
 const methods = (kit: Kit) => kit.calls.map((c) => c.method)
@@ -412,5 +418,19 @@ describe('tool metadata', () => {
     expect(ClickInput.safeParse({}).success).toBe(false)
     expect(ClickInput.safeParse({ n: 1, box: 1 }).success).toBe(false)
     expect(ClickInput.safeParse({ box: 1 }).success).toBe(true)
+  })
+})
+
+describe('which calls change something', () => {
+  it('counts every declared acting tool except opening an app', () => {
+    for (const name of Object.keys(COMPUTER_TOOL_INTENTS)) {
+      const acts = COMPUTER_TOOL_INTENTS[name] === 'act' && name !== 'computer_open_app'
+      expect(changesApps(name)).toBe(acts)
+    }
+    expect(changesApps('computer_open_url')).toBe(true)
+    expect(changesApps('computer_clipboard_set')).toBe(true)
+    expect(changesApps('computer_open_app')).toBe(false)
+    expect(changesApps('computer_snapshot')).toBe(false)
+    expect(changesApps('not_a_tool')).toBe(false)
   })
 })

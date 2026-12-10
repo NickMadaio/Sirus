@@ -322,6 +322,7 @@ function handOffTools(
       note: (text) => {
         side.emit({ type: 'progress.note', text })
       },
+      ...(spec.sessionId === undefined ? {} : { sessionId: spec.sessionId }),
       targetInput: select.targetInput,
       view: select.routed.view,
       roles: ctx.routing.roles,
@@ -619,6 +620,7 @@ async function prepare(
   const spec = {
     assembly: ctx.assembly,
     turnId,
+    sessionId: session.id,
     projectId: session.projectId,
     cwd: scope.cwd,
     scoped: scopedForMode(ctx.assembly.scoped(scope), mode),
@@ -644,6 +646,7 @@ async function prepare(
     skill === 'computer' && ctx.deps.tools === undefined
       ? await ctx.assembly.kit.computer.prepare(announcingAsk(spec.ask, side), {
           permissionMode: mode,
+          sessionId: session.id,
         })
       : undefined
   const notice = computerTools === undefined ? undefined : ctx.assembly.kit.computer.takeNotice()

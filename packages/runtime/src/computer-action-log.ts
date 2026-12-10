@@ -1,4 +1,5 @@
 import type { TurnEvent } from '@sirus/contracts'
+import { changesApps } from '@sirus/computer'
 
 /** One computer tool call and how it ended. */
 export interface ActionRecord {
@@ -6,15 +7,6 @@ export interface ActionRecord {
   readonly ok: boolean
   readonly error: string | undefined
 }
-
-/** The calls that change something in an app. Opening an app or looking is not the change asked for. */
-const ACTING: ReadonlySet<string> = new Set([
-  'computer_click',
-  'computer_type',
-  'computer_key',
-  'computer_scroll',
-  'computer_paste',
-])
 
 const MAX_ERROR_CHARS = 240
 
@@ -52,28 +44,62 @@ const line = (record: ActionRecord, index: number): string =>
   `${String(index + 1)}. ${record.name}: ${record.ok ? 'ok' : `error: ${record.error ?? 'failed'}`}`
 
 export interface ComputerReport {
-  /** False when nothing at all worked, so the hand-off counts as failed. */
+  /** False when the request was not carried out, so the hand-off counts as failed. */
   readonly ok: boolean
   readonly text: string
 }
 
 const NOTHING = 'Nothing was changed.'
 
+const CHANGE_WORDS =
+  /\b(change|set|turn|toggle|enable|disable|switch|click|press|type|enter|select|choose|pick|open|launch|quit|close|play|pause|mute|send|delete|remove|move|rename|create|add|update|go (?:to|into)|fill|scroll|drag|paste|save|install)\b/i
+const LOOK_WORDS =
+  /^\W*(?:please\s+)?(?:look|read|check|see|show|tell|what|which|who|how|where|find|list|describe|is|are)\b/i
+
+/** Whether the hand-off only asked to look: it opens with a look word and asks for no change. */
+export function isReadOnlyRequest(request: string): boolean {
+  return LOOK_WORDS.test(request) && !CHANGE_WORDS.test(request)
+}
+
+const failures = (records: readonly ActionRecord[]): string => {
+  const failed = records.filter((record) => !record.ok).length
+  if (failed === 0) return ''
+  return `${String(failed)} ${failed === 1 ? 'action' : 'actions'} failed.`
+}
+
 /**
  * What `use_computer` tells the parent: the factual log of tool calls, and the sub-agent's own
- * words only where the log can back them. If no acting call succeeded the report leads with
- * "Nothing was changed", whatever the sub-agent claimed.
+ * words only where the log can back them. If no call that changes something succeeded, the
+ * report leads with "Nothing was changed" and never passes the sub-agent's claim on. Such a
+ * hand-off fails, unless the request was only to look and looking worked.
  */
-export function report(summary: string, records: readonly ActionRecord[]): ComputerReport {
+export function report(
+  summary: string,
+  request: string,
+  records: readonly ActionRecord[],
+): ComputerReport {
   const log = `Action log:\n${records.map(line).join('\n')}`
-  const acted = records.some((record) => record.ok && ACTING.has(record.name))
-  if (acted) return { ok: true, text: `${log}\n\nSub-agent report: ${summary}` }
-  const looked = records.some((record) => record.ok)
-  const head = `${NOTHING} No click, typing or other action succeeded, so do not tell the user it was done.`
+  const failed = failures(records)
+  if (records.some((record) => record.ok && changesApps(record.name))) {
+    return {
+      ok: true,
+      text: `${failed === '' ? '' : `${failed}\n`}${log}\n\nSub-agent report: ${summary}`,
+    }
+  }
+  const head = [
+    NOTHING,
+    failed,
+    'No click, typing or other action succeeded, so do not tell the user it was done.',
+  ]
+    .filter((part) => part !== '')
+    .join(' ')
   if (records.length === 0) {
     return { ok: false, text: `${head} The sub-agent made no computer tool call.` }
   }
-  if (!looked) return { ok: false, text: `${head}\n${log}` }
-  const seen = `What the sub-agent saw (reading only, not a change): ${summary}`
-  return { ok: !records.some((record) => !record.ok), text: `${head}\n${log}\n\n${seen}` }
+  const looked = records.some((record) => record.ok)
+  if (looked && isReadOnlyRequest(request)) {
+    const seen = `What the sub-agent saw (reading only, not a change): ${summary}`
+    return { ok: true, text: `${head}\n${log}\n\n${seen}` }
+  }
+  return { ok: false, text: `${head}\n${log}` }
 }

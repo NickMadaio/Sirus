@@ -26,6 +26,8 @@ export interface ComputerDeps {
    * not to ask. The deny list and SIRUS itself are still refused.
    */
   readonly autoGrant?: boolean
+  /** The chat these tools run for: an approval for an app lasts for this chat only. */
+  readonly session?: string
   /** A snapshot older than this is too stale to act on. */
   readonly staleAfterMs?: number
 }

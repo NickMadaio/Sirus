@@ -12,7 +12,7 @@ import {
 } from '@sirus/contracts'
 import { DEFAULT_PERMISSION_MODE, type PermissionMode } from '@sirus/contracts'
 import type { Assembly, ScopedTools } from './assemble.js'
-import { ACCESSIBILITY_MISSING_MESSAGE } from '@sirus/computer'
+import { ACCESSIBILITY_MISSING_MESSAGE, whileAsking } from '@sirus/computer'
 import { logged, report } from './computer-action-log.js'
 import { NO_COMPUTER_MODEL, NO_COMPUTER_MODEL_MESSAGE, computerModelFor } from './computer-model.js'
 import { finish, targetNamed, type DelegationSpec } from './delegation.js'
@@ -20,7 +20,8 @@ import { promptForSkill } from './skills.js'
 import { modePrompt } from './turn-mode.js'
 
 const MAX_REQUEST_CHARS = 2_000
-const HAND_OFF_TIMEOUT_MS = 15 * 60_000
+/** Time spent working: the user's time on cards inside it is not counted. */
+const HAND_OFF_TIMEOUT_MS = 5 * 60_000
 
 export const UseComputerInputSchema = z.strictObject({
   /** What the user wants done in the app, in their words, with the app named. */
@@ -42,6 +43,10 @@ export interface UseComputerSpec extends Pick<
   readonly ask: Ask
   /** A line for the user in the turn's stream (a progress note). */
   readonly note: (text: string) => void
+  /** The chat this runs in: the user's approval for an app lasts for this chat only. */
+  readonly sessionId?: string
+  /** The hand-off's time limit, for tests. Default: five minutes of actual work. */
+  readonly timeoutMs?: number
 }
 
 const DESCRIPTION =
@@ -64,8 +69,8 @@ export function createUseComputerTool(
     inputSchema: UseComputerInputSchema,
     tier: 'auto',
     sideEffects: 'local',
-    // The sub-turn includes the user's time on approval cards and several model steps.
-    timeoutMs: HAND_OFF_TIMEOUT_MS,
+    // Several model steps; time the user spends on a card is paused, not counted.
+    timeoutMs: spec.timeoutMs ?? HAND_OFF_TIMEOUT_MS,
     asksAfterUntrusted: true,
     async run(input, ctx) {
       const { assembly } = spec
@@ -79,10 +84,13 @@ export function createUseComputerTool(
         spec.note(NO_COMPUTER_MODEL_MESSAGE)
         return toolError('unsupported', NO_COMPUTER_MODEL_MESSAGE)
       }
+      // A card in the sub-turn also stops this hand-off's own clock, not just the inner tool's.
+      const ask: Ask = (request, signal) => whileAsking(ctx, () => spec.ask(request, signal))
       let computerTools: readonly ToolDefinition[]
       try {
-        computerTools = await assembly.kit.computer.prepare(spec.ask, {
+        computerTools = await assembly.kit.computer.prepare(ask, {
           permissionMode: spec.permissionMode ?? DEFAULT_PERMISSION_MODE,
+          ...(spec.sessionId === undefined ? {} : { sessionId: spec.sessionId }),
         })
       } catch (error) {
         return toolError('unsupported', `Computer use could not start: ${String(error)}`)
@@ -119,7 +127,7 @@ export function createUseComputerTool(
           trace: assembly.trace,
           clock: assembly.clock,
           idGen: assembly.idGen,
-          ask: spec.ask,
+          ask,
           signal: ctx.signal,
           policy: spec.scoped.policy,
         }),
@@ -128,12 +136,12 @@ export function createUseComputerTool(
         assembly.provenance.end(turnId)
       })
       if (outcome.state !== 'done') {
-        const text = report(outcome.summary, run.records())
+        const text = report(outcome.summary, input.request, run.records())
         return toolError('tool_failed', `Computer use did not finish. ${text.text}`, {
           untrusted: true,
         })
       }
-      const done = report(outcome.summary, run.records())
+      const done = report(outcome.summary, input.request, run.records())
       const text = `${done.text}\n(Computer use ran on ${model.name}.)`
       return done.ok
         ? toolOk(text, { untrusted: true })

@@ -63,6 +63,15 @@ export const COMPUTER_TOOL_INTENTS: Readonly<Record<string, ToolIntent>> = Objec
   computer_clipboard_set: 'act',
 })
 
+/**
+ * Whether a tool call changes something for the user's request: every tool declared `act` in
+ * `COMPUTER_TOOL_INTENTS` except opening an app, which only gets an app in front. A tool that is
+ * not declared there counts as not changing anything, and a test keeps every tool declared.
+ */
+export function changesApps(toolName: string): boolean {
+  return COMPUTER_TOOL_INTENTS[toolName] === 'act' && toolName !== 'computer_open_app'
+}
+
 /** The tools that cannot change anything, for a session limited to looking. */
 export function readOnlyTools<T extends { readonly spec: { readonly name: string } }>(
   tools: readonly T[],

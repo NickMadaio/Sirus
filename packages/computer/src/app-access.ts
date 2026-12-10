@@ -1,5 +1,6 @@
 import {
   askApproval,
+  isSirusError,
   SirusError,
   toolError,
   type ApprovalRequest,
@@ -81,7 +82,7 @@ async function askForAccess(
   const { verdict } = await askApproval(deps.ask, request, signal)
   const grant = grantFromVerdict(app, request, verdict)
   if (grant === undefined) return undefined
-  await deps.broker.store.grant(app, grant.duration, grant.scope)
+  await deps.broker.store.grant(app, grant.duration, grant.scope, deps.session)
   return grant
 }
 
@@ -90,38 +91,89 @@ function decideFor(deps: ComputerDeps, app: AppRef, intent: Intent): AccessDecis
   if (isOwnApp(app)) return { action: 'deny', reason: OWN_APP_MESSAGE }
   const denied = denyReason(app, deps.broker.denyList)
   if (denied !== undefined) return { action: 'deny', reason: denied.reason }
-  return deps.broker.decide(app, intent, deps.sensitiveAsks ?? 'all')
+  return deps.broker.decide(app, intent, deps.sensitiveAsks ?? 'all', deps.session)
 }
 
-/** The card for each app that is being asked about right now, so a second call joins it. */
-const pendingAsks = new WeakMap<AppBroker, Map<string, Promise<Grant | undefined>>>()
+/** How a card ended, shared by every call that was waiting on it. */
+type Answer =
+  { readonly kind: 'answered'; readonly given: Grant | undefined } | { readonly kind: 'cancelled' }
+
+/** The card for each app and chat that is being asked about right now, so a second call joins it. */
+const pendingAsks = new WeakMap<AppBroker, Map<string, Promise<Answer>>>()
+
+async function ask(
+  deps: ComputerDeps,
+  app: AppRef,
+  request: ApprovalRequest,
+  signal: AbortSignal,
+): Promise<Answer> {
+  try {
+    return { kind: 'answered', given: await askForAccess(deps, app, request, signal) }
+  } catch (error) {
+    if (signal.aborted || (isSirusError(error) && error.code === 'cancelled')) {
+      return { kind: 'cancelled' }
+    }
+    throw error
+  }
+}
+
+/** The answer, or undefined when `signal` (a caller's own) aborts first; only that caller leaves. */
+function untilAborted(wait: Promise<Answer>, signal: AbortSignal): Promise<Answer | undefined> {
+  if (signal.aborted) return Promise.resolve(undefined)
+  return new Promise((resolve, reject) => {
+    const leave = (): void => {
+      resolve(undefined)
+    }
+    signal.addEventListener('abort', leave, { once: true })
+    wait.then(
+      (answer) => {
+        signal.removeEventListener('abort', leave)
+        resolve(answer)
+      },
+      (error: unknown) => {
+        signal.removeEventListener('abort', leave)
+        reject(error instanceof Error ? error : new Error(String(error)))
+      },
+    )
+  })
+}
 
 /**
- * The user's answer for `app`. Only one card per app is ever open: a call that needs the app
- * while its card is open waits on that same card instead of opening another.
+ * The user's answer for `app`. Only one card per app and chat is ever open: a call that needs
+ * the app while its card is open waits on that same card. The call that opened it is the one
+ * whose cancel closes it; a joiner that is cancelled only stops waiting itself.
  */
 function answerFor(
   deps: ComputerDeps,
   app: AppRef,
   request: ApprovalRequest,
   signal: AbortSignal,
-): Promise<Grant | undefined> {
-  const open = pendingAsks.get(deps.broker) ?? new Map<string, Promise<Grant | undefined>>()
+): Promise<Answer | undefined> {
+  const open = pendingAsks.get(deps.broker) ?? new Map<string, Promise<Answer>>()
   pendingAsks.set(deps.broker, open)
-  const joined = open.get(app.bundleId)
-  if (joined !== undefined) return joined
-  const asking = askForAccess(deps, app, request, signal).finally(() => {
-    open.delete(app.bundleId)
+  const key = `${deps.session ?? ''}\u0000${app.bundleId}`
+  const joined = open.get(key)
+  if (joined !== undefined) return untilAborted(joined, signal)
+  const asking = ask(deps, app, request, signal).finally(() => {
+    open.delete(key)
   })
-  open.set(app.bundleId, asking)
+  open.set(key, asking)
   return asking
 }
 
+const cancelled = (app: AppRef): Gate => ({
+  allowed: false,
+  result: toolError(
+    'cancelled',
+    `The wait for the user was cancelled, so SIRUS did not use ${app.name}.`,
+  ),
+})
+
 /**
  * Ask the broker whether SIRUS may use `app` for `intent`, asking the user the first time.
- * An approval covers the rest of the session. A denied app is refused before anything is read
- * from it, and so is SIRUS itself. When the chat has been told not to ask, access is granted on
- * demand. The wait for an answer does not count against the tool's time limit.
+ * An approval covers the rest of the chat. A denied app is refused before anything is read
+ * from it, and so is SIRUS itself. When the chat has been told not to ask, the call is allowed
+ * without storing anything. The wait for an answer does not count against the tool's time limit.
  */
 export async function requireAppAccess(
   deps: ComputerDeps,
@@ -135,12 +187,17 @@ export async function requireAppAccess(
     return refuse('policy_denied', `SIRUS will not use ${app.name}: ${first.reason}`)
   }
   if (deps.autoGrant === true) {
-    const grant = await deps.broker.store.grant(app, 'once', 'act')
-    return { allowed: true, grant }
+    // Allowed for this call only: nothing is remembered, so no other chat inherits it.
+    return {
+      allowed: true,
+      grant: { bundleId: app.bundleId, name: app.name, duration: 'once', scope: 'act' },
+    }
   }
-  const given = await whileAsking(ctx, () => answerFor(deps, app, first.request, ctx.signal))
-  if (given === undefined)
+  const answer = await whileAsking(ctx, () => answerFor(deps, app, first.request, ctx.signal))
+  if (answer === undefined || answer.kind === 'cancelled') return cancelled(app)
+  if (answer.given === undefined) {
     return refuse('policy_denied', `The user did not allow SIRUS to use ${app.name}.`)
+  }
   const second = decideFor(deps, app, intent)
   if (second.action === 'allow') return { allowed: true, grant: second.grant }
   const why =

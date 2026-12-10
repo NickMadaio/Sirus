@@ -19,14 +19,37 @@ describe('isStrongEnough', () => {
     expect(isStrongEnough(big('a', '9.7B'), undefined)).toBe(true)
     expect(isStrongEnough(big('a', '7B'), undefined)).toBe(true)
   })
-  it('reads the file size when no parameter count is known', () => {
-    expect(
-      isStrongEnough(modelInfo('a', { sizeBytes: 3.3 * GB, parameterSize: undefined }), undefined),
-    ).toBe(false)
-    expect(
-      isStrongEnough(modelInfo('a', { sizeBytes: 6.6 * GB, parameterSize: undefined }), undefined),
-    ).toBe(true)
+  it('estimates from the file size and quantization when no parameter count is known', () => {
+    const q4 = (sizeBytes: number) =>
+      modelInfo('a', { sizeBytes, parameterSize: undefined, quantization: 'Q4_K_M' })
+    expect(isStrongEnough(q4(3.3 * GB), undefined)).toBe(false)
+    expect(isStrongEnough(q4(6.6 * GB), undefined)).toBe(true)
+    // The same file is far fewer parameters at 16 bits than at 4.
+    const f16 = modelInfo('a', {
+      sizeBytes: 6.6 * GB,
+      parameterSize: undefined,
+      quantization: 'F16',
+    })
+    expect(isStrongEnough(f16, undefined)).toBe(false)
+    const q8 = modelInfo('a', { sizeBytes: 9 * GB, parameterSize: undefined, quantization: 'Q8_0' })
+    expect(isStrongEnough(q8, undefined)).toBe(true)
   })
+
+  it('fails closed when neither the parameter count nor the quantization is known', () => {
+    const unknown = modelInfo('a', {
+      sizeBytes: 40 * GB,
+      parameterSize: undefined,
+      quantization: undefined,
+    })
+    expect(isStrongEnough(unknown, undefined)).toBe(false)
+    const odd = modelInfo('a', {
+      sizeBytes: 40 * GB,
+      parameterSize: undefined,
+      quantization: 'weird',
+    })
+    expect(isStrongEnough(odd, undefined)).toBe(false)
+  })
+
   it('refuses a model whose probe says it cannot call tools', () => {
     const chatOnly = { callMode: 'chatOnly' } as ModelProfile
     expect(isStrongEnough(big('a', '30B'), chatOnly)).toBe(false)

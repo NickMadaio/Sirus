@@ -31,6 +31,16 @@ export interface KitOptions {
   readonly sensitiveAsks?: 'all' | 'critical' | 'payments'
   /** Grant an app's read and act access on demand, without a card. */
   readonly autoGrant?: boolean
+  /** The chat the tools run for (an approval lasts for one chat). */
+  readonly session?: string
+  /**
+   * Hold each card until this settles with the verdict (or rejects when `signal` aborts),
+   * instead of answering at once.
+   */
+  readonly holdAsk?: (
+    request: ApprovalRequest,
+    signal: AbortSignal,
+  ) => Promise<AskResponse | undefined>
 }
 
 type Responders = {
@@ -139,9 +149,13 @@ export async function createKit(options: KitOptions = {}): Promise<Kit> {
     },
   }
 
-  const ask: Ask = (request) => {
+  const ask: Ask = async (request, signal) => {
     if (request.kind !== 'approval') throw new Error('unexpected question')
     asked.push(request.request)
+    if (options.holdAsk !== undefined) {
+      const held = await options.holdAsk(request.request, signal)
+      if (held !== undefined) return held
+    }
     const answer = (options.answer ?? (() => ({ approve: ['act'], scope: 'always' as const })))(
       request.request,
     )
@@ -182,6 +196,7 @@ export async function createKit(options: KitOptions = {}): Promise<Kit> {
     hasVision: options.hasVision ?? false,
     ...(options.sensitiveAsks === undefined ? {} : { sensitiveAsks: options.sensitiveAsks }),
     ...(options.autoGrant === true ? { autoGrant: true } : {}),
+    ...(options.session === undefined ? {} : { session: options.session }),
   })
   const byName = new Map(tools.map((tool) => [tool.spec.name, tool]))
 

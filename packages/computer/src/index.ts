@@ -1,5 +1,11 @@
 export { createComputerTools } from './create-computer-tools.js'
-export { COMPUTER_TOOL_INTENTS, readOnlyTools, type ToolIntent } from './computer-tools.js'
+export {
+  COMPUTER_TOOL_INTENTS,
+  changesApps,
+  readOnlyTools,
+  type ToolIntent,
+} from './computer-tools.js'
+export { whileAsking } from './waiting.js'
 export {
   createObservationMemory,
   type ComputerDeps,
