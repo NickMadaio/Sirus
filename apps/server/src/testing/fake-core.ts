@@ -53,6 +53,7 @@ export interface FakeCore extends SirusCore {
   screenRequestCount(): number
   /** Which permissions the Grant button asked macOS for, in order. */
   permissionRequests(): readonly string[]
+  permissionResets(): number
   /** What the helper reports for each permission (both off until set). */
   setPermissionGrants(grants: { accessibility: boolean; screenRecording: boolean }): void
   closed(): boolean
@@ -78,6 +79,7 @@ const lastSegment = (path: string): string => path.split('/').filter(Boolean).po
 export function createFakeCore(): FakeCore {
   let screenRequests = 0
   let permissionRequests: readonly string[] = []
+  let permissionResets = 0
   let permissionGrants = { accessibility: false, screenRecording: false }
   let slots: ReadonlyMap<string, Slot> = new Map()
   let turns: ReadonlyMap<string, { sessionId: string; done: () => void }> = new Map()
@@ -217,6 +219,7 @@ export function createFakeCore(): FakeCore {
   return {
     screenRequestCount: () => screenRequests,
     permissionRequests: () => permissionRequests,
+    permissionResets: () => permissionResets,
     setPermissionGrants: (grants) => {
       permissionGrants = grants
     },
@@ -401,6 +404,14 @@ export function createFakeCore(): FakeCore {
       }),
     requestComputerPermission: (kind) => {
       permissionRequests = [...permissionRequests, kind]
+      return Promise.resolve({
+        status: 'checked' as const,
+        accessibility: permissionGrants.accessibility,
+        screenRecording: permissionGrants.screenRecording,
+      })
+    },
+    resetComputerPermissions: () => {
+      permissionResets += 1
       return Promise.resolve({
         status: 'checked' as const,
         accessibility: permissionGrants.accessibility,

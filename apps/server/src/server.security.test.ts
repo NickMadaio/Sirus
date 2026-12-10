@@ -262,3 +262,19 @@ describe('request handling', () => {
     expect(await t.store.load()).toEqual(DEFAULT_SETTINGS)
   })
 })
+
+describe('the permissions reset route', () => {
+  const path = '/api/computer/permissions/reset'
+  it('needs the token and refuses an unknown origin', async () => {
+    expect((await bare(path, { method: 'POST' })).status).toBe(401)
+    const response = await t.request(path, {
+      method: 'POST',
+      headers: { Origin: 'https://evil.example' },
+    })
+    expect(response.status).toBe(403)
+  })
+
+  it('resets with the token', async () => {
+    expect((await t.request(path, { method: 'POST' })).status).toBe(200)
+  })
+})

@@ -32,6 +32,7 @@ function Body({ client, info }: { readonly client: AppClient; readonly info: Set
           api={{
             check: () => client.computerPermissions(),
             request: (kind) => client.requestComputerPermission(kind),
+            reset: () => client.resetComputerPermissions(),
           }}
         />
       )}

@@ -49,6 +49,11 @@ an in-memory mock core; add `?mock=1` to force it.
     stays the same across rebuilds, so macOS keeps the helper's Accessibility and Screen
     Recording grants. Builds for other people need a "Developer ID Application" identity and
     notarization.
+    A self-signed code-signing certificate from Keychain Access (Certificate Assistant, "Code
+    Signing") works too. Without an identity the build is ad hoc and macOS treats every rebuild
+    as a different app: a switch that was on for "SIRUS Helper" stays lit but no longer counts.
+    Turn it off and on, or press "Reset and ask again" in Settings, Permissions and access
+    (it runs `tccutil reset` for `app.sirus.helper` and `app.sirus.desktop`).
     A release build uses `SIRUS_SERVER_ENTRY` instead only when it is set.
 - **Shortcut.** Control+Option+Space toggles the chat bar. The core's `shortcut`
   setting overrides it at the next launch. If the key cannot be registered, home

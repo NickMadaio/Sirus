@@ -33,4 +33,13 @@ export const SCREEN_ROUTES = {
     body: PermissionRequestBodySchema,
     response: ComputerPermissionsSchema,
   },
+  /**
+   * Make macOS forget SIRUS's Accessibility and Screen Recording entries (`tccutil reset`), then
+   * answer with where both stand. Runs only when the user presses "Reset and ask again".
+   */
+  computerPermissionsReset: {
+    method: 'POST',
+    path: '/api/computer/permissions/reset',
+    response: ComputerPermissionsSchema,
+  },
 } as const satisfies Record<string, Route>

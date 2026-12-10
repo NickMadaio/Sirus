@@ -334,6 +334,7 @@ export function createMockCore(options: MockOptions = {}): AppClient {
     requestScreenAccess: () => run(() => ({ status: 'allowed' as const })),
     computerPermissions: () => ready.then(() => mockPermissions.check()),
     requestComputerPermission: (kind) => ready.then(() => mockPermissions.request(kind)),
+    resetComputerPermissions: () => ready.then(() => mockPermissions.check()),
     health: () =>
       run(() => ({
         ok: true,

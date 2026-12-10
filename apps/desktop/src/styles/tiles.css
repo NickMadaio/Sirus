@@ -326,7 +326,6 @@
   background: rgb(74 222 128 / 0.16);
   color: var(--tile-on-ink);
 }
-.perm-tile[data-status='needs_restart'] .perm-status,
 .perm-tile[data-status='not_granted'] .perm-status {
   background: rgb(245 200 107 / 0.14);
   color: var(--orange);

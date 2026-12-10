@@ -133,6 +133,8 @@ export interface AppClient {
   computerPermissions(): Promise<Out<'computerPermissions'>>
   /** Raises the macOS dialog for one permission (what the Grant button does). */
   requestComputerPermission(kind: PermissionKind): Promise<Out<'computerPermissionRequest'>>
+  /** Makes macOS forget SIRUS's grants so Grant starts clean (what "Reset and ask again" does). */
+  resetComputerPermissions(): Promise<Out<'computerPermissionsReset'>>
   models(): Promise<Out<'models'>>
   unloadModel(model: string): Promise<Out<'unloadModel'>>
   /** Memory, the GPU budget, and every loaded model with who loaded it. */
@@ -263,6 +265,7 @@ export function createAppClient(options: AppClientOptions): AppClient {
     requestScreenAccess: () => call('screenAccessRequest'),
     computerPermissions: () => call('computerPermissions'),
     requestComputerPermission: (kind) => call('computerPermissionRequest', { body: { kind } }),
+    resetComputerPermissions: () => call('computerPermissionsReset'),
     models: () => call('models'),
     unloadModel: (model) => call('unloadModel', { body: { model } }),
     systemMemory: () => call('systemMemory'),

@@ -65,5 +65,9 @@ Accessibility and Screen Recording there. `permissions` reports `pid`, `ppid` an
 For development you can keep the launcher as the subject instead: set `SIRUS_HELPER_NO_DISCLAIM=1` and grant
 your terminal.
 
+SIRUS asks the helper about permissions through a short-lived helper process each time, because macOS reads
+Screen Recording once per process. Settings has a "Reset and ask again" button that runs `tccutil reset`
+for the helper and app bundle ids.
+
 Grants are tied to the code signature. An ad-hoc build gets a new identity on every rebuild and loses its
 grants; sign with a stable Developer ID identity for anything you keep.

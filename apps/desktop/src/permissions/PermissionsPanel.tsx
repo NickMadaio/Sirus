@@ -57,6 +57,16 @@ function PermissionTile({
             {working ? 'Asking…' : 'Grant'}
           </button>
         )}
+        {view.canReset && (
+          <button
+            type="button"
+            class="pill pill-quiet"
+            disabled={control.busy === 'reset'}
+            onClick={control.reset}
+          >
+            Reset and ask again
+          </button>
+        )}
         {view.canOpenSettings && control.canOpen && (
           <button
             type="button"
@@ -98,8 +108,8 @@ export function PermissionsPanel({ api }: { readonly api: PermissionsApi }) {
       <p class="tile-foot">
         <LockIcon size={12} />
         <span>
-          SIRUS asks macOS only when you press Grant. If a switch is on in System Settings and still
-          shows off here, restart SIRUS.
+          SIRUS asks macOS only when you press Grant. macOS lists SIRUS Helper for these; turn that
+          one on.
         </span>
       </p>
     </div>

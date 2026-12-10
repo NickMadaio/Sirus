@@ -21,8 +21,12 @@ function fakeApi(initial: ComputerPermissions) {
         : now
     return Promise.resolve(now)
   })
-  const api: PermissionsApi = { check, request }
-  return { api, check, request, set: (next: ComputerPermissions) => (now = next) }
+  const reset = vi.fn(() => {
+    now = checked(false, false)
+    return Promise.resolve(now)
+  })
+  const api: PermissionsApi = { check, request, reset }
+  return { api, check, request, reset, set: (next: ComputerPermissions) => (now = next) }
 }
 
 const tile = (name: string): HTMLElement => screen.getByRole('listitem', { name })
@@ -93,19 +97,47 @@ describe('PermissionsPanel', () => {
     expect(fake.request).not.toHaveBeenCalled()
   })
 
-  it('says needs restart when Screen Recording is still off after the user came back from Settings', async () => {
+  it('says what to do when a switch is on but macOS still refuses, and Reset asks it to forget', async () => {
     window.__SIRUS__ = { openPrivacySettings: vi.fn(() => Promise.resolve()) }
-    render(<PermissionsPanel api={fakeApi(checked(true, false)).api} />)
+    const fake = fakeApi(checked(true, false))
+    render(<PermissionsPanel api={fake.api} />)
     fireEvent.click(
       await screen.findByRole('button', { name: 'Open System Settings for Screen Recording' }),
     )
-    expect(within(tile('Screen Recording')).getByText('Not granted')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Reset/ })).toBeNull()
     await act(() => {
       window.dispatchEvent(new Event('focus'))
     })
+    const row = tile('Screen Recording')
     await waitFor(() => {
-      expect(within(tile('Screen Recording')).getByText('Needs restart')).toBeTruthy()
+      expect(within(row).getByText(/older build/)).toBeTruthy()
     })
+    expect(fake.reset).not.toHaveBeenCalled()
+    fireEvent.click(within(row).getByRole('button', { name: 'Reset and ask again' }))
+    expect(fake.reset).toHaveBeenCalledOnce()
+  })
+
+  it('does not start another look while one is still pending', async () => {
+    vi.useFakeTimers()
+    let finish: (value: ComputerPermissions) => void = () => undefined
+    const check = vi.fn(
+      () =>
+        new Promise<ComputerPermissions>((resolve) => {
+          finish = resolve
+        }),
+    )
+    render(<PermissionsPanel api={{ check, request: vi.fn(), reset: vi.fn() }} />)
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'))
+      window.dispatchEvent(new Event('focus'))
+      await vi.advanceTimersByTimeAsync(10_000)
+    })
+    expect(check).toHaveBeenCalledTimes(1)
+    await act(async () => {
+      finish(checked(true, true))
+      await vi.advanceTimersByTimeAsync(3100)
+    })
+    expect(check.mock.calls.length).toBeGreaterThan(1)
   })
 
   it('explains why a permission cannot be looked at, and offers no Grant', async () => {
@@ -113,6 +145,7 @@ describe('PermissionsPanel', () => {
       check: () =>
         Promise.resolve({ status: 'unavailable', reason: 'The SIRUS helper was not found.' }),
       request: vi.fn(),
+      reset: vi.fn(),
     }
     render(<PermissionsPanel api={api} />)
     expect(await screen.findAllByText('The SIRUS helper was not found.')).toHaveLength(2)
@@ -148,6 +181,7 @@ describe('PermissionsPanel', () => {
     const api: PermissionsApi = {
       check: () => Promise.resolve(checked(false, false)),
       request: () => Promise.reject(new Error('The helper did not answer.')),
+      reset: vi.fn(),
     }
     render(<PermissionsPanel api={api} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Grant Accessibility' }))
