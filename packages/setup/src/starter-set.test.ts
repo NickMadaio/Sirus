@@ -45,6 +45,14 @@ describe('suggested models', () => {
     expect(set.models.filter((m) => m.installed).map((m) => m.name)).toEqual(['qwen3.5:4b'])
   })
 
+  it('counts a quantization or :latest alias of a suggestion as installed, but not another size', () => {
+    const set = starterSetFor(16 * GIB, ['qwen3.5:9b-q4_K_M', 'qwen3.5:4b:latest', 'qwen3.5:2bx'])
+    expect(set.models.filter((m) => m.installed).map((m) => m.name)).toEqual([
+      'qwen3.5:4b',
+      'qwen3.5:9b',
+    ])
+  })
+
   it('has no built-in 2b: every suggestion is just that, a suggestion', () => {
     expect(SUGGESTIONS.length).toBeGreaterThan(5)
     expect(starterSetFor(16 * GIB).label.toLowerCase()).toContain('example')

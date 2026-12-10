@@ -38,15 +38,73 @@ const modelsCalled = (t: Awaited<ReturnType<typeof start>>['t']) =>
   t.provider.requests().map((request) => request.model)
 
 describe('a turn whose window cannot hold its prompt', () => {
-  it('prefers another loaded model that fits, and says so (never sends to the small window)', async () => {
-    const { t, started, events } = await start({
-      models: [SMALL, BIG],
-      loaded: [loadedModel('m:4b', 1024), loadedModel('big:27b', 32_768)],
-    })
+  it('prefers another loaded model that fits, and says so, when the user did not name one', async () => {
+    const { t, started, events } = await start(
+      {
+        models: [SMALL, BIG],
+        loaded: [loadedModel('m:4b', 1024), loadedModel('big:27b', 32_768)],
+        config: { defaultModel: 'm:4b' },
+      },
+      { model: undefined },
+    )
     expect(new Set(modelsCalled(t))).toEqual(new Set(['big:27b']))
     expect(started.model.name).toBe('big:27b')
     const notes = events.flatMap((e) => (e.type === 'progress.note' ? [e.text] : []))
     expect(notes.join('\n')).toMatch(/m:4b has room for 1,024 tokens.*Using big:27b/)
+  })
+
+  it('never swaps a model the user named: it explains and points to the one with room', async () => {
+    const t = await createTestCore({
+      script: [say('never')],
+      models: [SMALL, BIG],
+      loaded: [loadedModel('m:4b', 1024), loadedModel('big:27b', 32_768)],
+    })
+    const session = await t.core.sessions.create()
+    await expect(t.core.startTurn(session.id, { text: 'hi', model: 'm:4b' })).rejects.toMatchObject(
+      {
+        code: 'context_overflow',
+        message: expect.stringMatching(/m:4b has room for 1,024.*big:27b/s) as unknown,
+      },
+    )
+    expect(t.provider.requests()).toHaveLength(0)
+  })
+
+  it('loads a model that is not loaded yet at a larger window, never blaming another app', async () => {
+    const { t, events } = await start(
+      { loaded: [], config: { allowColdLoad: true } },
+      { numCtx: 1024 },
+    )
+    expect(t.provider.requests()[0]).toMatchObject({ model: 'm:4b', numCtx: 16_384 })
+    expect(finalOf(events).ending).toBe('answered')
+  })
+
+  it('holds the guard when compaction is off', async () => {
+    const t = await createTestCore({
+      script: [say('never')],
+      loaded: [loadedModel('m:4b', 1024)],
+      config: { compaction: { enabled: false } },
+    })
+    const session = await t.core.sessions.create()
+    await expect(t.core.startTurn(session.id, { text: 'hi', model: 'm:4b' })).rejects.toMatchObject(
+      { code: 'context_overflow' },
+    )
+    expect(t.provider.requests()).toHaveLength(0)
+  })
+
+  it('records no pending load when the guard refuses the turn', async () => {
+    const ownership = createOwnership()
+    const t = await createTestCore({
+      script: [say('never')],
+      loaded: [],
+      config: { allowColdLoad: true },
+      maxContexts: { 'm:4b': 1024 },
+      deps: { ownership },
+    })
+    const session = await t.core.sessions.create()
+    await expect(t.core.startTurn(session.id, { text: 'hi', model: 'm:4b' })).rejects.toMatchObject(
+      { code: 'context_overflow' },
+    )
+    expect(ownership.phaseOf('m:4b')).toBeUndefined()
   })
 
   it("explains, and sends nothing, when another app's model has too small a window", async () => {

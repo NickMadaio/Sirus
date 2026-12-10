@@ -394,9 +394,7 @@ async function choose(
         ? await selectTarget(select)
         : { target: base, cold: undefined, notes: [] }
       : { target: base, cold, notes: [] }
-  // Only the model the turn will really run on is recorded as a load to come; a router's other
-  // pick recorded its own (see `selectTarget`). An offer to load records itself when accepted.
-  if (selection.target === base && cold === undefined) commitTarget(targetInput, base)
+  // The load is recorded once the turn is certain to run (see `prepare`), not before the guard.
   return { routed, select, selection }
 }
 
@@ -547,6 +545,15 @@ function lookupTools(ctx: StartContext, session: SessionRecord, turn: TurnHistor
   return lost ? [createSessionLookupTool({ store: ctx.store, sessionId: session.id })] : []
 }
 
+/**
+ * The lookup tool counted among what a turn pins: whether history is trimmed is only known after
+ * it is fitted, so any session with earlier turns counts it (a little too much is safe).
+ */
+function possibleLookup(ctx: StartContext, session: SessionRecord) {
+  if (ctx.deps.tools !== undefined || session.turnIds.length === 0) return []
+  return [createSessionLookupTool({ store: ctx.store, sessionId: session.id })]
+}
+
 interface CompactJob {
   readonly turnId: string
   readonly session: SessionRecord
@@ -643,7 +650,11 @@ async function prepare(
     session,
     text: options.text,
     target: chosen.selection.target,
-    pinnedText: pinnedText(ctx, spec, computerTools, [...memory, ...skills.tools]),
+    pinnedText: pinnedText(ctx, spec, computerTools, [
+      ...possibleLookup(ctx, session),
+      ...memory,
+      ...skills.tools,
+    ]),
     side,
     signal: extra.signal,
   }
@@ -674,10 +685,17 @@ async function prepare(
       totalMemBytes: ctx.assembly.totalMemBytes,
       availableMemBytes: ctx.assembly.availableMemBytes,
       nextQuestionId: () => ctx.assembly.idGen.next('question'),
+      userNamed: options.model !== undefined,
     },
     chosen.selection,
     parts,
   )
+  // Only the model the turn will really run on is recorded as a load to come; a router's other
+  // pick recorded its own (see `selectTarget`). An offer to load records itself when accepted.
+  const { base } = chosen.select
+  if (guarded.target === base && guarded.cold === undefined) {
+    commitTarget(chosen.select.targetInput, base)
+  }
   const fitted: Chosen = { ...chosen, selection: guarded }
   const setup = setupAttempts(
     ctx,
