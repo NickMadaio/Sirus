@@ -1,9 +1,4 @@
-import {
-  AppApiError,
-  type AppClient,
-  type ModelSummary,
-  type PullInfo,
-} from '@sirus/app-api'
+import { AppApiError, type AppClient, type ModelSummary, type PullInfo } from '@sirus/app-api'
 
 const GIB = 1024 ** 3
 const TOTAL_BYTES = 32 * GIB
@@ -67,8 +62,13 @@ export function createMockModels(access: MockModelsAccess, now: () => number): M
 
   const needs = (model: ModelSummary): number => model.sizeBytes + MOCK_CONTEXT_BYTES
   const room = (): number =>
-    Math.max(0, Math.min(GPU_BUDGET_BYTES - sirusBytes() - (otherBytes() - OTHER_APPS_BYTES),
-      memory().availableBytes - MARGIN_BYTES))
+    Math.max(
+      0,
+      Math.min(
+        GPU_BUDGET_BYTES - sirusBytes() - (otherBytes() - OTHER_APPS_BYTES),
+        memory().availableBytes - MARGIN_BYTES,
+      ),
+    )
 
   const publish = (next: PullInfo): PullInfo => {
     pull = next
@@ -122,10 +122,16 @@ export function createMockModels(access: MockModelsAccess, now: () => number): M
       loadModel: ({ model, numCtx }) => {
         const found = access.get().find((entry) => entry.name === model)
         if (found === undefined) {
-          return Promise.reject(new AppApiError('model_not_found', `${model} is not installed.`, 404))
+          return Promise.reject(
+            new AppApiError('model_not_found', `${model} is not installed.`, 404),
+          )
         }
         if (found.loaded) {
-          return Promise.resolve({ model, numCtx: found.contextLength ?? 8192, status: 'already_loaded' as const })
+          return Promise.resolve({
+            model,
+            numCtx: found.contextLength ?? 8192,
+            status: 'already_loaded' as const,
+          })
         }
         if (needs(found) > room()) {
           return Promise.reject(
@@ -155,7 +161,9 @@ export function createMockModels(access: MockModelsAccess, now: () => number): M
       pullInfo: () => Promise.resolve(pull),
       pullModel: (model) => {
         if (pull.status === 'pulling') {
-          return Promise.reject(new AppApiError('pull_busy', `Already downloading ${pull.model ?? 'a model'}.`, 409))
+          return Promise.reject(
+            new AppApiError('pull_busy', `Already downloading ${pull.model ?? 'a model'}.`, 409),
+          )
         }
         const started = publish({ status: 'pulling', model, step: 'starting' })
         setTimeout(() => {

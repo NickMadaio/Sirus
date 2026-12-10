@@ -32,13 +32,15 @@ describe('getBuiltin', () => {
       { status: 'done', model: 'built:2b' },
     ]
     const pullInfo = vi.fn(() => Promise.resolve(steps.shift() ?? { status: 'done' as const }))
-    const pullModel = vi.fn(() => Promise.resolve({ status: 'pulling' as const, model: 'built:2b' }))
-    const seen: PullInfo[] = []
-    const result = await getBuiltin(
-      { pullModel, pullInfo, loadModel: vi.fn() },
-      builtin,
-      { intervalMs: 0, sleep, onProgress: (info) => seen.push(info) },
+    const pullModel = vi.fn(() =>
+      Promise.resolve({ status: 'pulling' as const, model: 'built:2b' }),
     )
+    const seen: PullInfo[] = []
+    const result = await getBuiltin({ pullModel, pullInfo, loadModel: vi.fn() }, builtin, {
+      intervalMs: 0,
+      sleep,
+      onProgress: (info) => seen.push(info),
+    })
     expect(result).toBeNull()
     expect(pullModel).toHaveBeenCalledTimes(1)
     expect(pullModel).toHaveBeenCalledWith('built:2b')
@@ -61,7 +63,8 @@ describe('getBuiltin', () => {
   it('returns a refusal to start', async () => {
     const result = await getBuiltin(
       {
-        pullModel: () => Promise.reject(new AppApiError('pull_busy', 'Already downloading x.', 409)),
+        pullModel: () =>
+          Promise.reject(new AppApiError('pull_busy', 'Already downloading x.', 409)),
         pullInfo: vi.fn(),
         loadModel: vi.fn(),
       },
@@ -74,7 +77,9 @@ describe('getBuiltin', () => {
 
 describe('loadBuiltin', () => {
   it('loads with the context the core named', async () => {
-    const loadModel = vi.fn(() => Promise.resolve({ model: 'built:2b', numCtx: 8192, status: 'loaded' as const }))
+    const loadModel = vi.fn(() =>
+      Promise.resolve({ model: 'built:2b', numCtx: 8192, status: 'loaded' as const }),
+    )
     expect(await loadBuiltin({ loadModel }, builtin)).toBeNull()
     expect(loadModel).toHaveBeenCalledWith({ model: 'built:2b', numCtx: 8192 })
   })

@@ -17,12 +17,7 @@ export class LoadRefusedError extends SirusError {
   readonly overridable: boolean
   /** The model that was refused, when known. */
   readonly model: string | undefined
-  constructor(
-    message: string,
-    reason: LoadRefusalReason,
-    overridable: boolean,
-    model?: string,
-  ) {
+  constructor(message: string, reason: LoadRefusalReason, overridable: boolean, model?: string) {
     super(overridable ? 'policy_denied' : 'memory_insufficient', message, {
       details: { reason, overridable },
     })

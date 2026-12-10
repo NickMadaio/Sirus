@@ -99,12 +99,7 @@ export function BuiltinRow({ client, builtin, reload }: Props) {
         </button>
       )}
       {phase.kind === 'missing' && (
-        <button
-          type="button"
-          class="pill pill-accent"
-          disabled={busy}
-          onClick={() => void get()}
-        >
+        <button type="button" class="pill pill-accent" disabled={busy} onClick={() => void get()}>
           {busy ? 'Getting…' : `Get it (${sizeNote(builtin)})`}
         </button>
       )}

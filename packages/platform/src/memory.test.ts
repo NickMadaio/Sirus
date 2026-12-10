@@ -30,8 +30,10 @@ describe('parseVmStat', () => {
 })
 
 describe('availableMemoryBytes', () => {
-  const exec = (stdout: string, code: number | null = 0): ExecFn =>
-    () => Promise.resolve({ code, stdout, stderr: '' })
+  const exec =
+    (stdout: string, code: number | null = 0): ExecFn =>
+    () =>
+      Promise.resolve({ code, stdout, stderr: '' })
 
   it('reads vm_stat on macOS', async () => {
     const bytes = await availableMemoryBytes({
@@ -53,7 +55,8 @@ describe('availableMemoryBytes', () => {
   })
 
   it('falls back to the OS figure when vm_stat fails or cannot be read', async () => {
-    const run = (e: ExecFn) => availableMemoryBytes({ platform: 'darwin', exec: e, freemem: () => 7 })
+    const run = (e: ExecFn) =>
+      availableMemoryBytes({ platform: 'darwin', exec: e, freemem: () => 7 })
     expect(await run(exec('garbage'))).toBe(7)
     expect(await run(exec(VM_STAT, 1))).toBe(7)
     expect(await run(() => Promise.reject(new Error('nope')))).toBe(7)

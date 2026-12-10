@@ -78,7 +78,7 @@ describe('setup service: models', () => {
     expect(result.starterSet?.label.toLowerCase()).toContain('example')
   })
 
-  it('offers SIRUS\'s built-in model, sized for the machine, until it is installed', async () => {
+  it("offers SIRUS's built-in model, sized for the machine, until it is installed", async () => {
     const big = await createSetupService(
       testDeps({ fetch: routedFetch(up), totalMemBytes: 16 * GIB }),
     ).models()

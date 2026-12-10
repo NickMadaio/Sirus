@@ -11,9 +11,8 @@ const base = {
 
 function setup(initial: readonly ModelSummary[]) {
   let models = initial
-  const mock = createMockModels(
-    { get: () => models, set: (next) => (models = next) },
-    () => Date.parse('2026-12-09T10:00:00.000Z'),
+  const mock = createMockModels({ get: () => models, set: (next) => (models = next) }, () =>
+    Date.parse('2026-12-09T10:00:00.000Z'),
   )
   return { mock, models: () => models }
 }
@@ -29,12 +28,15 @@ describe('mock models', () => {
       { ...base, name: 'b', sizeBytes: 2 * GIB, loaded: true },
     ])
     const memory = await mock.client.systemMemory()
-    expect(memory.loaded.map((m) => [m.name, m.owner])).toEqual([['a', 'sirus'], ['b', 'other']])
+    expect(memory.loaded.map((m) => [m.name, m.owner])).toEqual([
+      ['a', 'sirus'],
+      ['b', 'other'],
+    ])
     expect(memory.sirusBytes).toBe(4 * GIB)
     expect(memory.otherBytes).toBe(2 * GIB)
   })
 
-  it('loads a model that fits and makes it SIRUS\'s', async () => {
+  it("loads a model that fits and makes it SIRUS's", async () => {
     const { mock, models } = setup([{ ...base, name: 'small', sizeBytes: 2 * GIB }])
     await expect(mock.client.loadModel({ model: 'small', numCtx: 4096 })).resolves.toMatchObject({
       status: 'loaded',

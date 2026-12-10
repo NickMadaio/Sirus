@@ -93,14 +93,21 @@ describe('trackOwnership: an explicit load', () => {
     const base = {
       id: 'fake',
       kind: 'ollama',
-      chat: () => (async function* () {})(),
+      chat: () =>
+        (async function* () {
+          await Promise.resolve()
+          yield* []
+        })(),
       listModels: () => Promise.resolve([]),
       loadedModels: () => Promise.resolve(state.loaded),
       showModel: () => Promise.reject(new Error('unused')),
       loadModel: (req: { model: string; numCtx: number }) => {
         if (options.fail === true) return Promise.reject(new Error('boom'))
         state.loaded = [
-          { ...loadedModel(req.model, req.numCtx), expiresAt: new Date(NOW + 1_800_000).toISOString() },
+          {
+            ...loadedModel(req.model, req.numCtx),
+            expiresAt: new Date(NOW + 1_800_000).toISOString(),
+          },
         ]
         return Promise.resolve()
       },

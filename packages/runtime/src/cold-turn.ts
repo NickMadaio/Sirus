@@ -30,7 +30,10 @@ export interface ColdBaseInput {
 }
 
 const loadedTarget = (input: TargetInput, name: string): Promise<TurnTarget> =>
-  resolveTarget({ ...input, model: name, allowLoad: false, numCtx: undefined }, { deferRecord: true })
+  resolveTarget(
+    { ...input, model: name, allowLoad: false, numCtx: undefined },
+    { deferRecord: true },
+  )
 
 /** The first loaded chat model that can carry the turn, or nothing when none is loaded. */
 async function loadedFallback(input: ColdBaseInput): Promise<TurnTarget | undefined> {
@@ -43,11 +46,7 @@ async function loadedFallback(input: ColdBaseInput): Promise<TurnTarget | undefi
   return undefined
 }
 
-function loadQuestion(
-  found: LoadAssessment,
-  fallback: string | undefined,
-  id: string,
-): Question {
+function loadQuestion(found: LoadAssessment, fallback: string | undefined, id: string): Question {
   const seconds = Math.max(1, Math.round(estimateColdLoadMs(found.info.sizeBytes) / 1000))
   const prompt =
     `Load ${found.info.name}? It isn't loaded: it needs about ${formatBytes(found.neededBytes)} ` +
@@ -105,6 +104,9 @@ export async function resolveColdBase(input: ColdBaseInput): Promise<ColdBase> {
   }
   if (fallback !== undefined) return { base: fallback, cold: { question, accept } }
   // Nothing is loaded: the stand-in is never run, because a no ends the turn.
-  const standIn = await resolveTarget({ ...targetInput, model, allowLoad: true }, { deferRecord: true })
+  const standIn = await resolveTarget(
+    { ...targetInput, model, allowLoad: true },
+    { deferRecord: true },
+  )
   return { base: standIn, cold: { question, accept, required: true } }
 }

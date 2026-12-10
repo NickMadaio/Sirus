@@ -20,10 +20,20 @@ describe('the memory and load routes', () => {
       sirusBytes: 3,
       otherBytes: 4,
       loaded: [
-        { name: 'a', sizeBytes: 3, vramBytes: 3, contextLength: 4096, expiresAt: '2026-12-09T10:00:00.000Z', owner: 'sirus' },
+        {
+          name: 'a',
+          sizeBytes: 3,
+          vramBytes: 3,
+          contextLength: 4096,
+          expiresAt: '2026-12-09T10:00:00.000Z',
+          owner: 'sirus',
+        },
       ],
     })
-    expect(await t.client.systemMemory()).toMatchObject({ totalBytes: 32, loaded: [{ owner: 'sirus' }] })
+    expect(await t.client.systemMemory()).toMatchObject({
+      totalBytes: 32,
+      loaded: [{ owner: 'sirus' }],
+    })
   })
 
   it('loads a model and passes the context through', async () => {
@@ -38,7 +48,9 @@ describe('the memory and load routes', () => {
 
   it('answers 409 wont_fit with the reason when the model would not fit', async () => {
     t = await startTestServer()
-    t.core.setLoadError(new WontFitError('big:70b needs about 50 GB, but only 3 GB is free.', 5, 3, []))
+    t.core.setLoadError(
+      new WontFitError('big:70b needs about 50 GB, but only 3 GB is free.', 5, 3, []),
+    )
     await expect(t.client.loadModel({ model: 'big:70b' })).rejects.toMatchObject({
       status: 409,
       code: 'wont_fit',
@@ -66,9 +78,13 @@ describe('the pull route', () => {
       { status: 'success' },
     ])
     const seen: PullInfo[] = []
-    const close = t.client.stream(() => undefined, () => undefined, {
-      onPullStatus: (info) => seen.push(info),
-    })
+    const close = t.client.stream(
+      () => undefined,
+      () => undefined,
+      {
+        onPullStatus: (info) => seen.push(info),
+      },
+    )
     await until(() => t?.core.subscriberCount() === 1)
     expect(await t.client.pullInfo()).toEqual({ status: 'idle' })
     const started = await t.client.pullModel('qwen3.5:2b')

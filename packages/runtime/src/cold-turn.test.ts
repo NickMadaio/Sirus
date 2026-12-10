@@ -35,13 +35,19 @@ async function setup(options: Options) {
   const loadModel = vi.fn((request: LoadRequest) => {
     state.loaded = [
       ...state.loaded,
-      { ...loadedModel(request.model, request.numCtx), expiresAt: new Date(NOW + 1_800_000).toISOString() },
+      {
+        ...loadedModel(request.model, request.numCtx),
+        expiresAt: new Date(NOW + 1_800_000).toISOString(),
+      },
     ]
     return Promise.resolve()
   })
   const inner = scriptedProvider({
     script: [say('ok')],
-    models: [modelInfo('m:4b'), modelInfo('cold:2b', { sizeBytes: options.sizeBytes ?? 1.5 * GIB })],
+    models: [
+      modelInfo('m:4b'),
+      modelInfo('cold:2b', { sizeBytes: options.sizeBytes ?? 1.5 * GIB }),
+    ],
   })
   const provider = {
     ...inner,
@@ -77,7 +83,9 @@ describe('a turn on a model that is not loaded', () => {
     expect(question?.choices?.map((c) => c.label)).toEqual(['Load it', 'Use m:4b instead'])
     expect(t.loadModel).toHaveBeenCalledTimes(1)
     expect(t.inner.requests().map((r) => r.model)).toEqual(['cold:2b'])
-    expect((await t.core.memoryStatus()).loaded.find((m) => m.name === 'cold:2b')?.owner).toBe('sirus')
+    expect((await t.core.memoryStatus()).loaded.find((m) => m.name === 'cold:2b')?.owner).toBe(
+      'sirus',
+    )
     expect(finalOf(events).ending).toBe('answered')
   })
 
@@ -120,7 +128,11 @@ describe('a turn on a model that is not loaded', () => {
     const session = await t.core.sessions.create()
     await expect(
       t.core.startTurn(session.id, { text: 'hi', model: 'cold:2b', ask: answerWith('load') }),
-    ).rejects.toMatchObject({ code: 'memory_insufficient', message: expect.stringMatching(/needs about/) })
+    ).rejects.toMatchObject({
+      code: 'memory_insufficient',
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+      message: expect.stringMatching(/needs about/),
+    })
     expect(t.loadModel).not.toHaveBeenCalled()
   })
 

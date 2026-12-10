@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { type ChatRequest, createSequentialIdGen, isSirusError } from '@sirus/contracts'
+import {
+  type ChatRequest,
+  createSequentialIdGen,
+  isSirusError,
+  type PullProgress,
+} from '@sirus/contracts'
 import {
   bytePieces,
   collect,
@@ -37,6 +42,10 @@ async function failure(promise: Promise<unknown>): Promise<unknown> {
     return error
   }
   throw new Error('expected a rejection')
+}
+
+const noPull: AsyncIterable<PullProgress> = {
+  [Symbol.asyncIterator]: () => ({ next: () => Promise.resolve({ done: true, value: undefined }) }),
 }
 
 describe('chat streaming', () => {
@@ -404,7 +413,7 @@ describe('pullModel', () => {
       streamResponse([new TextEncoder().encode(body)], init?.signal),
     )
     const provider = createOllamaProvider({ baseUrl: BASE, fetch: fake.fetch })
-    const progress = await collect(provider.pullModel?.('qwen3.5:2b') ?? [])
+    const progress = await collect(provider.pullModel?.('qwen3.5:2b') ?? noPull)
     expect(progress).toEqual([
       { status: 'pulling manifest' },
       { status: 'pulling abc', completedBytes: 40, totalBytes: 100 },
@@ -419,11 +428,16 @@ describe('pullModel', () => {
   })
 
   it('throws a line that carries an error', async () => {
-    const body = lines({ status: 'pulling manifest' }, { error: 'pull model manifest: file does not exist' })
+    const body = lines(
+      { status: 'pulling manifest' },
+      { error: 'pull model manifest: file does not exist' },
+    )
     const fake = fakeFetch((_url, init) =>
       streamResponse([new TextEncoder().encode(body)], init?.signal),
     )
     const provider = createOllamaProvider({ baseUrl: BASE, fetch: fake.fetch })
-    await expect(collect(provider.pullModel?.('nope:1b') ?? [])).rejects.toThrow(/does not exist/)
+    await expect(collect(provider.pullModel?.('nope:1b') ?? noPull)).rejects.toThrow(
+      /does not exist/,
+    )
   })
 })

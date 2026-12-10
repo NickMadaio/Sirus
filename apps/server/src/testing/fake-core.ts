@@ -368,6 +368,7 @@ export function createFakeCore(): FakeCore {
     pullModel: (name) => {
       note('pullModel', name)
       return (async function* () {
+        await Promise.resolve()
         for (const step of pullSteps) {
           if (step instanceof Error) throw step
           yield step

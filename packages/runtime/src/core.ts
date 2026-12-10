@@ -355,10 +355,14 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
         availableMemBytes: assembly.availableMemBytes,
         nowMs: assembly.clock.now(),
       }),
-    loadModel: (model, numCtx) =>
-      loader.load(model, numCtx),
+    loadModel: (model, numCtx) => loader.load(model, numCtx),
     pullModel: (name, signal) =>
-      pullInstalled(assembly.provider, roster, parseContract(PullModelNameSchema, name, 'model name'), signal),
+      pullInstalled(
+        assembly.provider,
+        roster,
+        parseContract(PullModelNameSchema, name, 'model name'),
+        signal,
+      ),
     health: () => checkHealth(assembly, config),
     screenAccess: () => assembly.kit.computer.screenAccess(),
     requestScreenAccess: () => assembly.kit.computer.requestScreenAccess(),

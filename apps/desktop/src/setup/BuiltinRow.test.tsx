@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { AppApiError, type BuiltinModelInfo } from '@sirus/app-api'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact'
-import { h } from 'preact'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BuiltinRow } from './BuiltinRow.js'
 
@@ -19,7 +18,9 @@ function client(overrides: Record<string, unknown> = {}) {
   return {
     pullModel: vi.fn(() => Promise.resolve({ status: 'pulling' as const, model: 'built:2b' })),
     pullInfo: vi.fn(() => Promise.resolve({ status: 'done' as const, model: 'built:2b' })),
-    loadModel: vi.fn(() => Promise.resolve({ model: 'built:2b', numCtx: 8192, status: 'loaded' as const })),
+    loadModel: vi.fn(() =>
+      Promise.resolve({ model: 'built:2b', numCtx: 8192, status: 'loaded' as const }),
+    ),
     ...overrides,
   }
 }
@@ -51,7 +52,8 @@ describe('BuiltinRow', () => {
 
   it('says why a model that was fetched could not be loaded', async () => {
     const c = client({
-      loadModel: () => Promise.reject(new AppApiError('wont_fit', 'It needs 4 GB, 1 GB is free.', 409)),
+      loadModel: () =>
+        Promise.reject(new AppApiError('wont_fit', 'It needs 4 GB, 1 GB is free.', 409)),
     })
     render(<BuiltinRow client={c} builtin={builtin} reload={vi.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: /Get it/ }))
@@ -65,7 +67,8 @@ describe('BuiltinRow', () => {
 
   it('shows a failed download and does not try to load', async () => {
     const c = client({
-      pullModel: () => Promise.reject(new AppApiError('provider_unreachable', 'Ollama is not running.', 503)),
+      pullModel: () =>
+        Promise.reject(new AppApiError('provider_unreachable', 'Ollama is not running.', 503)),
     })
     render(<BuiltinRow client={c} builtin={builtin} reload={vi.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: /Get it/ }))
@@ -87,7 +90,11 @@ describe('BuiltinRow', () => {
 
   it('shows Ready when it is installed and loaded', () => {
     render(
-      <BuiltinRow client={client()} builtin={{ ...builtin, installed: true, loaded: true }} reload={vi.fn()} />,
+      <BuiltinRow
+        client={client()}
+        builtin={{ ...builtin, installed: true, loaded: true }}
+        reload={vi.fn()}
+      />,
     )
     expect(screen.getByText('Ready')).toBeTruthy()
     expect(screen.queryByRole('button')).toBeNull()

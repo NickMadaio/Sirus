@@ -16,7 +16,10 @@ async function setup(options: { withPull?: boolean; loaded?: readonly LoadedMode
     loadModel: (request: LoadRequest) => {
       state.loaded = [
         ...state.loaded,
-        { ...loadedModel(request.model, request.numCtx), expiresAt: new Date(NOW + 1_800_000).toISOString() },
+        {
+          ...loadedModel(request.model, request.numCtx),
+          expiresAt: new Date(NOW + 1_800_000).toISOString(),
+        },
       ]
       return Promise.resolve()
     },
@@ -26,6 +29,7 @@ async function setup(options: { withPull?: boolean; loaded?: readonly LoadedMode
           pullModel: (name: string): AsyncIterable<PullProgress> => {
             pulled.push(name)
             return (async function* () {
+              await Promise.resolve()
               yield { status: 'pulling manifest' }
               yield { status: 'success' }
             })()
@@ -49,13 +53,18 @@ describe('core.memoryStatus and core.loadModel', () => {
       ['theirs:9b', 'other'],
       ['small:2b', 'sirus'],
     ])
-    expect((await t.core.models()).models.find((m) => m.name === 'small:2b')?.ownedBySirus).toBe(true)
+    expect((await t.core.models()).models.find((m) => m.name === 'small:2b')?.ownedBySirus).toBe(
+      true,
+    )
   })
 
   it('leaves a model another app loaded alone', async () => {
     const t = await setup({ loaded: [loadedModel('small:2b', 8192)] })
     expect((await t.core.loadModel('small:2b', 2048)).status).toBe('already_loaded')
-    expect((await t.core.memoryStatus()).loaded[0]).toMatchObject({ owner: 'other', contextLength: 8192 })
+    expect((await t.core.memoryStatus()).loaded[0]).toMatchObject({
+      owner: 'other',
+      contextLength: 8192,
+    })
   })
 })
 

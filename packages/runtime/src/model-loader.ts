@@ -1,9 +1,4 @@
-import {
-  SirusError,
-  type LoadedModel,
-  type ModelInfo,
-  type ModelProvider,
-} from '@sirus/contracts'
+import { SirusError, type LoadedModel, type ModelInfo, type ModelProvider } from '@sirus/contracts'
 import { keepAliveFor, type Ownership, type ProfileStore } from '@sirus/models'
 import {
   DEFAULT_KV_BYTES_PER_TOKEN,
@@ -120,7 +115,7 @@ function wontFitMessage(info: ModelInfo, needed: number, room: number, unload: r
   const tail =
     unload.length > 0
       ? ` SIRUS loaded ${unload.join(', ')}, so you can unload it and try again.`
-      : ' Close something or choose a smaller model; SIRUS will not unload another app\'s model.'
+      : " Close something or choose a smaller model; SIRUS will not unload another app's model."
   return head + tail
 }
 

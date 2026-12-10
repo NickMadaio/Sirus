@@ -32,7 +32,10 @@ describe('models client', () => {
       onPullStatus,
     })
     const source = FakeEventSource.instances[0]
-    source?.emit('pull-status', JSON.stringify({ status: 'pulling', model: 'a:1b', completedBytes: 1 }))
+    source?.emit(
+      'pull-status',
+      JSON.stringify({ status: 'pulling', model: 'a:1b', completedBytes: 1 }),
+    )
     source?.emit('pull-status', JSON.stringify({ status: 'bogus' }))
     expect(onPullStatus).toHaveBeenCalledTimes(1)
   })

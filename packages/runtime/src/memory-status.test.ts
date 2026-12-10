@@ -19,7 +19,11 @@ const base = {
 
 describe('memoryStatus', () => {
   it('reports total, available, the GPU budget and the margin', async () => {
-    const status = await memoryStatus({ ...base, provider: provider([]), ownership: createOwnership() })
+    const status = await memoryStatus({
+      ...base,
+      provider: provider([]),
+      ownership: createOwnership(),
+    })
     expect(status).toMatchObject({
       totalBytes: 36 * GIB,
       availableBytes: 10 * GIB,
@@ -31,9 +35,12 @@ describe('memoryStatus', () => {
     })
   })
 
-  it('calls every loaded model another app\'s unless SIRUS owns it', async () => {
+  it("calls every loaded model another app's unless SIRUS owns it", async () => {
     const ownership = createOwnership()
-    const mine = { ...loadedModel('mine:2b', 4096), expiresAt: new Date(NOW + 600_000).toISOString() }
+    const mine = {
+      ...loadedModel('mine:2b', 4096),
+      expiresAt: new Date(NOW + 600_000).toISOString(),
+    }
     const theirs = loadedModel('theirs:9b', 8192)
     ownership.observe([], NOW)
     ownership.recordLoad('mine:2b', 4096, NOW)

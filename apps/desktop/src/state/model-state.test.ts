@@ -15,29 +15,32 @@ const memory: SystemMemory = {
 
 function setup(overrides: Partial<AppClient> = {}) {
   const models = signal<readonly ModelSummary[]>([])
+  const loadModelMock = vi.fn(() =>
+    Promise.resolve({ model: 'm', numCtx: 1, status: 'loaded' as const }),
+  )
   const client = {
     systemMemory: vi.fn(() => Promise.resolve(memory)),
     models: vi.fn(() => Promise.resolve([])),
-    loadModel: vi.fn(() => Promise.resolve({ model: 'm', numCtx: 1, status: 'loaded' as const })),
+    loadModel: loadModelMock,
     unloadModel: vi.fn(() => Promise.resolve({ unloaded: true as const, model: 'm' })),
     pullModel: vi.fn(() => Promise.resolve({ status: 'pulling' as const, model: 'm' })),
     ...overrides,
   } as unknown as AppClient
-  return { state: createModelState(client, models), client, models }
+  return { state: createModelState(client, models), client, models, loadModelMock }
 }
 
 describe('model state', () => {
   it('loads, then reads memory and models again', async () => {
-    const { state, client } = setup()
+    const { state, loadModelMock } = setup()
     expect(await state.loadModel('m', 4096)).toBeNull()
-    expect(client.loadModel).toHaveBeenCalledWith({ model: 'm', numCtx: 4096 })
+    expect(loadModelMock).toHaveBeenCalledWith({ model: 'm', numCtx: 4096 })
     expect(state.memory.value).toEqual(memory)
   })
 
   it('omits the context when none was asked', async () => {
-    const { state, client } = setup()
+    const { state, loadModelMock } = setup()
     await state.loadModel('m')
-    expect(client.loadModel).toHaveBeenCalledWith({ model: 'm' })
+    expect(loadModelMock).toHaveBeenCalledWith({ model: 'm' })
   })
 
   it('hands back the refusal in words, and still refreshes', async () => {
@@ -45,6 +48,7 @@ describe('model state', () => {
       loadModel: () => Promise.reject(new AppApiError('wont_fit', 'It needs 9 GB.', 409)),
     })
     expect(await state.loadModel('m')).toBe('It needs 9 GB.')
+    // eslint-disable-next-line @typescript-eslint/unbound-method
     expect(client.systemMemory).toHaveBeenCalled()
   })
 
@@ -52,7 +56,7 @@ describe('model state', () => {
     const ok = setup()
     expect(await ok.state.unloadModel('m')).toBeNull()
     const refused = setup({
-      unloadModel: () => Promise.reject(new AppApiError('conflict', 'Not SIRUS\'s.', 409)),
+      unloadModel: () => Promise.reject(new AppApiError('conflict', "Not SIRUS's.", 409)),
     })
     expect(await refused.state.unloadModel('m')).toBe("Not SIRUS's.")
   })
@@ -71,6 +75,7 @@ describe('model state', () => {
     expect(state.pull.value?.completedBytes).toBe(5)
     state.onPullStatus({ status: 'done', model: 'm' })
     await vi.waitFor(() => {
+      // eslint-disable-next-line @typescript-eslint/unbound-method
       expect(client.systemMemory).toHaveBeenCalled()
     })
   })

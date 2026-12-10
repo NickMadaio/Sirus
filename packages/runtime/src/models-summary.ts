@@ -1,4 +1,9 @@
-import { TIER_DEFAULTS, type LoadedModel, type ModelProfile, type ModelProvider } from '@sirus/contracts'
+import {
+  TIER_DEFAULTS,
+  type LoadedModel,
+  type ModelProfile,
+  type ModelProvider,
+} from '@sirus/contracts'
 import {
   discoverModels,
   type Ownership,
@@ -81,7 +86,8 @@ function toSummary(
       hit === undefined ? null : { contextLength: hit.contextLength, memoryBytes: hit.sizeBytes },
     ownedBySirus: hit !== undefined && owned.has(info.name),
     profile: summarize(profile, info.digest),
-    loadFit: hit !== undefined || fit === undefined ? null : fitFor(info.sizeBytes, profile, loaded, fit),
+    loadFit:
+      hit !== undefined || fit === undefined ? null : fitFor(info.sizeBytes, profile, loaded, fit),
   }
 }
 

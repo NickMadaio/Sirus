@@ -42,7 +42,13 @@ import type { SessionRecord, SessionStore } from './session-store.js'
 import { createSideChannel, type SideChannel } from './side-channel.js'
 import { memoryToolsForSkill, promptForSkill, toolsForSkill } from './skills.js'
 import type { Ownership } from '@sirus/models'
-import { commitTarget, LoadRefusedError, resolveTarget, type TargetInput, type TurnTarget } from './target.js'
+import {
+  commitTarget,
+  LoadRefusedError,
+  resolveTarget,
+  type TargetInput,
+  type TurnTarget,
+} from './target.js'
 import { resolveColdBase } from './cold-turn.js'
 import type { ModelLoader } from './model-loader.js'
 import {
@@ -363,7 +369,7 @@ async function coldStart(ctx: StartContext, targetInput: TargetInput, reason: un
     loader: ctx.loader,
     refused: reason,
     questionId: assembly.idGen.next('question'),
-    isChatModel: async (name) => (await ctx.roster.show(name)).capabilities.embedding !== true,
+    isChatModel: async (name) => !(await ctx.roster.show(name)).capabilities.embedding,
   })
 }
 

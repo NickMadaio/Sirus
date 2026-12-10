@@ -493,7 +493,9 @@ export function createStore(client: AppClient, options: StoreOptions = {}): Stor
         onSearchToolsStatus: (info) => {
           searchTools.value = info
         },
-        onPullStatus: modelState.onPullStatus,
+        onPullStatus: (info) => {
+          modelState.onPullStatus(info)
+        },
         onStatus: (status) => {
           connection.value = status
           if (status === 'reconnecting') wasDown = true

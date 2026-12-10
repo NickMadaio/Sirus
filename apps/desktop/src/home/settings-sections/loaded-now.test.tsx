@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import type { ModelSummary, SystemMemory } from '@sirus/app-api'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact'
-import { h } from 'preact'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LoadedNow } from './loaded-now.js'
 import type { ModelsApi } from './types.js'

@@ -26,6 +26,7 @@ function setup(opts: { loaded?: boolean; total?: number; free?: number } = {}) {
     },
     pullModel: async function* (name: string): AsyncGenerator<PullProgress> {
       pulls.push(name)
+      await Promise.resolve()
       yield { status: 'downloading', completedBytes: 50, totalBytes: 100 }
       yield { status: 'success' }
     },

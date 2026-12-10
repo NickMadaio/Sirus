@@ -28,7 +28,11 @@ function setup(options: Options = {}) {
   const inner = {
     id: 'fake',
     kind: 'ollama',
-    chat: () => (async function* () {})(),
+    chat: () =>
+      (async function* () {
+        await Promise.resolve()
+        yield* []
+      })(),
     listModels: () =>
       Promise.resolve(
         (options.installed ?? ['small:2b']).map((name) =>
@@ -45,7 +49,10 @@ function setup(options: Options = {}) {
       loads.push(request)
       state.loaded = [
         ...state.loaded,
-        { ...loadedModel(request.model, request.numCtx), expiresAt: new Date(NOW + 1_800_000).toISOString() },
+        {
+          ...loadedModel(request.model, request.numCtx),
+          expiresAt: new Date(NOW + 1_800_000).toISOString(),
+        },
       ]
       return Promise.resolve()
     }),
@@ -57,7 +64,11 @@ function setup(options: Options = {}) {
     ownership.recordLoad(name, 4096, NOW)
     ownership.requestSent(name, [], NOW, 1800)
     const mine = state.loaded.find((entry) => entry.name === name)
-    ownership.requestStreaming(name, mine === undefined ? [] : [{ ...mine, expiresAt: new Date(NOW + 600_000).toISOString() }], NOW)
+    ownership.requestStreaming(
+      name,
+      mine === undefined ? [] : [{ ...mine, expiresAt: new Date(NOW + 600_000).toISOString() }],
+      NOW,
+    )
     ownership.requestEnded(name, NOW)
   }
   const roster = createRosterCache(provider, () => NOW)
@@ -75,7 +86,7 @@ function setup(options: Options = {}) {
 }
 
 describe('model loader', () => {
-  it('loads a model that fits, warms it at the planned context and makes it SIRUS\'s', async () => {
+  it("loads a model that fits, warms it at the planned context and makes it SIRUS's", async () => {
     const t = setup()
     const result = await t.loader.load('small:2b')
     expect(result).toMatchObject({ model: 'small:2b', status: 'loaded' })
@@ -113,8 +124,11 @@ describe('model loader', () => {
     await expect(t.loader.load('small:2b')).rejects.toBeInstanceOf(WontFitError)
   })
 
-  it('names SIRUS-loaded models whose unloading would make room, never another app\'s', async () => {
-    const mine = { ...loadedModel('mine:8b', 4096), expiresAt: new Date(NOW + 600_000).toISOString() }
+  it("names SIRUS-loaded models whose unloading would make room, never another app's", async () => {
+    const mine = {
+      ...loadedModel('mine:8b', 4096),
+      expiresAt: new Date(NOW + 600_000).toISOString(),
+    }
     const theirs = { ...loadedModel('theirs:8b', 4096), sizeBytes: 5 * GIB, vramBytes: 5 * GIB }
     const t = setup({
       sizeBytes: 2 * GIB,
@@ -130,7 +144,7 @@ describe('model loader', () => {
     expect(t.unloads).toEqual([])
   })
 
-  it('offers nothing to unload when only another app\'s models are in the way', async () => {
+  it("offers nothing to unload when only another app's models are in the way", async () => {
     const theirs = { ...loadedModel('theirs:8b', 4096), sizeBytes: 9 * GIB, vramBytes: 9 * GIB }
     const t = setup({ sizeBytes: 3 * GIB, total: 12 * GIB, available: 2 * GIB, loaded: [theirs] })
     const error = (await t.loader.load('small:2b').catch((e: unknown) => e)) as WontFitError
