@@ -133,6 +133,34 @@ describe('policy gate', () => {
     decide: () => Promise.resolve({ action, reason: `gate says ${action}` }),
   })
 
+  it('puts the modes that would have run the call on the card', async () => {
+    const harness = createHarness({
+      script: [callNative('a', 'lookup', { item: 'p' }), say('ok')],
+      deps: {
+        policy: {
+          decide: () =>
+            Promise.resolve({ action: 'ask', reason: 'asks', runsIn: ['edits', 'auto'] }),
+        },
+      },
+      ask: approveAll,
+    })
+    const events = await harness.run()
+    const request = events.find((event) => event.type === 'approval.request')
+    expect(request).toMatchObject({ request: { runsIn: ['edits', 'auto'] } })
+  })
+
+  it('leaves runsIn off a card when the gate named no mode', async () => {
+    const harness = createHarness({
+      script: [callNative('a', 'lookup', { item: 'p' }), say('ok')],
+      deps: { policy: gate('ask') },
+      ask: approveAll,
+    })
+    const events = await harness.run()
+    const request = events.find((event) => event.type === 'approval.request')
+    expect(request).toBeDefined()
+    expect(JSON.stringify(request)).not.toContain('runsIn')
+  })
+
   it('can block an auto tool without asking', async () => {
     const harness = createHarness({
       script: [callNative('a', 'lookup', { item: 'p' }), say('blocked')],

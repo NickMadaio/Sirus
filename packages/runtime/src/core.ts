@@ -112,6 +112,7 @@ function toSummary(
     id: record.id,
     title: record.title,
     projectId: record.projectId,
+    ...(record.mode === undefined ? {} : { mode: record.mode }),
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
     turnIds: record.turnIds,

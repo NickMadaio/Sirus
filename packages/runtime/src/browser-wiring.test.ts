@@ -1,3 +1,4 @@
+import { PAGE_ORIGIN_LINE } from './url-provenance.js'
 import { describe, expect, it, vi } from 'vitest'
 import type { BrowserManager, BrowserPage, BrowserState } from '@sirus/browser'
 import type { ToolCall, ToolDefinition, TurnInput } from '@sirus/contracts'
@@ -200,16 +201,28 @@ describe('approvals for the browser', () => {
     return { assembly, decide, tool }
   }
 
-  it('asks to open an address nobody offered, not one the user typed or a search found', async () => {
-    const { assembly, decide } = setup()
+  it('in ask mode, says where an unoffered address came from; every address asks there', async () => {
+    const { assembly, tool } = setup()
+    const decide = (turn: string, name: string, args: Record<string, unknown>) =>
+      assembly
+        .scoped({ roots: [`${HOME}/work`], confined: false })
+        .policyFor('ask')
+        .decide(call(name, args), tool(name), input(turn))
     assembly.provenance.begin('t1', 'look at https://typed.test/page')
     assembly.provenance.noteSearchResults('t1', ['https://found.test/'])
-    expect((await decide('t1', 'browser_open', { url: 'https://typed.test/page' })).action).toBe(
-      'run',
-    )
-    expect((await decide('t1', 'browser_open', { url: 'https://found.test/' })).action).toBe('run')
+    const typed = await decide('t1', 'browser_open', { url: 'https://typed.test/page' })
+    expect(typed.action).toBe('ask')
+    expect(typed.lines ?? []).not.toContain(PAGE_ORIGIN_LINE)
     const unknown = await decide('t1', 'browser_open', { url: 'https://link-from-page.test/' })
     expect(unknown.action).toBe('ask')
+    expect(unknown.lines).toContain(PAGE_ORIGIN_LINE)
+  })
+
+  it('does not ask to open an address nobody offered in the default mode', async () => {
+    const { assembly, decide } = setup()
+    assembly.provenance.begin('t1', 'hello')
+    const unknown = await decide('t1', 'browser_open', { url: 'https://link-from-page.test/' })
+    expect(unknown.action).toBe('run')
   })
 
   it('asks before typing into a field it cannot see is a search box, and never for reading', async () => {

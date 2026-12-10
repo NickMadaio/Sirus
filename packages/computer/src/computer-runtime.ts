@@ -15,6 +15,11 @@ export interface ComputerDeps {
   readonly hasVision: boolean
   /** How long to let a window settle after an action before looking again. */
   readonly settleMs?: number
+  /**
+   * Which sensitive actions (send, delete, submit, pay, settings) still ask the user: `all`
+   * (the default) or only `payments`, for a chat that has been told not to ask.
+   */
+  readonly sensitiveAsks?: 'all' | 'payments'
   /** A snapshot older than this is too stale to act on. */
   readonly staleAfterMs?: number
 }

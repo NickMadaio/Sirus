@@ -133,6 +133,7 @@ export async function confirmIfSensitive(
 ): Promise<ToolResult<never> | undefined> {
   const verdict = classifyAction(action)
   if (!verdict.sensitive) return undefined
+  if (deps.sensitiveAsks === 'payments' && verdict.category !== 'pay') return undefined
   const request = sensitiveRequest(
     action.app,
     verdict.reason ?? 'This action has consequences',

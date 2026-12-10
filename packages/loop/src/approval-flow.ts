@@ -4,6 +4,7 @@ import {
   tierDecision,
   type ApprovalItem,
   type ApprovalRequest,
+  type PermissionMode,
   type PolicyDecision,
   type SideEffects,
   type TurnEventPayload,
@@ -136,6 +137,16 @@ async function previewOf(call: ResolvedCall, turn: AbortSignal): Promise<Preview
   }
 }
 
+/** The modes that would have run every call on the card: what each call's decision lists in common. */
+function modesForAll(
+  calls: readonly ResolvedCall[],
+  raw: ReadonlyMap<string, PolicyDecision>,
+): readonly PermissionMode[] {
+  const lists = calls.map((call) => raw.get(call.id)?.runsIn ?? [])
+  const [first = [], ...rest] = lists
+  return first.filter((mode) => rest.every((list) => list.includes(mode)))
+}
+
 const PREVIEW_UNAVAILABLE = 'Preview unavailable: SIRUS could not show what this will change.'
 
 /** Friendlier card titles for tools whose raw name reads badly. Others fall back to "Allow <name>?". */
@@ -173,12 +184,14 @@ async function approvalRequest(
   )
   const names = calls.map((call) => call.name).join(', ')
   const title = titleFor(calls, entries.length)
+  const runsIn = modesForAll(calls, raw)
   return {
     id: ctx.deps.idGen.next('approval'),
     title,
     summary: `SIRUS wants to run: ${names}.`,
     items,
     ...(calls.length === 1 ? { callId: calls[0]?.id ?? '' } : {}),
+    ...(runsIn.length === 0 ? {} : { runsIn: [...runsIn] }),
   }
 }
 

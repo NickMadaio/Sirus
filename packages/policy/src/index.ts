@@ -42,3 +42,6 @@ export {
 export { explain, type Explainable } from './explain.js'
 export { maxTier, type Effect, type EffectKind, type Finding, type Part } from './risk.js'
 export { parseVerdictText, type ParseVerdictInput, type VerdictParse } from './verdict/index.js'
+export { applyMode, CALL_CATEGORIES, modesThatRun, type CallCategory } from './mode/apply.js'
+export { classifyCall, type Classified } from './mode/categories.js'
+export { withPermissionMode, type CallAssessor } from './mode/with-mode.js'

@@ -167,6 +167,22 @@ describe('acting', () => {
     expect(acts(kit2)).toHaveLength(2)
   })
 
+  it('with payments-only asks, a Send runs without a card but a payment still asks', async () => {
+    const kit = await actingKit({ sensitiveAsks: 'payments', answer: () => ({ approve: ['go'] }) })
+    await kit.run('computer_snapshot', {})
+    await kit.run('computer_click', { n: 2 })
+    expect(kit.asked).toHaveLength(0)
+    expect(acts(kit)).toHaveLength(1)
+    kit.responders.snapshot = () =>
+      snapshotResult([
+        { role: 'AXButton', frame: [0, 0, 20, 10], depth: 1, n: 1, title: 'Pay now' },
+      ])
+    await kit.run('computer_snapshot', {})
+    await kit.run('computer_click', { n: 1 })
+    expect(kit.asked).toHaveLength(1)
+    expect(kit.asked[0]?.title).toMatch(/Allow this action/)
+  })
+
   it('asks before Return and before typing a line break, not before plain keys', async () => {
     const kit = await actingKit({ answer: () => ({ approve: ['go'] }) })
     await kit.run('computer_snapshot', {})

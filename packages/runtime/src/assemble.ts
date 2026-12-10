@@ -3,11 +3,13 @@ import { lookup as dnsLookup } from 'node:dns/promises'
 import { totalmem } from 'node:os'
 import { join } from 'node:path'
 import {
+  DEFAULT_PERMISSION_MODE,
   randomIdGen,
   systemClock,
   type Clock,
   type IdGen,
   type ModelProvider,
+  type PermissionMode,
   type PolicyGate,
   type RunTurn,
   type ToolDefinition,
@@ -24,7 +26,12 @@ import {
   type Platform,
   type SecretStore,
 } from '@sirus/platform'
-import { createPolicyGate, type ProtectedPathSpec } from '@sirus/policy'
+import {
+  createPolicyGate,
+  withPermissionMode,
+  type AssessingPolicyGate,
+  type ProtectedPathSpec,
+} from '@sirus/policy'
 import {
   createOllamaProvider,
   createOpenAICompatibleProvider,
@@ -135,7 +142,10 @@ export interface DataDirs {
 
 /** What depends on the folders a turn may change. */
 export interface ScopedTools {
+  /** The gate under the default permission mode; a turn uses `policyFor` with its chat's mode. */
   readonly policy: PolicyGate
+  /** The gate stack for one permission mode, with the mode outermost (made once per mode). */
+  readonly policyFor: (mode: PermissionMode) => PolicyGate
   readonly coding: readonly ToolDefinition[]
   /** The read-only awareness tools; `find_files` searches this scope's folder when it is confined. */
   readonly awareness: readonly ToolDefinition[]
@@ -237,16 +247,15 @@ export function dataProtectedPaths(dataDir: string): readonly ProtectedPathSpec[
   }))
 }
 
-function buildPolicy(
+/** The policy gate for a scope's folders; the stacks of every permission mode are made on it. */
+function buildGate(
   config: SirusCoreConfig,
   platform: Platform,
-  provenance: UrlProvenance,
   deps: SirusCoreDeps,
   scope: ScopeRoots,
-  browser: BrowserKit,
-) {
+): AssessingPolicyGate {
   const env: Env = { ...platform.env, HOME: platform.env.HOME ?? platform.os.homeDir }
-  const gate = createPolicyGate({
+  return createPolicyGate({
     workspaceRoots: scope.roots,
     protectedPaths: dataProtectedPaths(config.dataDir),
     urlTools: { read_page: 'url', browser_open: 'url' },
@@ -258,7 +267,23 @@ function buildPolicy(
       policyHints.fileTools.map((h) => [h.tool, { pathArgs: h.pathArgs, write: h.write }]),
     ),
   })
-  const policy: PolicyGate = scope.confined
+}
+
+/**
+ * The gate stack for one mode, innermost first: the policy gate, the project's confinement (a
+ * change outside a project folder is a block), the address check, the browser's send rules, and
+ * the permission mode on top. The address check is the only ask that exists for reading an
+ * address nobody offered, and only the mode that asks about everything uses it: in every other
+ * mode, reading the web and pages does not ask (what it blocks, it still blocks).
+ */
+function buildPolicy(
+  gate: AssessingPolicyGate,
+  scope: ScopeRoots,
+  mode: PermissionMode,
+  provenance: UrlProvenance,
+  browser: BrowserKit,
+): PolicyGate {
+  const base: PolicyGate = scope.confined
     ? confineWrites(gate)
     : {
         decide(call, tool, input) {
@@ -266,7 +291,8 @@ function buildPolicy(
           return Promise.resolve(lines.length === 0 ? decision : { ...decision, lines })
         },
       }
-  return browser.guard(withUrlProvenance(policy, provenance))
+  const stack = browser.guard(mode === 'ask' ? withUrlProvenance(base, provenance) : base)
+  return withPermissionMode(stack, mode, gate)
 }
 
 /** Build every part a turn needs, once. The data folder is created on first write, not here. */
@@ -354,8 +380,18 @@ export function assemble(config: SirusCoreConfig, deps: SirusCoreDeps = {}): Ass
     const key = JSON.stringify([scope.confined, ...scope.roots])
     const known = scopes.get(key)
     if (known !== undefined) return known
+    const gate = buildGate(config, platform, deps, scope)
+    let policies: ReadonlyMap<PermissionMode, PolicyGate> = new Map()
+    const policyFor = (mode: PermissionMode): PolicyGate => {
+      const known = policies.get(mode)
+      if (known !== undefined) return known
+      const built = buildPolicy(gate, scope, mode, provenance, browser)
+      policies = new Map(policies).set(mode, built)
+      return built
+    }
     const made: ScopedTools = {
-      policy: buildPolicy(config, platform, provenance, deps, scope, browser),
+      policy: policyFor(DEFAULT_PERMISSION_MODE),
+      policyFor,
       coding: codingFor(scope.roots),
       awareness: awarenessFor(scope),
     }

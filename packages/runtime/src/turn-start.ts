@@ -19,6 +19,7 @@ import {
 } from '@sirus/router'
 import { layoutHistory } from '@sirus/loop'
 import type { ActiveTurns } from './active-turns.js'
+import { modeForTurn, modePrompt, scopedForMode } from './turn-mode.js'
 import { buildAttempt, type AttemptSpec } from './attempt.js'
 import type { Assembly, ScopedTools, SirusCoreDeps } from './assemble.js'
 import type { ConcreteSkill, SirusCoreConfig } from './config.js'
@@ -464,6 +465,7 @@ async function prepare(
   extra: { readonly ask: Ask | undefined; readonly signal: AbortSignal },
 ) {
   const orchestrator = given.orchestrator === true
+  const mode = modeForTurn(session, ctx.config)
   const scope = await turnScope(ctx, session.projectId)
   // The user's skills: a leading `/name` is taken off the text before the turn is routed.
   const skills = await skillsFor(ctx, given, { id: session.projectId, folder: scope.cwd })
@@ -481,14 +483,18 @@ async function prepare(
     turnId,
     projectId: session.projectId,
     cwd: scope.cwd,
-    scoped: ctx.assembly.scoped(scope),
+    scoped: scopedForMode(ctx.assembly.scoped(scope), mode),
+    permissionMode: mode,
     history: session.history,
     text: options.text,
     shownText: given.text,
     userSkill: skills.userSkill,
     skill,
     callMode: options.callMode,
-    systemPrompt: systemPrompt(ctx, skill, orchestrator, memory.length > 0, skills.prompt),
+    systemPrompt: systemPrompt(ctx, skill, orchestrator, memory.length > 0, [
+      ...skills.prompt,
+      ...modePrompt(mode),
+    ]),
     ask: extra.ask === undefined ? ctx.pending.askFor(turnId) : settled(extra.ask),
     signal: extra.signal,
     drain: { drain: () => ctx.active.drain(turnId) },
@@ -497,7 +503,9 @@ async function prepare(
   const side = createSideChannel()
   const computerTools =
     skill === 'computer' && ctx.deps.tools === undefined
-      ? await ctx.assembly.kit.computer.prepare(announcingAsk(spec.ask, side))
+      ? await ctx.assembly.kit.computer.prepare(announcingAsk(spec.ask, side), {
+          paymentsOnly: mode === 'auto',
+        })
       : undefined
   const notice = computerTools === undefined ? undefined : ctx.assembly.kit.computer.takeNotice()
   if (notice !== undefined) side.emit({ type: 'progress.note', text: notice })

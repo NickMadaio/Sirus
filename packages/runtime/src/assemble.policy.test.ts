@@ -1,4 +1,4 @@
-import type { ToolCall, ToolDefinition, TurnInput } from '@sirus/contracts'
+import type { PermissionMode, ToolCall, ToolDefinition, TurnInput } from '@sirus/contracts'
 import { describe, expect, it } from 'vitest'
 import { assemble, dataProtectedPaths } from './assemble.js'
 
@@ -24,12 +24,16 @@ function setup() {
     if (found === undefined) throw new Error(`no tool ${name}`)
     return found
   }
-  const decide = (name: string, args: Record<string, unknown>) =>
-    assembly.policy.decide({ id: 'c1', name, arguments: args } satisfies ToolCall, tool(name), {
-      turnId: 't1',
-      cwd: WORKSPACE,
-    } as unknown as TurnInput)
-  return { assembly, decide }
+  const decideIn = (mode: PermissionMode, name: string, args: Record<string, unknown>) =>
+    assembly
+      .scoped({ roots: [WORKSPACE], confined: false })
+      .policyFor(mode)
+      .decide({ id: 'c1', name, arguments: args } satisfies ToolCall, tool(name), {
+        turnId: 't1',
+        cwd: WORKSPACE,
+      } as unknown as TurnInput)
+  const decide = (name: string, args: Record<string, unknown>) => decideIn('smart', name, args)
+  return { assembly, decide, decideIn }
 }
 
 describe('the assembled policy', () => {
@@ -79,14 +83,53 @@ describe('the assembled policy', () => {
     expect(outside.lines).toContain('Reads a file outside your workspace')
   })
 
-  it('asks for a read_page address that did not come from the user or a search', async () => {
-    const { assembly, decide } = setup()
+  it('does not ask to read an address nobody offered unless the mode asks about everything', async () => {
+    const { assembly, decide, decideIn } = setup()
     const url = 'https://example.com/a'
-    expect((await decide('read_page', { url })).action).toBe('ask')
+    expect((await decide('read_page', { url })).action).toBe('run')
+    expect((await decideIn('auto', 'read_page', { url })).action).toBe('run')
+    expect((await decideIn('plan', 'read_page', { url })).action).toBe('run')
+    const everyTime = await decideIn('ask', 'read_page', { url })
+    expect(everyTime.action).toBe('ask')
+    expect(everyTime.lines).toContain(
+      'This address came from page content, not from you or a search',
+    )
     assembly.provenance.begin('t1', 'hello')
     assembly.provenance.noteSearchResults('t1', [url])
-    expect((await decide('read_page', { url })).action).toBe('run')
-    const long = await decide('read_page', { url: `${url}?q=${'a'.repeat(600)}` })
-    expect(long.action).toBe('ask')
+    expect((await decideIn('ask', 'read_page', { url })).action).toBe('ask')
+  })
+
+  it('still asks about a long, encoded-looking address in every mode that reads', async () => {
+    const { decide, decideIn } = setup()
+    const long = { url: `https://example.com/a?q=${'a'.repeat(600)}` }
+    expect((await decide('read_page', long)).action).toBe('ask')
+    expect((await decideIn('auto', 'read_page', long)).action).toBe('ask')
+  })
+
+  it('applies the chat mode to changes: edits runs them, plan blocks them, protected paths stay blocked', async () => {
+    const { decideIn } = setup()
+    const inside = { path: `${WORKSPACE}/notes.md`, content: 'x' }
+    expect((await decideIn('smart', 'write_file', inside)).action).toBe('ask')
+    expect((await decideIn('edits', 'write_file', inside)).action).toBe('run')
+    expect((await decideIn('auto', 'write_file', inside)).action).toBe('run')
+    expect((await decideIn('plan', 'write_file', inside)).action).toBe('block')
+    const protectedPath = { path: `${DATA}/settings.json`, content: '{}' }
+    for (const mode of ['ask', 'smart', 'edits', 'plan', 'auto'] as const) {
+      expect((await decideIn(mode, 'write_file', protectedPath)).action).toBe('block')
+    }
+  })
+
+  it('never runs a change outside the workspace in edits or auto', async () => {
+    const { decideIn } = setup()
+    const outside = { path: `${HOME}/Documents/x.md`, content: 'x' }
+    for (const mode of ['edits', 'auto'] as const) {
+      expect((await decideIn(mode, 'write_file', outside)).action).toBe('ask')
+    }
+  })
+
+  it('reads outside the workspace still ask in auto', async () => {
+    const { decideIn } = setup()
+    const outside = await decideIn('auto', 'read_document', { path: `${HOME}/Documents/taxes.pdf` })
+    expect(outside.action).toBe('ask')
   })
 })

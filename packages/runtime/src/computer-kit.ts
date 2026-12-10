@@ -35,7 +35,7 @@ export interface ComputerKit {
    * sensitive-action cards reach the same surface as every other approval. Fails with
    * `unsupported` when the skill is off or this is not a Mac.
    */
-  prepare(ask: Ask): Promise<readonly ToolDefinition[]>
+  prepare(ask: Ask, options?: PrepareOptions): Promise<readonly ToolDefinition[]>
   /**
    * A notice about the saved app permissions (they could not be read and were set aside), once.
    * Only meaningful after `prepare`.
@@ -61,6 +61,12 @@ export interface ComputerKit {
   close(): void
   /** Whether a helper process is up (for tests and status). */
   readonly helperRunning: boolean
+}
+
+/** What one turn changes about the computer tools. */
+export interface PrepareOptions {
+  /** Ask only about payments, not every send, delete or settings change (the chat's mode is `auto`). */
+  readonly paymentsOnly?: boolean
 }
 
 export interface ComputerKitOptions {
@@ -182,7 +188,7 @@ export function createComputerKit(options: ComputerKitOptions): ComputerKit {
       notice = undefined
       return text
     },
-    async prepare(ask) {
+    async prepare(ask, prepareOptions) {
       if (!availability.available) throw new SirusError('unsupported', availability.reason)
       return createComputerTools({
         helper: lazyHelper(),
@@ -192,6 +198,7 @@ export function createComputerKit(options: ComputerKitOptions): ComputerKit {
         sleep: options.sleep ?? realSleep,
         // Screenshots are not passed to models yet, so the tools read by OCR.
         hasVision: false,
+        ...(prepareOptions?.paymentsOnly === true ? { sensitiveAsks: 'payments' as const } : {}),
       })
     },
     close() {

@@ -3,6 +3,7 @@ import { ApprovalRequestSchema, ApprovalVerdictSchema, withoutDiffs } from './ap
 import { ArtifactSchema } from './artifact.js'
 import { SirusErrorDataSchema } from './errors.js'
 import { ModelRefSchema } from './model-info.js'
+import { PermissionModeSchema } from './permission.js'
 import { PlanSchema } from './plan.js'
 import { IdSchema, IsoTimestampSchema, JsonObjectSchema, type Contract } from './primitives.js'
 import { AnswerSchema, QuestionSchema } from './question.js'
@@ -43,6 +44,8 @@ export const TurnEventSchema = z.discriminatedUnion('type', [
     projectId: IdSchema.optional(),
     /** The user skill this turn followed (the chip or a leading `/name`), if any. */
     userSkill: z.string().min(1).max(64).optional(),
+    /** How much this turn asks first (the chat's permission mode). */
+    permissionMode: PermissionModeSchema.optional(),
   }),
   /** A checklist, always the whole list. */
   event('plan.proposed', { plan: PlanSchema }),

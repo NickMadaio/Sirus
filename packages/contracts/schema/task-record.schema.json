@@ -201,6 +201,19 @@
                   "minLength": 1,
                   "maxLength": 128,
                   "pattern": "^\\S+$"
+                },
+                "runsIn": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "ask",
+                      "smart",
+                      "edits",
+                      "plan",
+                      "auto"
+                    ]
+                  }
                 }
               },
               "required": [

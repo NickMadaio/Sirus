@@ -4,6 +4,7 @@ import { ChatMessageSchema } from './chat-message.js'
 import { ModelRefSchema } from './model-info.js'
 import type { ModelProfile } from './model-profile.js'
 import { MIN_AGENT_NUM_CTX, TIER_DEFAULTS } from './model-tier.js'
+import { PermissionModeSchema } from './permission.js'
 import { IdSchema, type Contract } from './primitives.js'
 
 /** Guard thresholds every loop applies. */
@@ -50,6 +51,8 @@ export const TurnInputSchema = z.strictObject({
   modelText: z.string().min(1).optional(),
   /** The user skill this turn follows. Only reported in `turn.started`; its text is in the prompt. */
   userSkill: z.string().min(1).max(64).optional(),
+  /** How much the turn asks first. Only reported in `turn.started`; the policy gate enforces it. */
+  permissionMode: PermissionModeSchema.optional(),
   /** Extra instructions for this turn (a skill's guidance), added after the mode's own prompt. */
   systemPrompt: z.string().min(1).optional(),
   options: TurnOptionsSchema.optional(),
