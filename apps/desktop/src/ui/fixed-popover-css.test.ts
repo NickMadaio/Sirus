@@ -9,10 +9,11 @@ const settings = readFileSync(
 
 describe('settings blocks never trap fixed menus', () => {
   it('lets the slide-in end without a lingering transform (fill backwards, not both)', () => {
-    const rule = /\.settings-page\.is-open \.sp-rise\s*\{[^}]*animation:\s*sp-rise[^;]*;/.exec(
-      settings,
-    )
-    expect(rule?.[0]).toMatch(/\bbackwards\b/)
-    expect(rule?.[0]).not.toMatch(/\b(both|forwards)\b/)
+    const decl =
+      /\.settings-page\.is-open \.sp-rise\s*\{[^}]*?\n\s*(animation:\s*sp-rise[^;]*);/.exec(
+        settings,
+      )
+    expect(decl?.[1]).toMatch(/\bbackwards\b/)
+    expect(decl?.[1]).not.toMatch(/\b(both|forwards)\b/)
   })
 })
