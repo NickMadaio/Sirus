@@ -272,9 +272,9 @@ function buildGate(
 /**
  * The gate stack for one mode, innermost first: the policy gate, the project's confinement (a
  * change outside a project folder is a block), the address check, the browser's send rules, and
- * the permission mode on top. The address check is the only ask that exists for reading an
- * address nobody offered, and only the mode that asks about everything uses it: in every other
- * mode, reading the web and pages does not ask (what it blocks, it still blocks).
+ * the permission mode on top. The address check asks before reading an address nobody offered
+ * (not typed by the user, not in an earlier search result or page). Addresses the user or a tool
+ * result showed never ask. `auto` skips the check; every other mode keeps it.
  */
 function buildPolicy(
   gate: AssessingPolicyGate,
@@ -291,7 +291,7 @@ function buildPolicy(
           return Promise.resolve(lines.length === 0 ? decision : { ...decision, lines })
         },
       }
-  const stack = browser.guard(mode === 'ask' ? withUrlProvenance(base, provenance) : base)
+  const stack = browser.guard(mode === 'auto' ? base : withUrlProvenance(base, provenance))
   return withPermissionMode(stack, mode, gate)
 }
 

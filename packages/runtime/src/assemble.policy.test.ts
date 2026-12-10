@@ -83,19 +83,37 @@ describe('the assembled policy', () => {
     expect(outside.lines).toContain('Reads a file outside your workspace')
   })
 
-  it('does not ask to read an address nobody offered unless the mode asks about everything', async () => {
-    const { assembly, decide, decideIn } = setup()
-    const url = 'https://example.com/a'
-    expect((await decide('read_page', { url })).action).toBe('run')
+  it('asks about an address the model made up in every mode but auto', async () => {
+    const { decideIn } = setup()
+    const url = 'https://example.com/made-up'
+    for (const mode of ['ask', 'smart', 'edits', 'plan'] as const) {
+      const decision = await decideIn(mode, 'read_page', { url })
+      expect(decision.action).toBe('ask')
+      expect(decision.lines).toContain(
+        'This address came from page content, not from you or a search',
+      )
+    }
     expect((await decideIn('auto', 'read_page', { url })).action).toBe('run')
-    expect((await decideIn('plan', 'read_page', { url })).action).toBe('run')
-    const everyTime = await decideIn('ask', 'read_page', { url })
-    expect(everyTime.action).toBe('ask')
-    expect(everyTime.lines).toContain(
-      'This address came from page content, not from you or a search',
-    )
+  })
+
+  it('never asks about an address the user typed, in the modes that do not ask every time', async () => {
+    const { assembly, decideIn } = setup()
+    const url = 'https://example.com/typed'
+    assembly.provenance.begin('t1', `please read ${url}`)
+    for (const mode of ['smart', 'edits', 'plan', 'auto'] as const) {
+      expect((await decideIn(mode, 'read_page', { url })).action).toBe('run')
+    }
+    expect((await decideIn('ask', 'read_page', { url })).action).toBe('ask')
+  })
+
+  it('never asks about an address an earlier search or page showed, in smart, edits and auto', async () => {
+    const { assembly, decideIn } = setup()
+    const url = 'https://example.com/from-results'
     assembly.provenance.begin('t1', 'hello')
     assembly.provenance.noteSearchResults('t1', [url])
+    for (const mode of ['smart', 'edits', 'auto'] as const) {
+      expect((await decideIn(mode, 'read_page', { url })).action).toBe('run')
+    }
     expect((await decideIn('ask', 'read_page', { url })).action).toBe('ask')
   })
 

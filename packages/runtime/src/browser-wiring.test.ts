@@ -218,11 +218,14 @@ describe('approvals for the browser', () => {
     expect(unknown.lines).toContain(PAGE_ORIGIN_LINE)
   })
 
-  it('does not ask to open an address nobody offered in the default mode', async () => {
+  it('asks to open an address nobody offered in the default mode, but not one a search showed', async () => {
     const { assembly, decide } = setup()
     assembly.provenance.begin('t1', 'hello')
-    const unknown = await decide('t1', 'browser_open', { url: 'https://link-from-page.test/' })
-    expect(unknown.action).toBe('run')
+    assembly.provenance.noteSearchResults('t1', ['https://found.test/'])
+    const unknown = await decide('t1', 'browser_open', { url: 'https://made-up.test/' })
+    expect(unknown.action).toBe('ask')
+    const found = await decide('t1', 'browser_open', { url: 'https://found.test/' })
+    expect(found.action).toBe('run')
   })
 
   it('asks before typing into a field it cannot see is a search box, and never for reading', async () => {
