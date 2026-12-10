@@ -34,7 +34,7 @@ describe('the trace of a failed tool call', () => {
 
   it('truncates a long message', async () => {
     const record = await resultRecord(failing('x'.repeat(5000)))
-    expect(String((record?.data as { error: string }).error).length).toBeLessThan(600)
+    expect((record?.data as { error: string }).error.length).toBeLessThan(600)
   })
 
   it('writes no error for a call that worked', async () => {
@@ -46,7 +46,7 @@ describe('the trace of a failed tool call', () => {
       sideEffects: 'none',
       run: () => Promise.resolve(toolOk('fine')),
     })
-    const record = await resultRecord(ok as never)
+    const record = await resultRecord(ok)
     expect(record?.data).not.toHaveProperty('error')
   })
 })

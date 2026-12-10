@@ -15,6 +15,12 @@ export interface ToolContext {
   readonly cwd: string
   readonly trace: TraceSink
   /**
+   * Stops the tool's timeout clock while it waits on the user (an approval card). Returns the
+   * function that starts it again; waits may nest, and resuming twice does no harm. Absent when
+   * the tool is run outside the loop.
+   */
+  readonly pauseTimeout?: () => () => void
+  /**
    * For a call that carried several items on its approval card (for example the paths of
    * `delete_paths`): the items the user approved, as the strings the tool itself listed in its
    * `approvalItems`, never the card's item ids. Absent when the call was not split into items,
