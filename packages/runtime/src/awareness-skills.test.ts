@@ -40,7 +40,7 @@ const names = (skill: Parameters<typeof toolsForSkill>[0], k: ToolKit) =>
 describe('the awareness set in every skill', () => {
   it('is offered to chat, code, research and computer', () => {
     const k = kit([])
-    expect(names('chat', k)).toEqual(['get_time', 'front_app', 'find_files'])
+    expect(names('chat', k)).toEqual(['get_time', 'web_search', 'front_app', 'find_files'])
     expect(names('code', k)).toEqual(['read_file', 'read_document', 'front_app', 'find_files'])
     expect(names('research', k)).toEqual(['web_search', 'read_document', 'front_app', 'find_files'])
     expect(names('computer', k)).toEqual(['computer_snapshot', 'front_app', 'find_files'])
@@ -66,15 +66,29 @@ describe('memory tools and the prompt', () => {
   })
 
   it('tells the model about recall and remember only when it has them', () => {
-    expect(promptForSkill('chat')).toBeUndefined()
+    expect(promptForSkill('chat')).not.toContain('recall')
     const chat = promptForSkill('chat', true) ?? ''
     expect(chat).toContain('recall')
     expect(chat).toContain('remember')
-    expect(chat.split('\n').length).toBeLessThanOrEqual(2)
     expect(promptForSkill('code', true)).toContain('recall')
     expect(promptForSkill('code', true)).toContain('working on code')
     expect(promptForSkill('research', true)).toContain('recall')
     expect(promptForSkill('computer', true)).not.toContain('recall')
     expect(promptForSkill('code')).not.toContain('recall')
+  })
+})
+
+describe('what a chat is told about the web', () => {
+  it('says it can search and read pages, and not to send the user to a browser', () => {
+    const chat = promptForSkill('chat') ?? ''
+    expect(chat).toContain('web_search')
+    expect(chat).toContain('read_page')
+    expect(chat).toContain('do not tell the user to open a browser')
+    expect(chat).not.toContain('browser_open')
+  })
+
+  it('names the browser tools only when the browser is ready', () => {
+    expect(promptForSkill('chat', false, true)).toContain('browser_open')
+    expect(promptForSkill('chat', true, true)).toContain('recall')
   })
 })

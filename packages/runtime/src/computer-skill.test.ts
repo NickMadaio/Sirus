@@ -56,7 +56,11 @@ describe('the computer skill', () => {
 
   it('leaves the other skills alone', () => {
     const kit = kitWith({ available: true })
-    expect(toolsForSkill('chat', kit).list()).toHaveLength(1)
+    expect(
+      toolsForSkill('chat', kit)
+        .list()
+        .map((t) => t.spec.name),
+    ).toEqual(['get_time', 'web_search'])
     expect(createToolRegistry([]).list()).toHaveLength(0)
   })
 

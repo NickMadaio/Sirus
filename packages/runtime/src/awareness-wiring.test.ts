@@ -113,7 +113,15 @@ const toolMessages = (t: Awaited<ReturnType<typeof setup>>['t']) =>
 describe('awareness in the core', () => {
   it('gives a plain chat the awareness set, and neither screen nor memory tools', async () => {
     const { names, spawned, system } = await setup()
-    expect(names).toEqual(['get_time', 'front_app', 'running_apps', 'system_status', 'find_files'])
+    expect(names).toEqual([
+      'get_time',
+      'web_search',
+      'read_page',
+      'front_app',
+      'running_apps',
+      'system_status',
+      'find_files',
+    ])
     expect(system).not.toContain('recall')
     expect(spawned).toHaveLength(0)
   })
@@ -185,7 +193,7 @@ describe('awareness in the core', () => {
 
   it('offers no awareness tools on other systems, instead of tools that only fail', async () => {
     const { names } = await setup({ platform: 'win32' })
-    expect(names).toEqual(['get_time'])
+    expect(names).toEqual(['get_time', 'web_search', 'read_page'])
   })
 })
 

@@ -82,14 +82,21 @@ describe('the browser tool set', () => {
     expect(build(false, fakeManager().manager).kit.browser?.()).toEqual([])
   })
 
-  it('goes to the research and computer skills, not chat or code', () => {
+  it('goes to the research and computer skills, and chat gets only open and read', () => {
     const { kit } = build(true, fakeManager().manager)
     const has = (tools: readonly ToolDefinition[]) => names(tools).includes('browser_open')
     expect(has(toolsForSkill('research', kit).list())).toBe(true)
     expect(has(toolsForSkill('computer', kit, []).list())).toBe(true)
-    expect(has(toolsForSkill('chat', kit).list())).toBe(false)
     expect(has(toolsForSkill('code', kit).list())).toBe(false)
+    const chat = names(toolsForSkill('chat', kit).list())
+    expect(chat).toEqual(expect.arrayContaining(['web_search', 'read_page', 'browser_open']))
+    expect(chat).toContain('browser_read')
+    for (const acting of ['browser_click', 'browser_type', 'browser_select', 'browser_snapshot']) {
+      expect(chat).not.toContain(acting)
+    }
     const off = build(false, fakeManager().manager).kit
+    expect(names(toolsForSkill('chat', off).list())).not.toContain('browser_open')
+    expect(names(toolsForSkill('chat', off).list())).toContain('web_search')
     expect(has(toolsForSkill('research', off).list())).toBe(false)
   })
 

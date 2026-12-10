@@ -4,9 +4,18 @@ const RESEARCH_WORDS = [
   'research', 'look up', 'search the web', 'search for', 'find out', 'latest', 'news',
   'source', 'sources', 'compare', 'comparison', 'cite', 'citation', 'citations',
   'investigate', 'read about', 'tutorial', 'pros and cons', 'in depth', 'literature', 'statistics', 'who is', 'who was',
+  'release notes', 'changelog', 'patch notes', 'browse', 'browsing',
 ] // prettier-ignore
 
+/** Web address endings that are not file extensions, so "open notes.md" stays a code request. */
+const WEB_TLDS = 'com|org|net|io|dev|ai|co|edu|gov|info|xyz|me|tv|wiki|news|blog|uk|de|fr|ca|au'
+/** Words that make "go to <site>" an order to operate the page, which research cannot do. */
+const PAGE_ACTIONS = String.raw`type|press|drag|fill|tap|click|double-click|scroll|log in|sign in|submit|upload|download`
+
 const RESEARCH_PATTERNS = [
+  String.raw`\bwhat(?:'s| is) new (?:in|with|for)\b`,
+  // "go to <site>", "open <url>", "read <url>": reading a page, unless the message also orders actions on it.
+  String.raw`^(?![\s\S]*\b(?:${PAGE_ACTIONS})\b)[\s\S]*?\b(?:go to|visit|browse to|navigate to|open|read|check out) (?:https?://)?(?:www\.)?[\w-]+(?:\.[\w-]+)*\.(?:${WEB_TLDS})(?![\w-])`,
   String.raw`\bwhat(?:'s| is) the (?:current|latest|newest|best)\b`,
   String.raw`\bhow (?:much|many) (?:does|do|is|are) .{0,40}\b(?:cost|price|worth)\b`,
   String.raw`\b(?:market|state of the art|trend)s?\b`,
