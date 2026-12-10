@@ -37,12 +37,15 @@ interface Scenario {
   readonly script?: readonly Reply[]
   readonly loaded?: readonly ReturnType<typeof loadedModel>[]
   readonly env?: FakeEnvOptions
+  readonly models?: readonly ReturnType<typeof modelInfo>[]
+  readonly loadable?: boolean
 }
 
 function scenario(options: Scenario = {}) {
   const provider = createFakeProvider({
-    models: [modelInfo('qwen:4b')],
+    models: options.models ?? [modelInfo('qwen:4b')],
     loaded: options.loaded ?? [loadedModel('qwen:4b', 16384)],
+    ...(options.loadable === true ? { loadable: true } : {}),
     script: options.script ?? [],
   })
   const env = createFakeEnv({ provider, ...options.env })
@@ -224,6 +227,31 @@ describe('sirus chat keep_alive', () => {
       createFakeEnv({ provider }),
     )
     expect(provider.requests().some((request) => 'keepAlive' in request)).toBe(false)
+  })
+})
+
+describe('sirus chat with nothing loaded', () => {
+  it('with --yes, loads an installed model that fits and answers', async () => {
+    const result = await chat(['--yes', '--mode', 'chat', 'hi'], {
+      loaded: [],
+      loadable: true,
+      script: [say('ok')],
+    })
+    expect(result.code).toBe(0)
+    expect(result.provider.requests()[0]?.model).toBe('qwen:4b')
+  })
+
+  it('says what to do when nothing is installed', async () => {
+    const result = await chat(['hi'], { loaded: [], loadable: true, models: [] })
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('ollama pull')
+  })
+
+  it('says nothing fits when the installed model is too big', async () => {
+    const huge = modelInfo('huge:70b', { sizeBytes: 200 * GIB })
+    const result = await chat(['hi'], { loaded: [], loadable: true, models: [huge] })
+    expect(result.code).toBe(1)
+    expect(result.err).toContain('No model fits in memory right now')
   })
 })
 

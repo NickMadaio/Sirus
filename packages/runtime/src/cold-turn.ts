@@ -5,12 +5,8 @@ import { formatBytes } from './format-bytes.js'
 import type { ModelLoader, LoadAssessment } from './model-loader.js'
 import { WontFitError, wontFitError } from './model-loader.js'
 import type { ColdOffer } from './orchestration.js'
-import {
-  resolveTarget,
-  type LoadRefusedError,
-  type TargetInput,
-  type TurnTarget,
-} from './target.js'
+import { chooseStarter, noStarterError } from './starter-model.js'
+import { LoadRefusedError, resolveTarget, type TargetInput, type TurnTarget } from './target.js'
 
 /** What a turn starts from when its model is not loaded. */
 export interface ColdBase {
@@ -124,4 +120,36 @@ export async function resolveColdBase(input: ColdBaseInput): Promise<ColdBase> {
     { deferRecord: true },
   )
   return { base: standIn, cold: { question, accept, required: true } }
+}
+
+export interface StarterBaseInput extends Omit<ColdBaseInput, 'refused'> {
+  /** The model the user assigned to this turn's role, and SIRUS's built-in model. */
+  readonly roleModel: string | undefined
+  readonly builtinModel: string | undefined
+}
+
+/**
+ * The turn named no model and none is loaded: pick one that is installed and fits (the role's
+ * model, the built-in model, else the smallest) and offer to load it. A turn the user allowed to
+ * load on its own just runs on it. With nothing that fits, the error says what to do.
+ */
+export async function resolveStarterBase(
+  input: StarterBaseInput,
+): Promise<ColdBase | { readonly base: TurnTarget; readonly cold: undefined }> {
+  const { targetInput, loader } = input
+  const roster = await (targetInput.roster?.list() ?? targetInput.provider.listModels())
+  const chosen = await chooseStarter({
+    roster,
+    roleModel: input.roleModel,
+    builtinModel: input.builtinModel,
+    isChatModel: input.isChatModel,
+    assess: (name) => loader.assess(name, targetInput.numCtx),
+  })
+  if (chosen === undefined) throw noStarterError(roster.length)
+  if (targetInput.allowLoad) {
+    const base = await resolveTarget({ ...targetInput, model: chosen }, { deferRecord: true })
+    return { base, cold: undefined }
+  }
+  const refused = new LoadRefusedError(`${chosen} is not loaded.`, 'cold_load', true, chosen)
+  return resolveColdBase({ ...input, refused })
 }

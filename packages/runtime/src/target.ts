@@ -10,6 +10,7 @@ import { keepAliveFor, type Ownership, type ProfileStore } from '@sirus/models'
 import { createDefaultProfile } from './default-profile.js'
 import { checkLoadSafety, type LoadRefusalReason } from './load-guard.js'
 import type { RosterCache } from './roster-cache.js'
+import { NoModelChosenError } from './starter-model.js'
 
 /** A load the guard refused. `overridable` means `allowColdLoad` would have let it through. */
 export class LoadRefusedError extends SirusError {
@@ -77,10 +78,7 @@ function describeInstalled(roster: readonly ModelInfo[]): string {
 async function chooseName(input: TargetInput, loaded: readonly LoadedModel[]): Promise<string> {
   const name = input.model ?? input.defaultModel ?? (await firstChatModel(input, loaded))
   if (name === undefined) {
-    throw new SirusError(
-      'model_not_found',
-      'No model was chosen and none is loaded. Name a model, or set a default.',
-    )
+    throw new NoModelChosenError()
   }
   return name
 }

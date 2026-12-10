@@ -14,6 +14,7 @@ import {
   createSubtaskBus,
   runRouted,
   type Attempt,
+  type ModelRole,
   type Offer,
   type RoutedPlan,
 } from '@sirus/router'
@@ -49,7 +50,8 @@ import {
   type TargetInput,
   type TurnTarget,
 } from './target.js'
-import { resolveColdBase } from './cold-turn.js'
+import { resolveColdBase, resolveStarterBase } from './cold-turn.js'
+import { NoModelChosenError } from './starter-model.js'
 import type { ModelLoader } from './model-loader.js'
 import {
   compactForTurn,
@@ -337,7 +339,7 @@ async function choose(
   const start =
     resolved.status === 'fulfilled'
       ? { base: resolved.value, cold: undefined }
-      : await coldStart(ctx, targetInput, resolved.reason)
+      : await coldStart(ctx, targetInput, resolved.reason, routed.decision.role)
   const { base, cold } = start
   const select: SelectInput = {
     assembly,
@@ -361,7 +363,22 @@ async function choose(
 }
 
 /** What the turn starts from when its model could not be resolved: a cold-load offer, or the error. */
-async function coldStart(ctx: StartContext, targetInput: TargetInput, reason: unknown) {
+async function coldStart(
+  ctx: StartContext,
+  targetInput: TargetInput,
+  reason: unknown,
+  role: ModelRole,
+) {
+  if (reason instanceof NoModelChosenError && ctx.assembly.provider.loadModel !== undefined) {
+    return resolveStarterBase({
+      targetInput,
+      loader: ctx.loader,
+      questionId: ctx.assembly.idGen.next('question'),
+      isChatModel: async (name) => !(await ctx.roster.show(name)).capabilities.embedding,
+      roleModel: ctx.routing.roles?.[role],
+      builtinModel: ctx.routing.roles?.small,
+    })
+  }
   const asksToLoad =
     reason instanceof LoadRefusedError &&
     (reason.reason === 'cold_load' || reason.reason === 'not_allowed')

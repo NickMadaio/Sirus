@@ -7,6 +7,7 @@ import {
   createFixedClock,
   createSequentialIdGen,
   type ChatRequest,
+  type LoadRequest,
   type LoadedModel,
   type ModelDetails,
   type ModelInfo,
@@ -116,6 +117,8 @@ export interface FakeProviderOptions {
   readonly unreachable?: boolean
   /** A chat call leaves its model loaded, the way a real runtime does after a cold load. */
   readonly loadOnChat?: boolean
+  /** Offer `loadModel`, which makes the model resident, the way an Ollama runtime does. */
+  readonly loadable?: boolean
   /** Leave `unloadModel` out, like a runtime that keeps nothing resident. */
   readonly noUnload?: boolean
   /** Make `unloadModel` fail with this message. */
@@ -175,6 +178,14 @@ export function createFakeProvider(options: FakeProviderOptions = {}): FakeProvi
     loadedModels: () => guarded(loaded),
     showModel: (name) => guarded(details(name)),
     unloaded: () => dropped,
+    ...(options.loadable === true
+      ? {
+          loadModel: (request: LoadRequest) => {
+            loaded = [...loaded, loadedModel(request.model, request.numCtx)]
+            return Promise.resolve()
+          },
+        }
+      : {}),
     ...(options.noUnload === true
       ? {}
       : {

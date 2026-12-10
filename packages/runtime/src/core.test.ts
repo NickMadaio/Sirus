@@ -98,7 +98,7 @@ describe('startTurn', () => {
     expect(allowed.provider.requests()[0]?.keepAlive).toBe(1800)
   })
 
-  it('names the choice problems: unknown model, nothing loaded, default model', async () => {
+  it('names the choice problems: unknown model, nothing loaded (runtime that cannot load), default model', async () => {
     const t = await createTestCore({ script: [], loaded: [] })
     const s = await t.core.sessions.create()
     await expect(t.core.startTurn(s.id, { text: 'hi' })).rejects.toMatchObject({
