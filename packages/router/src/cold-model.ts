@@ -3,6 +3,8 @@ import type { Question } from '@sirus/contracts'
 
 export const LOAD_CHOICE_ID = 'load'
 export const KEEP_CHOICE_ID = 'keep'
+/** An answer that ends the turn without running anything. */
+export const CANCEL_CHOICE_ID = 'cancel'
 
 const GB = 1e9
 

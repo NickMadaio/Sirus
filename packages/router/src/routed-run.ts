@@ -12,7 +12,7 @@ import {
   type TurnInput,
   type TurnStats,
 } from '@sirus/contracts'
-import { LOAD_CHOICE_ID } from './cold-model.js'
+import { CANCEL_CHOICE_ID, LOAD_CHOICE_ID } from './cold-model.js'
 import {
   escalationNote,
   shouldEscalate,
@@ -32,6 +32,11 @@ export interface Offer {
   readonly question: Question
   /** The attempt to run on a yes; `undefined` if it cannot be set up now. */
   accept(): Promise<Attempt | undefined>
+  /**
+   * Nothing else can run: the turn's first attempt is only a stand-in. Anything but a yes that
+   * works ends the turn instead of running it.
+   */
+  readonly required?: boolean
 }
 
 export interface RoutedPlan {
@@ -156,6 +161,9 @@ async function* putOffer(
   try {
     const answer = await askQuestion(ask, offer.question, signal)
     yield ctx.stamp({ type: 'question.answered', answer })
+    if (answer.source === 'user' && answer.choiceId === CANCEL_CHOICE_ID) {
+      return { cancelled: true }
+    }
     accepted = answer.source === 'user' && answer.choiceId === LOAD_CHOICE_ID
   } catch (error) {
     if (signal.aborted || (isSirusError(error) && error.code === 'cancelled')) {
@@ -254,7 +262,7 @@ export async function* runRouted(plan: RoutedPlan, run: RunTurn): AsyncGenerator
   if (opened) yield* opening(ctx)
   if (plan.cold !== undefined) {
     const result = yield* putOffer(ctx, first, plan.cold)
-    if (result.cancelled) {
+    if (result.cancelled || (plan.cold.required === true && result.attempt === undefined)) {
       yield* cancelledEnd(ctx)
       return
     }

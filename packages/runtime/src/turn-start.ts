@@ -42,7 +42,9 @@ import type { SessionRecord, SessionStore } from './session-store.js'
 import { createSideChannel, type SideChannel } from './side-channel.js'
 import { memoryToolsForSkill, promptForSkill, toolsForSkill } from './skills.js'
 import type { Ownership } from '@sirus/models'
-import { commitTarget, resolveTarget, type TargetInput, type TurnTarget } from './target.js'
+import { commitTarget, LoadRefusedError, resolveTarget, type TargetInput, type TurnTarget } from './target.js'
+import { resolveColdBase } from './cold-turn.js'
+import type { ModelLoader } from './model-loader.js'
 import {
   compactForTurn,
   compactionSettings,
@@ -67,6 +69,8 @@ export interface StartContext {
   readonly roster: RosterCache
   /** Which loaded models SIRUS itself loaded. */
   readonly ownership: Ownership
+  /** Loads a model that fits, as SIRUS's own. */
+  readonly loader: ModelLoader
   /** The brain's session notes, when there is a brain. */
   readonly notes: SessionNotes | undefined
   readonly publish: (sessionId: string, event: TurnEvent) => void
@@ -149,6 +153,7 @@ function offerFrom(
   return {
     question: offer.question,
     accept: () => offer.accept().then(switchTo, () => undefined),
+    ...(offer.required === true ? { required: true } : {}),
   } satisfies Offer
 }
 
@@ -219,7 +224,22 @@ function setupAttempts(
     )
   const cold = offerFrom(selection.cold, attemptFor, onTarget)
   const coldPart = cold === undefined ? {} : { cold }
-  if (!orchestrator) return { plan: undefined, first }
+  // A plain turn has no plan, unless its model has to be loaded first: that is asked as a question.
+  if (!orchestrator && cold === undefined) return { plan: undefined, first }
+  const escalateFor: NonNullable<RoutedPlan['escalate']> = async (verdict, struggled, context) => {
+    assembly.trace.write({
+      ts: toIsoTimestamp(assembly.clock.now()),
+      turnId: spec.turnId,
+      kind: 'escalation',
+      data: { model: struggled.input.model.name, reasons: [...verdict.reasons] },
+    })
+    const offer = await escalationOffer(
+      select,
+      struggled.input.model.name,
+      context.sideEffectCalls,
+    ).catch(() => undefined)
+    return offerFrom(offer, attemptFor, onTarget)
+  }
   const plan: RoutedPlan = {
     first,
     notes: [
@@ -229,20 +249,7 @@ function setupAttempts(
     stepCap: TIER_DEFAULTS[selection.target.profile.tier].stepCap,
     bus,
     ...coldPart,
-    escalate: async (verdict, struggled, context) => {
-      assembly.trace.write({
-        ts: toIsoTimestamp(assembly.clock.now()),
-        turnId: spec.turnId,
-        kind: 'escalation',
-        data: { model: struggled.input.model.name, reasons: [...verdict.reasons] },
-      })
-      const offer = await escalationOffer(
-        select,
-        struggled.input.model.name,
-        context.sideEffectCalls,
-      ).catch(() => undefined)
-      return offerFrom(offer, attemptFor, onTarget)
-    },
+    ...(orchestrator ? { escalate: escalateFor } : {}),
   }
   return { plan, first }
 }
@@ -315,9 +322,13 @@ async function choose(
     resolveTarget(targetInput, { deferRecord: true }),
   ])
   if (decided.status === 'rejected') throw decided.reason
-  if (resolved.status === 'rejected') throw resolved.reason
   const routed = decided.value
-  const base = resolved.value
+  // A model that is not loaded is offered for loading (or explained) instead of failing the turn.
+  const start =
+    resolved.status === 'fulfilled'
+      ? { base: resolved.value, cold: undefined }
+      : await coldStart(ctx, targetInput, resolved.reason)
+  const { base, cold } = start
   const select: SelectInput = {
     assembly,
     routing: ctx.routing,
@@ -326,14 +337,34 @@ async function choose(
     base,
     allowColdLoad: config.allowColdLoad,
   }
-  const picks = orchestrator && options.model === undefined
-  const selection = picks
-    ? await selectTarget(select)
-    : { target: base, cold: undefined, notes: [] }
+  const picks = orchestrator && options.model === undefined && cold === undefined
+  const selection =
+    cold === undefined
+      ? picks
+        ? await selectTarget(select)
+        : { target: base, cold: undefined, notes: [] }
+      : { target: base, cold, notes: [] }
   // Only the model the turn will really run on is recorded as a load to come; a router's other
-  // pick recorded its own (see `selectTarget`).
-  if (selection.target === base) commitTarget(targetInput, base)
+  // pick recorded its own (see `selectTarget`). An offer to load records itself when accepted.
+  if (selection.target === base && cold === undefined) commitTarget(targetInput, base)
   return { routed, select, selection }
+}
+
+/** What the turn starts from when its model could not be resolved: a cold-load offer, or the error. */
+async function coldStart(ctx: StartContext, targetInput: TargetInput, reason: unknown) {
+  const asksToLoad =
+    reason instanceof LoadRefusedError &&
+    (reason.reason === 'cold_load' || reason.reason === 'not_allowed')
+  // A runtime that cannot be told to load a model keeps the plain refusal.
+  if (!asksToLoad || ctx.assembly.provider.loadModel === undefined) throw reason
+  const { assembly } = ctx
+  return resolveColdBase({
+    targetInput,
+    loader: ctx.loader,
+    refused: reason,
+    questionId: assembly.idGen.next('question'),
+    isChatModel: async (name) => (await ctx.roster.show(name)).capabilities.embedding !== true,
+  })
 }
 
 type ParsedOptions = ReturnType<typeof StartTurnOptionsSchema.parse>

@@ -15,13 +15,21 @@ import type { RosterCache } from './roster-cache.js'
 export class LoadRefusedError extends SirusError {
   readonly reason: LoadRefusalReason
   readonly overridable: boolean
-  constructor(message: string, reason: LoadRefusalReason, overridable: boolean) {
+  /** The model that was refused, when known. */
+  readonly model: string | undefined
+  constructor(
+    message: string,
+    reason: LoadRefusalReason,
+    overridable: boolean,
+    model?: string,
+  ) {
     super(overridable ? 'policy_denied' : 'memory_insufficient', message, {
       details: { reason, overridable },
     })
     this.name = 'LoadRefusedError'
     this.reason = reason
     this.overridable = overridable
+    this.model = model
   }
 }
 
@@ -184,7 +192,7 @@ export async function resolveTarget(
       ...(input.ownership === undefined ? {} : { ownedBy: input.ownership.ownedNames() }),
     })
     if (!safety.proceed) {
-      throw new LoadRefusedError(safety.refusal, safety.reason, safety.overridable)
+      throw new LoadRefusedError(safety.refusal, safety.reason, safety.overridable, info.name)
     }
     notice = safety.notice
   }

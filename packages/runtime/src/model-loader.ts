@@ -124,6 +124,13 @@ function wontFitMessage(info: ModelInfo, needed: number, room: number, unload: r
   return head + tail
 }
 
+/** The refusal for a load that does not fit, with the numbers and what SIRUS could unload. */
+export function wontFitError(found: LoadAssessment): WontFitError {
+  const { info, neededBytes, fit, unloadable } = found
+  const message = wontFitMessage(info, neededBytes, fit.roomBytes, unloadable)
+  return new WontFitError(message, neededBytes, fit.roomBytes, [...unloadable])
+}
+
 export function createModelLoader(deps: ModelLoaderDeps): ModelLoader {
   const { provider, ownership } = deps
   let loading: ReadonlySet<string> = new Set()
@@ -180,8 +187,7 @@ export function createModelLoader(deps: ModelLoaderDeps): ModelLoader {
       return { model, numCtx: found.numCtx, status: 'already_loaded' } as const
     }
     if (!found.fit.fits) {
-      const message = wontFitMessage(found.info, found.neededBytes, found.fit.roomBytes, found.unloadable)
-      throw new WontFitError(message, found.neededBytes, found.fit.roomBytes, [...found.unloadable])
+      throw wontFitError(found)
     }
     ownership.recordLoad(model, found.numCtx, deps.now())
     const resident = await provider.loadedModels(signal)

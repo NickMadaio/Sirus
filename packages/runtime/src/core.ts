@@ -237,6 +237,7 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
     pending,
     routing,
     ownership,
+    loader,
     notes: deps.brain === undefined ? undefined : createSessionNotes(deps.brain),
     publish: (sessionId, event) => {
       emit({ type: 'turn', sessionId, event })

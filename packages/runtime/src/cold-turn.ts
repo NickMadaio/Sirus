@@ -1,0 +1,110 @@
+import type { LoadedModel, Question } from '@sirus/contracts'
+import { CANCEL_CHOICE_ID, KEEP_CHOICE_ID, LOAD_CHOICE_ID } from '@sirus/router'
+import { estimateColdLoadMs } from '@sirus/models'
+import { formatBytes } from './format-bytes.js'
+import type { ModelLoader, LoadAssessment } from './model-loader.js'
+import { wontFitError } from './model-loader.js'
+import type { ColdOffer } from './orchestration.js'
+import {
+  resolveTarget,
+  type LoadRefusedError,
+  type TargetInput,
+  type TurnTarget,
+} from './target.js'
+
+/** What a turn starts from when its model is not loaded. */
+export interface ColdBase {
+  /** What runs if the offer is declined: a loaded model, or a stand-in when none is loaded. */
+  readonly base: TurnTarget
+  readonly cold: ColdOffer
+}
+
+export interface ColdBaseInput {
+  readonly targetInput: TargetInput
+  readonly loader: ModelLoader
+  /** The refusal `resolveTarget` raised for the unloaded model. */
+  readonly refused: LoadRefusedError
+  readonly questionId: string
+  /** Looks at what is resident, and says whether a model is only for embeddings. */
+  readonly isChatModel: (name: string) => Promise<boolean>
+}
+
+const loadedTarget = (input: TargetInput, name: string): Promise<TurnTarget> =>
+  resolveTarget({ ...input, model: name, allowLoad: false, numCtx: undefined }, { deferRecord: true })
+
+/** The first loaded chat model that can carry the turn, or nothing when none is loaded. */
+async function loadedFallback(input: ColdBaseInput): Promise<TurnTarget | undefined> {
+  const resident: readonly LoadedModel[] = await input.targetInput.provider.loadedModels()
+  for (const model of resident) {
+    if (!(await input.isChatModel(model.name).catch(() => false))) continue
+    const target = await loadedTarget(input.targetInput, model.name).catch(() => undefined)
+    if (target !== undefined) return target
+  }
+  return undefined
+}
+
+function loadQuestion(
+  found: LoadAssessment,
+  fallback: string | undefined,
+  id: string,
+): Question {
+  const seconds = Math.max(1, Math.round(estimateColdLoadMs(found.info.sizeBytes) / 1000))
+  const prompt =
+    `Load ${found.info.name}? It isn't loaded: it needs about ${formatBytes(found.neededBytes)} ` +
+    `and ${formatBytes(found.fit.roomBytes)} is free right now. Loading takes about ${String(seconds)} s.`
+  const no =
+    fallback === undefined
+      ? { id: CANCEL_CHOICE_ID, label: 'Cancel' }
+      : { id: KEEP_CHOICE_ID, label: `Use ${fallback} instead` }
+  return {
+    id,
+    prompt,
+    choices: [{ id: LOAD_CHOICE_ID, label: 'Load it' }, no],
+    defaultChoiceId: no.id,
+  }
+}
+
+function wontFitQuestion(found: LoadAssessment, fallback: string, id: string): Question {
+  const prompt =
+    `${found.info.name} won't fit: it needs about ${formatBytes(found.neededBytes)}, ` +
+    `but only ${formatBytes(found.fit.roomBytes)} is free. ` +
+    `Use ${fallback}, which is already loaded, instead?`
+  return {
+    id,
+    prompt,
+    choices: [
+      { id: KEEP_CHOICE_ID, label: `Use ${fallback} instead` },
+      { id: CANCEL_CHOICE_ID, label: 'Cancel' },
+    ],
+    defaultChoiceId: KEEP_CHOICE_ID,
+  }
+}
+
+/**
+ * The turn asked for a model that is not loaded. A model that fits is offered for loading (a yes
+ * loads it through the loader, so it is SIRUS's); one that does not fit is explained and a loaded
+ * model offered instead, or refused when nothing is loaded. Nothing is loaded without a yes.
+ */
+export async function resolveColdBase(input: ColdBaseInput): Promise<ColdBase> {
+  const { targetInput, loader, refused } = input
+  const model = refused.model
+  if (model === undefined) throw refused
+  const [found, fallback] = await Promise.all([
+    loader.assess(model, targetInput.numCtx),
+    loadedFallback(input),
+  ])
+  if (!found.fit.fits) {
+    if (fallback === undefined) throw wontFitError(found)
+    const question = wontFitQuestion(found, fallback.info.name, input.questionId)
+    return { base: fallback, cold: { question, accept: () => Promise.resolve(fallback) } }
+  }
+  const question = loadQuestion(found, fallback?.info.name, input.questionId)
+  const accept = async (): Promise<TurnTarget> => {
+    await loader.load(model, targetInput.numCtx)
+    return loadedTarget(targetInput, model)
+  }
+  if (fallback !== undefined) return { base: fallback, cold: { question, accept } }
+  // Nothing is loaded: the stand-in is never run, because a no ends the turn.
+  const standIn = await resolveTarget({ ...targetInput, model, allowLoad: true }, { deferRecord: true })
+  return { base: standIn, cold: { question, accept, required: true } }
+}

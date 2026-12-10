@@ -18,6 +18,8 @@ export interface ColdOffer {
   readonly question: Question
   /** Load the model and return the target to run on. Only called after the user said yes. */
   accept(): Promise<TurnTarget>
+  /** Nothing else can run (no model is loaded): anything but a yes that works ends the turn. */
+  readonly required?: boolean
 }
 
 export interface Selection {
