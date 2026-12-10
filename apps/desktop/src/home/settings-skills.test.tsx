@@ -99,12 +99,15 @@ describe('Settings > Skills', () => {
   })
 
   it('drops a skill deleted in Finder when the window comes back to the front', async () => {
-    const skillsApi = api([skill('commit-message'), skill('gone-soon')])
+    let skills = [skill('commit-message'), skill('gone-soon')]
+    const skillsApi: SkillsApi = {
+      ...api(),
+      list: (id) =>
+        Promise.resolve({ globalDir: GLOBAL_DIR, skills: id === undefined ? skills : [] }),
+    }
     await open(base, skillsApi)
     await screen.findByRole('switch', { name: 'gone-soon' })
-    skillsApi.list.mockImplementation((id?: string) =>
-      Promise.resolve({ globalDir: GLOBAL_DIR, skills: id === undefined ? [skill('commit-message')] : [] }),
-    )
+    skills = [skill('commit-message')]
     window.dispatchEvent(new Event('focus'))
     await waitFor(() => {
       expect(screen.queryByRole('switch', { name: 'gone-soon' })).toBeNull()

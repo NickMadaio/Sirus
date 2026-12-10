@@ -137,6 +137,5 @@ export function promptForSkill(
         : withBrowser
           ? `${CHAT_WEB_PROMPT}\n${CHAT_BROWSER_PROMPT}`
           : CHAT_WEB_PROMPT
-  if (!withMemory) return base
-  return base === undefined ? MEMORY_PROMPT : `${base}\n${MEMORY_PROMPT}`
+  return withMemory ? `${base}\n${MEMORY_PROMPT}` : base
 }

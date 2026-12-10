@@ -161,7 +161,11 @@ export function createComputerKit(options: ComputerKitOptions): ComputerKit {
         return { status: 'unavailable', detail: screenAvailability.reason }
       }
       try {
-        const access = await lazyHelper().call('permissions', {}, signal === undefined ? {} : { signal })
+        const access = await lazyHelper().call(
+          'permissions',
+          {},
+          signal === undefined ? {} : { signal },
+        )
         return { status: access.screenRecording ? 'allowed' : 'not_granted' }
       } catch (error) {
         return {

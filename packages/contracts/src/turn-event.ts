@@ -77,9 +77,7 @@ export const TurnEventSchema = z.discriminatedUnion('type', [
      * source list. A few dozen at most; the runtime numbers them, the tool does not.
      */
     links: z
-      .array(
-        z.strictObject({ url: z.string().max(2000), title: z.string().max(300).optional() }),
-      )
+      .array(z.strictObject({ url: z.string().max(2000), title: z.string().max(300).optional() }))
       .max(50)
       .optional(),
     /** Which source answered, for a search (`tavily`, `browser`, `wikipedia`): a small badge on the card. */

@@ -5,24 +5,29 @@ import { collectSources } from './sources.js'
 let seq = 0
 const base = () => ({ turnId: 't1', seq: (seq += 1), ts: '2026-12-10T00:00:00.000Z' })
 
-const call = (callId: string, name: string, args: Record<string, string> = {}): TurnEvent =>
-  ({ ...base(), type: 'tool.call', callId, name, label: name, args }) as TurnEvent
+const call = (callId: string, name: string, args: Record<string, string> = {}): TurnEvent => ({
+  ...base(),
+  type: 'tool.call',
+  callId,
+  name,
+  label: name,
+  args,
+})
 
 const done = (
   callId: string,
   links?: readonly { url: string; title?: string }[],
   status: 'ok' | 'error' = 'ok',
-): TurnEvent =>
-  ({
-    ...base(),
-    type: 'tool.result',
-    callId,
-    status,
-    summary: 'x',
-    untrusted: true,
-    durationMs: 1,
-    ...(links === undefined ? {} : { links }),
-  }) as TurnEvent
+): TurnEvent => ({
+  ...base(),
+  type: 'tool.result',
+  callId,
+  status,
+  summary: 'x',
+  untrusted: true,
+  durationMs: 1,
+  ...(links === undefined ? {} : { links }),
+})
 
 const HF = 'https://huggingface.co/Qwen/Qwen3.5-9B'
 const BLOG = 'https://qwen.ai/blog?id=qwen3.5'

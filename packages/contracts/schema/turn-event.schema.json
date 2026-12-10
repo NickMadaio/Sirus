@@ -525,6 +525,27 @@
             "maxLength": 1000
           }
         },
+        "links": {
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "string",
+                "maxLength": 2000
+              },
+              "title": {
+                "type": "string",
+                "maxLength": 300
+              }
+            },
+            "required": [
+              "url"
+            ],
+            "additionalProperties": false
+          }
+        },
         "source": {
           "type": "string",
           "pattern": "^[a-z0-9-]{1,40}$"

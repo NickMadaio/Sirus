@@ -93,7 +93,11 @@ function systemPrompt(
 ) {
   if (ctx.deps.tools !== undefined) return undefined
   const withBrowser = (ctx.assembly.kit.browser?.().length ?? 0) > 0
-  const parts = [promptForSkill(skill, withMemory, withBrowser), on ? ORCHESTRATOR_PROMPT : undefined, ...extra]
+  const parts = [
+    promptForSkill(skill, withMemory, withBrowser),
+    on ? ORCHESTRATOR_PROMPT : undefined,
+    ...extra,
+  ]
   const present = parts.filter((part): part is string => part !== undefined)
   return present.length === 0 ? undefined : present.join('\n')
 }
