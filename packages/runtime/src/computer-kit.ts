@@ -1,6 +1,12 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { SirusError, type Ask, type Clock, type ToolDefinition } from '@sirus/contracts'
+import {
+  SirusError,
+  type Ask,
+  type Clock,
+  type PermissionMode,
+  type ToolDefinition,
+} from '@sirus/contracts'
 import {
   DEFAULT_DENY_LIST,
   createAppBroker,
@@ -11,6 +17,7 @@ import {
   createWindowTitleReader,
   spawnHelperTransport,
   type AppBroker,
+  type ComputerDeps,
   type HelperClient,
   type TitledApp,
 } from '@sirus/computer'
@@ -108,8 +115,12 @@ export interface ComputerKit {
 
 /** What one turn changes about the computer tools. */
 export interface PrepareOptions {
-  /** Ask only about payments, not every send, delete or settings change (the chat's mode is `auto`). */
-  readonly paymentsOnly?: boolean
+  /**
+   * The chat's permission mode: how much the computer tools ask. `ask` asks about every send,
+   * delete, submit, payment and settings change; the middle modes only about payments and
+   * deleting; `auto` never asks about an app and only about payments. Absent: the strictest.
+   */
+  readonly permissionMode?: PermissionMode
 }
 
 export interface ComputerKitOptions {
@@ -189,6 +200,13 @@ async function askPermissions(
   } finally {
     client?.close()
   }
+}
+
+/** What the computer tools ask, for a permission mode. */
+function askingFor(mode: PermissionMode | undefined): Partial<ComputerDeps> {
+  if (mode === undefined || mode === 'ask') return {}
+  if (mode === 'auto') return { sensitiveAsks: 'payments', autoGrant: true }
+  return { sensitiveAsks: 'critical' }
 }
 
 export function createComputerKit(options: ComputerKitOptions): ComputerKit {
@@ -317,7 +335,7 @@ export function createComputerKit(options: ComputerKitOptions): ComputerKit {
         sleep: options.sleep ?? realSleep,
         // Screenshots are not passed to models yet, so the tools read by OCR.
         hasVision: false,
-        ...(prepareOptions?.paymentsOnly === true ? { sensitiveAsks: 'payments' as const } : {}),
+        ...askingFor(prepareOptions?.permissionMode),
       })
     },
     close() {

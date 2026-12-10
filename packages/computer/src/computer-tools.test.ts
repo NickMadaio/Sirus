@@ -16,9 +16,9 @@ describe('permission flow for reading', () => {
     expect(kit.asked[0]?.title).toBe("Allow SIRUS to use 'Mail'?")
     expect(result).toMatchObject({ ok: true, untrusted: true })
     expect(result.content).toContain('[2] button "Send"')
-    // The one-time grant is spent, so the next look asks again.
+    // A grant for the session covers the next look.
     await kit.run('computer_snapshot', {})
-    expect(kit.asked).toHaveLength(2)
+    expect(kit.asked).toHaveLength(1)
   })
 
   it('does not ask again after "always", and then sends only the changes', async () => {
@@ -288,11 +288,11 @@ describe('acting', () => {
     expect((await kit.run('computer_scroll', { n: 42 })).ok).toBe(false)
   })
 
-  it('a one-time act grant is spent by one action', async () => {
+  it('an approval for an app covers the session, not one action', async () => {
     const kit = await createKit({ answer: () => ({ approve: ['act'], scope: 'once' }) })
     await kit.run('computer_key', { key: 'tab' })
     await kit.run('computer_key', { key: 'tab' })
-    expect(kit.asked).toHaveLength(2)
+    expect(kit.asked).toHaveLength(1)
   })
 })
 

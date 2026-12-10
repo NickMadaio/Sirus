@@ -6,7 +6,7 @@ import { matchDenyList, type AppRef, type DenyList } from './deny-list.js'
 export const IntentSchema = z.enum(['read', 'act'])
 export type Intent = z.infer<typeof IntentSchema>
 
-/** `once` is used up by one call; `always` is kept on disk until revoked. */
+/** `once` lasts for the session (until SIRUS quits); `always` is kept on disk until revoked. */
 export const GrantDurationSchema = z.enum(['once', 'always'])
 export type GrantDuration = z.infer<typeof GrantDurationSchema>
 
@@ -43,13 +43,26 @@ export function accessRequestId(app: AppRef): string {
   return `app-access:${app.bundleId.replace(SAFE_ID, '_')}`.slice(0, 128)
 }
 
+/** How strict the chat is about sensitive actions (see `ComputerDeps.sensitiveAsks`). */
+export type SensitiveLevel = 'all' | 'critical' | 'payments'
+
+const STILL_ASKS: Readonly<Record<SensitiveLevel, string>> = {
+  all: 'Send, delete, submit, pay and settings changes still ask every time.',
+  critical: 'Payments and deleting things still ask every time.',
+  payments: 'Payments still ask every time.',
+}
+
 /** "Allow SIRUS to use 'Mail'?" with read-only and act as items, once and always as scopes. */
-export function buildAccessRequest(app: AppRef, intent: Intent): ApprovalRequest {
+export function buildAccessRequest(
+  app: AppRef,
+  intent: Intent,
+  level: SensitiveLevel = 'all',
+): ApprovalRequest {
   const wants = intent === 'act' ? 'click, type or scroll in' : 'look at'
   return {
     id: accessRequestId(app),
     title: `Allow SIRUS to use '${app.name}'?`,
-    summary: `SIRUS wants to ${wants} ${app.name}. Choose how far it may go.`,
+    summary: `SIRUS wants to ${wants} ${app.name}. Choose how far it may go. Allowing it covers this session; "Always" remembers it.`,
     items: [
       {
         id: 'read',
@@ -60,7 +73,7 @@ export function buildAccessRequest(app: AppRef, intent: Intent): ApprovalRequest
       {
         id: 'act',
         label: 'Read and act: click, type and scroll',
-        detail: 'Send, delete, submit, pay and settings changes still ask every time.',
+        detail: STILL_ASKS[level],
         risk: 'medium',
       },
     ],
@@ -77,12 +90,13 @@ export function decideAppAccess(
   intent: Intent,
   grants: readonly Grant[],
   denyList: DenyList,
+  level: SensitiveLevel = 'all',
 ): AccessDecision {
   const denied = matchDenyList(app, denyList)
   if (denied !== undefined) return { action: 'deny', reason: denied.reason }
   const grant = pickGrant(app, intent, grants)
   if (grant !== undefined) return { action: 'allow', grant }
-  return { action: 'ask', request: buildAccessRequest(app, intent) }
+  return { action: 'ask', request: buildAccessRequest(app, intent, level) }
 }
 
 /**

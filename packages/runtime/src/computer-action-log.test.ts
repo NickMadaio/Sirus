@@ -44,7 +44,7 @@ describe('logged', () => {
     const log = logged(
       stream([call('1', 'computer_click'), result('1', 'denied', 'The user said no.')]),
     )
-    for await (const event of log.events) void event
+    for await (const event of log.events) expect(event).toBeDefined()
     expect(log.records()).toEqual([record('computer_click', false, 'The user said no.')])
   })
 })

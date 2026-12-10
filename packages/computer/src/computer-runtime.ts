@@ -16,10 +16,16 @@ export interface ComputerDeps {
   /** How long to let a window settle after an action before looking again. */
   readonly settleMs?: number
   /**
-   * Which sensitive actions (send, delete, submit, pay, settings) still ask the user: `all`
-   * (the default) or only `payments`, for a chat that has been told not to ask.
+   * Which sensitive actions still ask the user: `all` (the default: send, delete, submit, pay,
+   * settings), `critical` (only paying and deleting) or `payments` (only paying), the last for
+   * a chat that has been told not to ask.
    */
-  readonly sensitiveAsks?: 'all' | 'payments'
+  readonly sensitiveAsks?: 'all' | 'critical' | 'payments'
+  /**
+   * Grant an app's read and act access on demand, without a card. For a chat that has been told
+   * not to ask. The deny list and SIRUS itself are still refused.
+   */
+  readonly autoGrant?: boolean
   /** A snapshot older than this is too stale to act on. */
   readonly staleAfterMs?: number
 }

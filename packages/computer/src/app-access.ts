@@ -14,9 +14,16 @@ import {
 } from './app-permissions.js'
 import { denyReason, normalizeAppName, type AppRef } from './deny-list.js'
 import type { ComputerDeps } from './computer-runtime.js'
+import { OWN_APP_MESSAGE, isOwnApp } from './own-app.js'
+import { whileAsking } from './waiting.js'
+import type { AppBroker } from './grant-store.js'
 import { HelperError } from './helper-client.js'
 import { permissionMessage } from './permission-message.js'
-import { classifyAction, type ActionDescription } from './sensitive-actions.js'
+import {
+  classifyAction,
+  type ActionDescription,
+  type SensitiveCategory,
+} from './sensitive-actions.js'
 
 /** The frontmost app with its process id: what every read is bound to. */
 export interface FrontApp extends AppRef {
@@ -78,39 +85,64 @@ async function askForAccess(
   return grant
 }
 
-/** The broker's decision, with the fail-closed browser rule on top. */
+/** The broker's decision, with the fail-closed browser rule and SIRUS itself on top. */
 function decideFor(deps: ComputerDeps, app: AppRef, intent: Intent): AccessDecision {
+  if (isOwnApp(app)) return { action: 'deny', reason: OWN_APP_MESSAGE }
   const denied = denyReason(app, deps.broker.denyList)
   if (denied !== undefined) return { action: 'deny', reason: denied.reason }
-  return deps.broker.decide(app, intent)
+  return deps.broker.decide(app, intent, deps.sensitiveAsks ?? 'all')
 }
 
-/** A one-time grant is spent the moment it is relied on, so two calls cannot share it. */
-function spend(deps: ComputerDeps, grant: Grant): Gate {
-  deps.broker.store.consume(grant)
-  return { allowed: true, grant }
+/** The card for each app that is being asked about right now, so a second call joins it. */
+const pendingAsks = new WeakMap<AppBroker, Map<string, Promise<Grant | undefined>>>()
+
+/**
+ * The user's answer for `app`. Only one card per app is ever open: a call that needs the app
+ * while its card is open waits on that same card instead of opening another.
+ */
+function answerFor(
+  deps: ComputerDeps,
+  app: AppRef,
+  request: ApprovalRequest,
+  signal: AbortSignal,
+): Promise<Grant | undefined> {
+  const open = pendingAsks.get(deps.broker) ?? new Map<string, Promise<Grant | undefined>>()
+  pendingAsks.set(deps.broker, open)
+  const joined = open.get(app.bundleId)
+  if (joined !== undefined) return joined
+  const asking = askForAccess(deps, app, request, signal).finally(() => {
+    open.delete(app.bundleId)
+  })
+  open.set(app.bundleId, asking)
+  return asking
 }
 
 /**
  * Ask the broker whether SIRUS may use `app` for `intent`, asking the user the first time.
- * A denied app is refused before anything is read from it.
+ * An approval covers the rest of the session. A denied app is refused before anything is read
+ * from it, and so is SIRUS itself. When the chat has been told not to ask, access is granted on
+ * demand. The wait for an answer does not count against the tool's time limit.
  */
 export async function requireAppAccess(
   deps: ComputerDeps,
   app: AppRef,
   intent: Intent,
-  signal: AbortSignal,
+  ctx: Pick<ToolContext, 'signal' | 'pauseTimeout'>,
 ): Promise<Gate> {
   const first = decideFor(deps, app, intent)
-  if (first.action === 'allow') return spend(deps, first.grant)
+  if (first.action === 'allow') return { allowed: true, grant: first.grant }
   if (first.action === 'deny') {
-    return refuse('policy_denied', `SIRUS will not use ${app.name}: ${first.reason}.`)
+    return refuse('policy_denied', `SIRUS will not use ${app.name}: ${first.reason}`)
   }
-  const given = await askForAccess(deps, app, first.request, signal)
+  if (deps.autoGrant === true) {
+    const grant = await deps.broker.store.grant(app, 'once', 'act')
+    return { allowed: true, grant }
+  }
+  const given = await whileAsking(ctx, () => answerFor(deps, app, first.request, ctx.signal))
   if (given === undefined)
     return refuse('policy_denied', `The user did not allow SIRUS to use ${app.name}.`)
   const second = decideFor(deps, app, intent)
-  if (second.action === 'allow') return spend(deps, second.grant)
+  if (second.action === 'allow') return { allowed: true, grant: second.grant }
   const why =
     intent === 'act'
       ? 'The user allowed read-only access, but this needs permission to act.'
@@ -129,7 +161,14 @@ function sensitiveRequest(app: AppRef, reason: string, callId: string): Approval
   }
 }
 
-/** Send, delete, submit, pay and settings changes ask every time, whatever was granted. */
+/** Which categories ask at each level: the strictest asks about all of them. */
+function asksAt(level: 'all' | 'critical' | 'payments', category: SensitiveCategory | undefined) {
+  if (level === 'all') return true
+  if (level === 'critical') return category === 'pay' || category === 'delete'
+  return category === 'pay'
+}
+
+/** What still asks every time, whatever was granted: all of it, only paying and deleting, or only paying. */
 export async function confirmIfSensitive(
   deps: ComputerDeps,
   action: ActionDescription,
@@ -137,13 +176,15 @@ export async function confirmIfSensitive(
 ): Promise<ToolResult<never> | undefined> {
   const verdict = classifyAction(action)
   if (!verdict.sensitive) return undefined
-  if (deps.sensitiveAsks === 'payments' && verdict.category !== 'pay') return undefined
+  if (!asksAt(deps.sensitiveAsks ?? 'all', verdict.category)) return undefined
   const request = sensitiveRequest(
     action.app,
     verdict.reason ?? 'This action has consequences',
     ctx.callId,
   )
-  const { approvedItemIds } = await askApproval(deps.ask, request, ctx.signal)
+  const { approvedItemIds } = await whileAsking(ctx, () =>
+    askApproval(deps.ask, request, ctx.signal),
+  )
   if (approvedItemIds.includes('go')) return undefined
   return toolError(
     'policy_denied',

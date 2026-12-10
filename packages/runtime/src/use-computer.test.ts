@@ -139,30 +139,50 @@ describe('use_computer, the hand-off from chat', () => {
     expect(helper.methods()).toEqual([])
   })
 
-  it('runs in auto mode with only the app card, none for the hand-off itself', async () => {
+  it("runs in don't-ask mode with no card at all, reading or acting", async () => {
     const { t, session } = await setup({
       enabled: true,
       script: [
         call('u1', 'use_computer', { request: 'open Mail' }),
-        call('c1', 'computer_snapshot', {}),
+        call('c1', 'computer_open_app', { app: 'Mail' }),
+        call('c2', 'computer_snapshot', {}),
+        call('c3', 'computer_click', { n: 1 }),
         say('Opened.'),
         say('Done.'),
       ],
+      helper: { answers: { act: { ok: true } } },
     })
     await t.core.sessions.update(session.id, { mode: 'auto' })
     const turn = await t.core.startTurn(session.id, { text: 'open Mail', skill: 'chat' })
-    await waitFor(() => t.core.pendingAsk(turn.turnId) !== undefined)
-    const card = t.core.pendingAsk(turn.turnId) as { request: { id: string; title: string } }
-    expect(card.request.title).toBe("Allow SIRUS to use 'Mail'?")
-    await t.core.answer(turn.turnId, {
-      kind: 'approval',
-      askId: card.request.id,
-      decision: 'partial',
-      itemIds: ['read'],
-      scope: 'once',
-    })
     const events = await collect(turn.events)
+    expect(events.some((e) => e.type === 'approval.request')).toBe(false)
     expect(results(events)[0]).toMatchObject({ status: 'ok' })
+    expect(
+      t.provider
+        .requests()
+        .at(-1)
+        ?.messages.map((m) => m.content)
+        .join('\n'),
+    ).toContain('computer_click: ok')
+  })
+
+  it('in the default mode asks once for the app, and never to open it', async () => {
+    const { t, session } = await setup({
+      enabled: true,
+      script: [
+        call('u1', 'use_computer', { request: 'open Mail' }),
+        call('c1', 'computer_open_app', { app: 'Mail' }),
+        call('c2', 'computer_snapshot', {}),
+        call('c3', 'computer_snapshot', {}),
+        say('Looked.'),
+        say('Done.'),
+      ],
+    })
+    const turn = await t.core.startTurn(session.id, { text: 'open Mail', skill: 'chat' })
+    await allowReading(t, turn.turnId)
+    const events = await collect(turn.events)
+    const cards = events.flatMap((e) => (e.type === 'approval.request' ? [e.request.title] : []))
+    expect(cards).toEqual(["Allow SIRUS to use 'Mail'?"])
   })
 })
 
@@ -196,7 +216,6 @@ describe('use_computer never reports an action that did not happen', () => {
         say('Done. The permission mode is now plan.'),
       ],
     })
-    await t.core.sessions.update(session.id, { mode: 'auto' })
     const turn = await t.core.startTurn(session.id, { text: 'make it plan', skill: 'chat' })
     await allowReading(t, turn.turnId)
     const events = await collect(turn.events)
@@ -222,7 +241,6 @@ describe('use_computer never reports an action that did not happen', () => {
         say('Done.'),
       ],
     })
-    await t.core.sessions.update(session.id, { mode: 'auto' })
     const turn = await t.core.startTurn(session.id, { text: 'send it', skill: 'chat' })
     await waitFor(() => t.core.pendingAsk(turn.turnId) !== undefined)
     const card = t.core.pendingAsk(turn.turnId) as { request: { id: string } }
@@ -280,7 +298,6 @@ describe('use_computer and the macOS permissions', () => {
         say('Done.'),
       ],
     })
-    await t.core.sessions.update(session.id, { mode: 'auto' })
     const turn = await t.core.startTurn(session.id, { text: 'open Mail', skill: 'chat' })
     await allowReading(t, turn.turnId)
     await collect(turn.events)

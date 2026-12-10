@@ -3,6 +3,7 @@ import { z } from 'zod'
 import {
   GrantSchema,
   decideAppAccess,
+  type SensitiveLevel,
   scopeCovers,
   type AccessDecision,
   type Grant,
@@ -23,12 +24,12 @@ const GrantFileSchema = z.strictObject({
 })
 
 export interface GrantStore {
-  /** Everything currently granted: lasting grants plus unused one-time grants. */
+  /** Everything currently granted: lasting grants plus this session's grants. */
   grants(): readonly Grant[]
   /** A message when the saved file could not be read and SIRUS started with no grants. */
   readonly loadWarning: string | undefined
   grant(app: AppRef, duration: GrantDuration, scope: Intent): Promise<Grant>
-  /** Spend a one-time grant after it was used. Lasting grants are untouched. */
+  /** Take back one session grant. Lasting grants are untouched. */
   consume(grant: Grant): void
   revoke(bundleId: string): Promise<void>
 }
@@ -92,7 +93,7 @@ export async function createGrantStore(options: GrantStoreOptions): Promise<Gran
 
 /** The store plus the deny list: one object the tools ask "may I?". */
 export interface AppBroker {
-  decide(app: AppRef, intent: Intent): AccessDecision
+  decide(app: AppRef, intent: Intent, level?: SensitiveLevel): AccessDecision
   readonly store: GrantStore
   readonly denyList: DenyList
 }
@@ -101,6 +102,6 @@ export function createAppBroker(store: GrantStore, denyList: DenyList): AppBroke
   return {
     store,
     denyList,
-    decide: (app, intent) => decideAppAccess(app, intent, store.grants(), denyList),
+    decide: (app, intent, level) => decideAppAccess(app, intent, store.grants(), denyList, level),
   }
 }

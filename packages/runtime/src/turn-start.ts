@@ -643,7 +643,7 @@ async function prepare(
   const computerTools =
     skill === 'computer' && ctx.deps.tools === undefined
       ? await ctx.assembly.kit.computer.prepare(announcingAsk(spec.ask, side), {
-          paymentsOnly: mode === 'auto',
+          permissionMode: mode,
         })
       : undefined
   const notice = computerTools === undefined ? undefined : ctx.assembly.kit.computer.takeNotice()

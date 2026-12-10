@@ -28,7 +28,9 @@ export interface KitOptions {
     scope?: 'once' | 'always'
   }
   readonly clockStepMs?: number
-  readonly sensitiveAsks?: 'all' | 'payments'
+  readonly sensitiveAsks?: 'all' | 'critical' | 'payments'
+  /** Grant an app's read and act access on demand, without a card. */
+  readonly autoGrant?: boolean
 }
 
 type Responders = {
@@ -179,6 +181,7 @@ export async function createKit(options: KitOptions = {}): Promise<Kit> {
     },
     hasVision: options.hasVision ?? false,
     ...(options.sensitiveAsks === undefined ? {} : { sensitiveAsks: options.sensitiveAsks }),
+    ...(options.autoGrant === true ? { autoGrant: true } : {}),
   })
   const byName = new Map(tools.map((tool) => [tool.spec.name, tool]))
 

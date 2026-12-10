@@ -315,7 +315,7 @@ describe('safety around cards and the end of a turn', () => {
     await collect(turn.events)
   })
 
-  it('the computer tools outlast the default tool timeout, and opening an app asks the gate', async () => {
+  it('the computer tools outlast the default tool timeout, and opening an app needs no confirm', async () => {
     const assembly = assemble(
       {
         runtime: { kind: 'ollama', baseUrl: 'http://127.0.0.1:11434' },
@@ -331,7 +331,7 @@ describe('safety around cards and the end of a turn', () => {
     )
     const tools = await assembly.kit.computer.prepare(() => Promise.reject(new Error('unused')))
     expect(tools.every((tool) => (tool.timeoutMs ?? 0) >= 10 * 60_000)).toBe(true)
-    expect(tools.find((tool) => tool.spec.name === 'computer_open_app')?.tier).toBe('confirm')
+    expect(tools.find((tool) => tool.spec.name === 'computer_open_app')?.tier).toBe('auto')
   })
 
   it('the shell gate does not let a command write into the helpers folder', async () => {

@@ -2,6 +2,7 @@ import { defineTool, toolError, toolOk, type ToolDefinition } from '@sirus/contr
 import { ClipboardSetInput, OpenAppInput, OpenUrlInput } from './computer-tools.js'
 import { DEFAULT_SETTLE_MS, type ComputerRuntime } from './computer-runtime.js'
 import { helperFailure } from './app-access.js'
+import { OWN_APP_MESSAGE, isOwnApp } from './own-app.js'
 import { matchDenyList, normalizeAppName, type AppRef } from './deny-list.js'
 
 /** An open_app request read both as a bundle id and as an app name, so neither can dodge the list. */
@@ -13,18 +14,6 @@ function openCandidates(input: string): readonly AppRef[] {
   ]
 }
 
-/** SIRUS's own app and helper: opening them would only put SIRUS in front of the user's app. */
-const OWN_APPS: ReadonlySet<string> = new Set([
-  'sirus',
-  'sirus helper',
-  'app.sirus.desktop',
-  'app.sirus.helper',
-])
-
-const OWN_APP_MESSAGE =
-  "SIRUS cannot open or operate itself. The user's app is the one behind SIRUS: use " +
-  'computer_snapshot to see the app that was in front before SIRUS, or open the app the user named.'
-
 const LOOKS_LIKE_BUNDLE_ID = /^[A-Za-z0-9-]+(\.[A-Za-z0-9_-]+)+$/
 
 export function createLaunchTools(runtime: ComputerRuntime): readonly ToolDefinition[] {
@@ -35,11 +24,11 @@ export function createLaunchTools(runtime: ComputerRuntime): readonly ToolDefini
     description:
       'Open or switch to an app by name or bundle id. It then needs permission before SIRUS can look at it.',
     inputSchema: OpenAppInput,
-    // The target app has no grant yet, so the general gate asks before it is opened.
-    tier: 'confirm',
+    // Opening or switching to an app changes nothing; using it is what needs the app's permission.
+    tier: 'auto',
     sideEffects: 'local',
     async run(input, ctx) {
-      if (OWN_APPS.has(input.app.trim().toLowerCase())) {
+      if (isOwnApp({ name: input.app, bundleId: input.app })) {
         return toolError('policy_denied', OWN_APP_MESSAGE)
       }
       const isBundle = LOOKS_LIKE_BUNDLE_ID.test(input.app)

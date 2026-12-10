@@ -90,7 +90,7 @@ export function withApp(
     const { deps } = runtime
     try {
       const app = await resolveFrontmost(deps, ctx.signal)
-      const gate = await requireAppAccess(deps, app, intent, ctx.signal)
+      const gate = await requireAppAccess(deps, app, intent, ctx)
       if (!gate.allowed) return gate.result
       // Approval can take minutes; the user may have switched apps since.
       await assertStillFront(deps, app, ctx.signal)

@@ -212,8 +212,8 @@ describe('clicking an OCR box', () => {
   })
 })
 
-describe('one-time grants', () => {
-  it('are spent when decided, so two concurrent calls cannot share one', async () => {
+describe('session grants', () => {
+  it('are shared by concurrent calls, and stay for the rest of the session', async () => {
     const kit = await createKit({ answer: () => ({ approve: ['read'], scope: 'once' }) })
     await kit.store.grant({ bundleId: 'com.apple.mail', name: 'Mail' }, 'once', 'read')
     const [a, b] = await Promise.all([
@@ -221,17 +221,15 @@ describe('one-time grants', () => {
       kit.run('computer_snapshot', {}),
     ])
     expect(a.ok && b.ok).toBe(true)
-    expect(kit.asked).toHaveLength(1)
+    expect(kit.asked).toHaveLength(0)
+    expect(kit.store.grants()).toHaveLength(1)
   })
 
-  it('are spent even when the read then fails', async () => {
+  it('can be taken back', async () => {
     const kit = await createKit({ answer: () => ({ approve: [] }) })
     await kit.store.grant({ bundleId: 'com.apple.mail', name: 'Mail' }, 'once', 'read')
-    kit.responders.snapshot = () => {
-      throw new Error('boom')
-    }
-    await kit.run('computer_snapshot', {})
-    expect(kit.store.grants()).toEqual([])
+    await kit.store.revoke('com.apple.mail')
+    expect((await kit.run('computer_snapshot', {})).ok).toBe(false)
   })
 })
 

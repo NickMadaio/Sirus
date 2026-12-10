@@ -20,6 +20,7 @@ import { promptForSkill } from './skills.js'
 import { modePrompt } from './turn-mode.js'
 
 const MAX_REQUEST_CHARS = 2_000
+const HAND_OFF_TIMEOUT_MS = 15 * 60_000
 
 export const UseComputerInputSchema = z.strictObject({
   /** What the user wants done in the app, in their words, with the app named. */
@@ -63,6 +64,8 @@ export function createUseComputerTool(
     inputSchema: UseComputerInputSchema,
     tier: 'auto',
     sideEffects: 'local',
+    // The sub-turn includes the user's time on approval cards and several model steps.
+    timeoutMs: HAND_OFF_TIMEOUT_MS,
     asksAfterUntrusted: true,
     async run(input, ctx) {
       const { assembly } = spec
@@ -79,7 +82,7 @@ export function createUseComputerTool(
       let computerTools: readonly ToolDefinition[]
       try {
         computerTools = await assembly.kit.computer.prepare(spec.ask, {
-          paymentsOnly: spec.permissionMode === 'auto',
+          permissionMode: spec.permissionMode ?? DEFAULT_PERMISSION_MODE,
         })
       } catch (error) {
         return toolError('unsupported', `Computer use could not start: ${String(error)}`)
