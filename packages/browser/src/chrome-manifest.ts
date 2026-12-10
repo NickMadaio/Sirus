@@ -5,11 +5,15 @@ import { SirusError } from '@sirus/contracts'
 export const MANIFEST_URL =
   'https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json'
 
-/** The only hosts a manifest or an archive may come from. Both must be HTTPS. */
-export const TRUSTED_HOSTS: ReadonlySet<string> = new Set([
-  'googlechromelabs.github.io',
-  'storage.googleapis.com',
-])
+/** Where the download list lives. */
+const MANIFEST_HOST = 'googlechromelabs.github.io'
+const MANIFEST_PATH = '/chrome-for-testing/'
+/** Where the archives live: one bucket on Google's storage. */
+const ARCHIVE_HOST = 'storage.googleapis.com'
+const ARCHIVE_PATH = '/chrome-for-testing-public/'
+
+/** What is being fetched: the download list or an archive. Each has its own place. */
+export type TrustedKind = 'manifest' | 'archive'
 
 const DownloadSchema = z.object({ platform: z.string().min(1), url: z.url() })
 
@@ -45,15 +49,22 @@ export function executablePath(platform: ChromePlatform): string {
     : `${folder}/chrome-headless-shell`
 }
 
-/** True for an https URL on a trusted host, with no credentials. */
-export function isTrustedUrl(value: string): boolean {
+/**
+ * True for an https URL, with no credentials or port, in the one place `kind` may come from:
+ * the download list on Chrome for Testing's site, an archive in its public bucket.
+ */
+export function isTrustedUrl(value: string, kind: TrustedKind): boolean {
   try {
     const url = new URL(value)
+    const [host, path] =
+      kind === 'manifest' ? [MANIFEST_HOST, MANIFEST_PATH] : [ARCHIVE_HOST, ARCHIVE_PATH]
     return (
       url.protocol === 'https:' &&
       url.username === '' &&
       url.password === '' &&
-      TRUSTED_HOSTS.has(url.hostname)
+      url.port === '' &&
+      url.hostname === host &&
+      url.pathname.startsWith(path)
     )
   } catch {
     return false
@@ -77,7 +88,7 @@ export function pickDownload(raw: unknown, platform: ChromePlatform): DownloadTa
   if (entry === undefined) {
     throw new SirusError('unsupported', `No browser is published for ${platform}.`)
   }
-  if (!isTrustedUrl(entry.url)) {
+  if (!isTrustedUrl(entry.url, 'archive')) {
     throw new SirusError('policy_denied', 'The browser download is not on a trusted host.')
   }
   return { version, url: entry.url, platform }

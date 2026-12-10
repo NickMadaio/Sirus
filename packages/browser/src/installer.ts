@@ -2,13 +2,7 @@ import { chmod, mkdir, readdir, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { SirusError } from '@sirus/contracts'
 import type { FetchFn } from '@sirus/web'
-import {
-  MANIFEST_URL,
-  chromePlatform,
-  executablePath,
-  isTrustedUrl,
-  pickDownload,
-} from './chrome-manifest.js'
+import { MANIFEST_URL, chromePlatform, executablePath, pickDownload } from './chrome-manifest.js'
 import { downloadFile } from './download.js'
 import {
   checkPin,
@@ -18,6 +12,7 @@ import {
   type InstallRecord,
 } from './install-record.js'
 import { browserRoot, versionDir } from './paths.js'
+import { readCapped, trustedFetch } from './trusted-fetch.js'
 import { extractZip } from './zip.js'
 
 export type InstallPhase = 'manifest' | 'download' | 'extract' | 'verify'
@@ -41,18 +36,15 @@ export interface InstallOptions {
   readonly onProgress?: ((progress: InstallProgress) => void) | undefined
 }
 
-const MANIFEST_MAX_CHARS = 1_000_000
+/** The download list is a few kilobytes; it is read no further than this. */
+const MANIFEST_MAX_BYTES = 2 * 1024 * 1024
 
 async function readManifest(deps: InstallDeps, signal: AbortSignal | undefined): Promise<unknown> {
-  if (!isTrustedUrl(MANIFEST_URL)) throw new SirusError('policy_denied', 'Untrusted manifest.')
-  const response = await deps.fetch(MANIFEST_URL, signal === undefined ? {} : { signal })
+  const response = await trustedFetch(deps.fetch, MANIFEST_URL, 'manifest', signal)
   if (!response.ok) {
     throw new SirusError('tool_failed', `The browser list could not be read (${response.status}).`)
   }
-  const text = await response.text()
-  if (text.length > MANIFEST_MAX_CHARS) {
-    throw new SirusError('tool_failed', 'The browser list was larger than expected.')
-  }
+  const text = await readCapped(response, MANIFEST_MAX_BYTES)
   try {
     return JSON.parse(text) as unknown
   } catch {
@@ -60,7 +52,7 @@ async function readManifest(deps: InstallDeps, signal: AbortSignal | undefined):
   }
 }
 
-/** Remove version folders other than `keep` (not the profile, not hidden work folders). */
+/** Remove version folders other than `keep` (not profiles, not hidden work folders). */
 async function removeOldVersions(dataDir: string, keep: string): Promise<void> {
   const entries = await readdir(browserRoot(dataDir), { withFileTypes: true })
   const old = entries.filter(
@@ -75,7 +67,8 @@ async function removeOldVersions(dataDir: string, keep: string): Promise<void> {
  * Download SIRUS's own Chromium (Chrome for Testing's `chrome-headless-shell`), verify it, and
  * unpack it into `<dataDir>/browser/<version>/`.
  *
- * Verification: HTTPS to Google's two official hosts only; the size the server announces must
+ * Verification: HTTPS to Chrome for Testing's download list and its public bucket only, every
+ * redirect checked against the same list; the size the server announces must
  * match what arrives; the archive's SHA-256 is recorded the first time a version is downloaded
  * and must match on any later download (trust on first use, since Chrome for Testing publishes
  * no checksums); the unpacked program's SHA-256 is recorded and re-checked before every launch.

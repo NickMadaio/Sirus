@@ -4,9 +4,16 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { installBrowser, type InstallDeps, type InstallProgress } from './installer.js'
 import { readInstallRecordSync } from './install-record.js'
-import { browserRoot } from './paths.js'
+import { MANIFEST_URL } from './chrome-manifest.js'
+import { browserRoot, pinsPath } from './paths.js'
 import { buildZip } from './test-zip.js'
-import { archive, fakeInstallFetch as fakeFetch, manifest, type Served } from './test-install.js'
+import {
+  ZIP_URL,
+  archive,
+  fakeInstallFetch as fakeFetch,
+  manifest,
+  type Served,
+} from './test-install.js'
 
 let dataDir: string
 beforeEach(async () => {
@@ -98,5 +105,53 @@ describe('installBrowser', () => {
     await expect(
       installBrowser(deps({ zipHeaders: { 'content-length': String(700 * 1024 * 1024) } })),
     ).rejects.toThrow(/larger than expected/)
+  })
+
+  it('keeps the download pins outside the browser folder', async () => {
+    await installBrowser(deps())
+    expect(pinsPath(dataDir)).toBe(join(dataDir, 'browser-pins.json'))
+    expect(JSON.parse(await readFile(pinsPath(dataDir), 'utf8'))).toHaveProperty([
+      '131.0.1.2/mac-arm64',
+    ])
+    expect(await readdir(browserRoot(dataDir))).not.toContain('pins.json')
+  })
+
+  it('takes the archive only from the Chrome for Testing bucket', async () => {
+    await expect(
+      installBrowser(deps({ manifest: manifest('https://storage.googleapis.com/other/x.zip') })),
+    ).rejects.toThrow(/trusted host/)
+    await expect(
+      installBrowser(
+        deps({ manifest: manifest('https://googlechromelabs.github.io/chrome-for-testing/x.zip') }),
+      ),
+    ).rejects.toThrow(/trusted host/)
+  })
+
+  it('follows each redirect by hand and checks every hop', async () => {
+    const seen: { url: string; redirect: string | undefined }[] = []
+    const moved = `${ZIP_URL}?moved=1`
+    const fetch = fakeFetch({ redirects: { [ZIP_URL]: moved } }, seen)
+    await installBrowser(deps({}, { fetch }))
+    expect(seen.map((s) => s.url)).toEqual([MANIFEST_URL, ZIP_URL, moved])
+    expect(seen.every((s) => s.redirect === 'manual')).toBe(true)
+
+    const offsite = fakeFetch({ redirects: { [ZIP_URL]: 'https://evil.example/x.zip' } })
+    await expect(installBrowser(deps({}, { fetch: offsite }))).rejects.toThrow(/not trusted/)
+    const manifestHop = fakeFetch({ redirects: { [MANIFEST_URL]: 'https://evil.example/m.json' } })
+    await expect(installBrowser(deps({}, { fetch: manifestHop }))).rejects.toThrow(/not trusted/)
+    const loop = fakeFetch({ redirects: { [ZIP_URL]: ZIP_URL } })
+    await expect(installBrowser(deps({}, { fetch: loop }))).rejects.toThrow(/too many/)
+    const bare = fakeFetch({ redirects: { [ZIP_URL]: '' } })
+    await expect(installBrowser(deps({}, { fetch: bare }))).rejects.toThrow(/not trusted/)
+  })
+
+  it('refuses a download list past its size cap without reading it all', async () => {
+    const huge = `{"pad":"${'x'.repeat(3 * 1024 * 1024)}"}`
+    await expect(installBrowser(deps({ manifestText: huge }))).rejects.toThrow(
+      /larger than expected/,
+    )
+    await expect(installBrowser(deps({ manifestText: '{not json' }))).rejects.toThrow(
+      /not valid JSON/,
+    )
   })
 })

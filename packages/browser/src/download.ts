@@ -4,7 +4,7 @@ import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { SirusError } from '@sirus/contracts'
 import type { FetchFn } from '@sirus/web'
-import { isTrustedUrl } from './chrome-manifest.js'
+import { trustedFetch } from './trusted-fetch.js'
 
 /** The archive is about 100 MB; anything past this is not it. */
 export const MAX_ARCHIVE_BYTES = 600 * 1024 * 1024
@@ -48,8 +48,8 @@ function expectedLength(response: Response): number | undefined {
 }
 
 /**
- * Download one HTTPS file from a trusted host to `destination`, hashing it as it arrives. The
- * size announced by the server must match what arrives.
+ * Download one archive from Chrome for Testing's bucket to `destination`, hashing it as it
+ * arrives. Every redirect is checked; the size announced by the server must match what arrives.
  */
 export async function downloadFile(
   fetch: FetchFn,
@@ -57,16 +57,9 @@ export async function downloadFile(
   destination: string,
   options: DownloadOptions = {},
 ): Promise<Downloaded> {
-  if (!isTrustedUrl(url)) throw new SirusError('policy_denied', 'That download is not allowed.')
-  const response = await fetch(url, options.signal === undefined ? {} : { signal: options.signal })
+  const response = await trustedFetch(fetch, url, 'archive', options.signal)
   if (!response.ok || response.body === null) {
     throw new SirusError('tool_failed', `The browser download failed (status ${response.status}).`)
-  }
-  if (response.url !== '' && !isTrustedUrl(response.url)) {
-    throw new SirusError(
-      'policy_denied',
-      'The download was sent to an address that is not trusted.',
-    )
   }
   const total = expectedLength(response)
   const limit = options.maxBytes ?? MAX_ARCHIVE_BYTES
