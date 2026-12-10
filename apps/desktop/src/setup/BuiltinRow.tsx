@@ -6,7 +6,7 @@ import { getBuiltin, loadBuiltin, phaseOf, sizeNote } from './builtin-flow.js'
 const POLL_MS = 700
 
 interface Props {
-  readonly client: Pick<AppClient, 'pullModel' | 'pullInfo' | 'loadModel'>
+  readonly client: Pick<AppClient, 'pullModel' | 'pullInfo' | 'loadModel' | 'cancelPull'>
   readonly builtin: BuiltinModelInfo
   readonly reload: () => void
 }
@@ -81,6 +81,15 @@ export function BuiltinRow({ client, builtin, reload }: Props) {
           {builtin.name} · {sizeNote(builtin)} · runs the chat bar and routes your requests
         </small>
         {busy && <Progress info={pulling === 'starting' ? null : pulling} />}
+        {busy && (
+          <button
+            type="button"
+            class="pill pill-quiet"
+            onClick={() => void client.cancelPull().catch(() => undefined)}
+          >
+            Cancel
+          </button>
+        )}
         {problem !== null && (
           <small class="ld-problem" role="alert">
             {problem}

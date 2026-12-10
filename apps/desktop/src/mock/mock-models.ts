@@ -12,7 +12,10 @@ const PULL_STEP_MS = 350
 const MOCK_PULL_BYTES = Math.round(2.7 * GIB)
 
 type SystemMemory = Awaited<ReturnType<AppClient['systemMemory']>>
-type PullClient = Pick<AppClient, 'systemMemory' | 'loadModel' | 'pullInfo' | 'pullModel'>
+type PullClient = Pick<
+  AppClient,
+  'systemMemory' | 'loadModel' | 'pullInfo' | 'pullModel' | 'cancelPull'
+>
 
 export interface MockModelsAccess {
   readonly get: () => readonly ModelSummary[]
@@ -94,6 +97,8 @@ export function createMockModels(access: MockModelsAccess, now: () => number): M
   }
 
   const tick = (name: string, step: number): void => {
+    // A cancelled (or replaced) download stops here.
+    if (pull.status !== 'pulling' || pull.model !== name) return
     if (step >= PULL_STEPS) {
       finishPull(name)
       return
@@ -159,6 +164,8 @@ export function createMockModels(access: MockModelsAccess, now: () => number): M
         return Promise.resolve({ model, numCtx: context, status: 'loaded' as const })
       },
       pullInfo: () => Promise.resolve(pull),
+      cancelPull: () =>
+        Promise.resolve(pull.status === 'pulling' ? publish({ status: 'idle' }) : pull),
       pullModel: (model) => {
         if (pull.status === 'pulling') {
           return Promise.reject(

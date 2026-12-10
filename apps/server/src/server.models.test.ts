@@ -95,6 +95,11 @@ describe('the pull route', () => {
     close()
   })
 
+  it('answers a cancel with where the download stands, idle when none runs', async () => {
+    t = await startTestServer()
+    expect(await t.client.cancelPull()).toEqual({ status: 'idle' })
+  })
+
   it('refuses a name that is a URL or a path and asks the core nothing', async () => {
     t = await startTestServer()
     for (const model of ['https://evil.example/m', '../x', 'a/b']) {

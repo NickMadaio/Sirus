@@ -131,6 +131,7 @@ export function createHandlers(deps: HandlerDeps): Record<RouteName, Handler> {
       return core.loadModel(model, numCtx)
     },
     pullInfo: () => Promise.resolve(deps.pull.info()),
+    cancelPull: () => Promise.resolve(deps.pull.cancel()),
     pullModel: (input) => Promise.resolve(deps.pull.start((input.body as { model: string }).model)),
     projects: async () => {
       const [projects, sessions] = await Promise.all([core.projects.list(), core.sessions.list()])

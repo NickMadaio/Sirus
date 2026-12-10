@@ -21,6 +21,7 @@ function client(overrides: Record<string, unknown> = {}) {
     loadModel: vi.fn(() =>
       Promise.resolve({ model: 'built:2b', numCtx: 8192, status: 'loaded' as const }),
     ),
+    cancelPull: vi.fn(() => Promise.resolve({ status: 'idle' as const })),
     ...overrides,
   }
 }
@@ -48,6 +49,18 @@ describe('BuiltinRow', () => {
     await waitFor(() => {
       expect(reload).toHaveBeenCalled()
     })
+  })
+
+  it('shows a Cancel button while downloading, and cancelling asks the core to stop', async () => {
+    const c = client({
+      pullInfo: () =>
+        Promise.resolve({ status: 'pulling' as const, model: 'built:2b', completedBytes: 1 }),
+    })
+    render(<BuiltinRow client={c} builtin={builtin} reload={vi.fn()} />)
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /Get it/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
+    expect(c.cancelPull).toHaveBeenCalledTimes(1)
   })
 
   it('says why a model that was fetched could not be loaded', async () => {

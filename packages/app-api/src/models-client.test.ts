@@ -18,6 +18,15 @@ describe('models client', () => {
     expect(JSON.parse(calls[1]?.init.body as string)).toEqual({ model: 'qwen3.5:2b' })
   })
 
+  it('cancels a download with DELETE on the pull path', async () => {
+    const { fetch, calls } = fakeFetch(200, { status: 'idle' })
+    const info = await createAppClient({ ...base, fetch }).cancelPull()
+    expect(info).toEqual({ status: 'idle' })
+    expect(calls.map((c) => [c.init.method, c.url.replace(base.baseUrl, '')])).toEqual([
+      ['DELETE', '/api/models/pull'],
+    ])
+  })
+
   it('reports a refused load with its code', async () => {
     const { fetch } = fakeFetch(409, { error: { code: 'wont_fit', message: 'Too big.' } })
     await expect(

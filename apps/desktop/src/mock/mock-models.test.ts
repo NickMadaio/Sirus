@@ -81,4 +81,16 @@ describe('mock models', () => {
     expect(models().map((m) => m.name)).toEqual(['qwen3.5:2b'])
     expect((await mock.client.pullInfo()).status).toBe('done')
   })
+
+  it('cancels a pull: goes idle, adds no model and lets another start', async () => {
+    vi.useFakeTimers()
+    const { mock, models } = setup([])
+    await mock.client.pullModel('qwen3.5:2b')
+    await vi.advanceTimersByTimeAsync(700)
+    expect(await mock.client.cancelPull()).toEqual({ status: 'idle' })
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect((await mock.client.pullInfo()).status).toBe('idle')
+    expect(models()).toEqual([])
+    expect((await mock.client.pullModel('other:1b')).status).toBe('pulling')
+  })
 })

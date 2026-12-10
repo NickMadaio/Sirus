@@ -80,6 +80,98 @@ describe('pull service', () => {
   })
 })
 
+const GIB = 1024 ** 3
+
+/** A source that waits on its signal after the first step, as a long download does. */
+function endlessSource(first: PullProgress) {
+  const state: { signal: AbortSignal | undefined } = { signal: undefined }
+  return {
+    state,
+    pullModel: (_name: string, signal?: AbortSignal): AsyncIterable<PullProgress> => {
+      state.signal = signal
+      return (async function* () {
+        yield first
+        await new Promise<void>((resolve) => {
+          signal?.addEventListener('abort', () => {
+            resolve()
+          })
+        })
+        throw new Error('aborted')
+      })()
+    },
+  }
+}
+
+describe('pull service cancel', () => {
+  it('aborts the download, goes idle at once and allows a new one', async () => {
+    const src = endlessSource({ status: 'pulling a', completedBytes: 1, totalBytes: 100 })
+    const pull = createPullService(src)
+    pull.start('m:1b')
+    await flush()
+    expect(pull.cancel()).toEqual({ status: 'idle' })
+    await flush()
+    expect(src.state.signal?.aborted).toBe(true)
+    expect(pull.info()).toEqual({ status: 'idle' })
+    expect(() => pull.start('n:1b')).not.toThrow()
+    pull.close()
+    await flush()
+  })
+
+  it('is harmless when nothing is downloading', () => {
+    expect(createPullService(source([])).cancel()).toEqual({ status: 'idle' })
+  })
+})
+
+describe('pull service listeners', () => {
+  it('keeps going when one listener throws (a dead SSE writer)', async () => {
+    const pull = createPullService(source([{ status: 'a' }, { status: 'success' }]), () => 1e9)
+    const good: PullInfo[] = []
+    pull.subscribe(() => {
+      throw new Error('socket closed')
+    })
+    pull.subscribe((info) => good.push(info))
+    pull.start('m:1b')
+    for (let i = 0; i < 6; i += 1) await flush()
+    expect(good.at(-1)).toEqual({ status: 'done', model: 'm:1b' })
+  })
+})
+
+describe('pull service disk check', () => {
+  const big = { status: 'pulling a', completedBytes: 0, totalBytes: 10 * GIB }
+
+  it('refuses when the download is bigger than free disk less 2 GiB, and stops it', async () => {
+    const src = endlessSource(big)
+    const pull = createPullService(src, Date.now, {
+      freeDiskBytes: () => Promise.resolve(11 * GIB),
+    })
+    pull.start('big:14b')
+    for (let i = 0; i < 5; i += 1) await flush()
+    expect(src.state.signal?.aborted).toBe(true)
+    const info = pull.info()
+    expect(info.status).toBe('error')
+    expect(info.error).toMatch(/not enough disk space.*10\.0 GB.*2\.0 GB spare/i)
+  })
+
+  it('goes ahead when there is room, and when it cannot tell (with a note)', async () => {
+    const room = createPullService(source([big, { status: 'success' }]), () => 1e9, {
+      freeDiskBytes: () => Promise.resolve(100 * GIB),
+    })
+    room.start('a:1b')
+    for (let i = 0; i < 6; i += 1) await flush()
+    expect(room.info().status).toBe('done')
+
+    const unknown = createPullService(source([big, { status: 'success' }]), () => 1e9, {
+      freeDiskBytes: () => Promise.resolve(undefined),
+    })
+    const seen: PullInfo[] = []
+    unknown.subscribe((info) => seen.push(info))
+    unknown.start('b:1b')
+    for (let i = 0; i < 6; i += 1) await flush()
+    expect(unknown.info().status).toBe('done')
+    expect(seen.some((info) => /disk space was not checked/i.test(info.note ?? ''))).toBe(true)
+  })
+})
+
 describe('pullFailure', () => {
   it('does not leak the runtime text for an unknown failure', () => {
     expect(pullFailure(new Error('secret path /Users/x'))).not.toContain('/Users')

@@ -33,4 +33,6 @@ export const MODEL_ROUTES = {
     body: PullModelBodySchema,
     response: PullInfoSchema,
   },
+  /** Stop the running download; answers where it stands then (`idle`). Safe when none runs. */
+  cancelPull: { method: 'DELETE', path: '/api/models/pull', response: PullInfoSchema },
 } as const satisfies Record<string, Route>

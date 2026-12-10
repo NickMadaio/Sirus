@@ -133,6 +133,8 @@ export interface AppClient {
   pullInfo(): Promise<Out<'pullInfo'>>
   /** Start a download (returns at once; watch `onPullStatus`). Only on the user's explicit click. */
   pullModel(model: string): Promise<Out<'pullModel'>>
+  /** Stop the running download. */
+  cancelPull(): Promise<Out<'cancelPull'>>
   projects(): Promise<Out<'projects'>>
   createProject(body: CreateProjectBody): Promise<ProjectSummary>
   renameProject(id: string, name: string): Promise<ProjectSummary>
@@ -251,6 +253,7 @@ export function createAppClient(options: AppClientOptions): AppClient {
     loadModel: (body) => call('loadModel', { body }),
     pullInfo: () => call('pullInfo'),
     pullModel: (model) => call('pullModel', { body: { model } }),
+    cancelPull: () => call('cancelPull'),
     projects: () => call('projects'),
     createProject: (body) => call('createProject', { body }),
     renameProject: (id, name) => call('renameProject', { params: { id }, body: { name } }),

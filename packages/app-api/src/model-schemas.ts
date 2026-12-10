@@ -1,4 +1,4 @@
-import { PullModelNameSchema, SystemMemorySchema } from '@sirus/contracts'
+import { NumCtxSchema, PullModelNameSchema, SystemMemorySchema } from '@sirus/contracts'
 import { z } from 'zod'
 
 export { SystemMemorySchema }
@@ -9,7 +9,7 @@ const Bytes = z.number().int().nonnegative()
 /** Load one installed model now. `numCtx` is optional; SIRUS picks a sensible one. */
 export const LoadModelBodySchema = z.object({
   model: z.string().min(1).max(256),
-  numCtx: z.number().int().min(512).max(1_048_576).optional(),
+  numCtx: NumCtxSchema.optional(),
 })
 export type LoadModelBody = z.infer<typeof LoadModelBodySchema>
 
@@ -33,6 +33,8 @@ export type PullStatus = z.infer<typeof PullStatusSchema>
 export const PullInfoSchema = z.object({
   status: PullStatusSchema,
   model: z.string().optional(),
+  /** Something to tell the user that is not an error (for example, the disk was not checked). */
+  note: z.string().optional(),
   /** What the runtime said last ("pulling manifest", "verifying"). */
   step: z.string().optional(),
   completedBytes: Bytes.optional(),

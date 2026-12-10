@@ -10,6 +10,7 @@ import type { SearchToolsService } from './search-tools-service.js'
 import { HttpError, toHttpError } from './errors.js'
 import { toApiProject, toApiSession } from './mappers.js'
 import { createHandlers, type Handler } from './handlers.js'
+import { freeModelDiskBytes } from './disk-space.js'
 import { createPullService, type PullService } from './pull-service.js'
 import { parseJson, readBody, requireJsonBody, sendError, sendJson } from './http.js'
 import { compileRoutes, resolveRoute, type RouteMatch } from './router.js'
@@ -94,7 +95,9 @@ export function createAppServer(options: AppServerOptions): AppServer {
   const logger = options.logger ?? noLogger
   const origins: ReadonlySet<string> = new Set(options.allowedOrigins)
   const routes = compileRoutes()
-  const pull = options.pull ?? createPullService(options.core)
+  const pull =
+    options.pull ??
+    createPullService(options.core, Date.now, { freeDiskBytes: () => freeModelDiskBytes() })
   const handlers = createHandlers({ ...options, pull })
   let streams: ReadonlySet<SseConnection> = new Set()
   let http: Server | undefined

@@ -64,6 +64,7 @@ export async function getBuiltin(
       info = await calls.pullInfo()
       options.onProgress(info)
     }
+    if (info.status === 'idle') return 'The download was cancelled.'
     return info.status === 'done' ? null : (info.error ?? 'The download did not finish.')
   } catch (error) {
     return messageOf(error)

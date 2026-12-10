@@ -60,6 +60,19 @@ describe('getBuiltin', () => {
     expect(result).toBe('Check the name.')
   })
 
+  it('says so when the download was cancelled (the core went idle)', async () => {
+    const result = await getBuiltin(
+      {
+        pullModel: () => Promise.resolve({ status: 'pulling' as const }),
+        pullInfo: () => Promise.resolve({ status: 'idle' as const }),
+        loadModel: vi.fn(),
+      },
+      builtin,
+      { intervalMs: 0, sleep, onProgress: () => undefined },
+    )
+    expect(result).toBe('The download was cancelled.')
+  })
+
   it('returns a refusal to start', async () => {
     const result = await getBuiltin(
       {
