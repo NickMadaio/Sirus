@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import type { MemoryModel, ModelSummary, SystemMemory } from '@sirus/app-api'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LoadedNow } from './loaded-now.js'
 import type { ModelsApi } from './types.js'
@@ -52,6 +52,12 @@ const idle = (name: string, loadFit?: ModelSummary['loadFit']): ModelSummary => 
   ...(loadFit === undefined ? {} : { loadFit }),
 })
 
+function unloadButton(index: number): HTMLElement {
+  const button = screen.getAllByRole('button', { name: 'Unload' })[index]
+  if (button === undefined) throw new Error(`no Unload button ${String(index)}`)
+  return button
+}
+
 function api(overrides: Partial<ModelsApi> = {}): ModelsApi {
   return {
     memory,
@@ -71,14 +77,63 @@ describe('LoadedNow', () => {
     expect(screen.getAllByText('Loaded by another app').length).toBeGreaterThan(0)
   })
 
-  it('offers Unload only for the model SIRUS loaded', async () => {
+  it("offers Unload on every loaded model, SIRUS's own first", async () => {
+    const props = api({ memory: { ...memory, loaded: [...memory.loaded].reverse() } })
+    render(<LoadedNow api={props} models={[]} />)
+    const buttons = screen.getAllByRole('button', { name: 'Unload' })
+    expect(buttons).toHaveLength(2)
+    expect(
+      within(screen.getByRole('list', { name: 'Loaded models' })).getAllByRole('listitem')[0]
+        ?.textContent,
+    ).toContain('mine:4b')
+    fireEvent.click(unloadButton(0))
+    await waitFor(() => {
+      expect(props.unload).toHaveBeenCalledWith('mine:4b', false)
+    })
+  })
+
+  it("asks once before unloading another app's model, and unloads on Unload", async () => {
     const props = api()
     render(<LoadedNow api={props} models={[]} />)
-    expect(screen.getAllByRole('button', { name: 'Unload' })).toHaveLength(1)
-    fireEvent.click(screen.getByRole('button', { name: 'Unload' }))
+    fireEvent.click(unloadButton(1))
+    expect(props.unload).not.toHaveBeenCalled()
+    const dialog = screen.getByRole('alertdialog')
+    expect(dialog.textContent).toContain('Loaded by another app. Unloading frees its memory')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Unload' }))
     await waitFor(() => {
-      expect(props.unload).toHaveBeenCalledWith('mine:4b')
+      expect(props.unload).toHaveBeenCalledExactlyOnceWith('theirs:9b', true)
     })
+  })
+
+  it('does nothing when the question is cancelled', () => {
+    const props = api()
+    render(<LoadedNow api={props} models={[]} />)
+    fireEvent.click(unloadButton(1))
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }))
+    expect(props.unload).not.toHaveBeenCalled()
+  })
+
+  it('opens an Unload menu on right-click', () => {
+    const props = api()
+    render(<LoadedNow api={props} models={[]} />)
+    fireEvent.contextMenu(screen.getByText('theirs:9b').closest('li') as HTMLElement)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Unload' }))
+    expect(screen.getByRole('alertdialog').textContent).toContain('Unload theirs:9b?')
+  })
+
+  it("unloads every model after one question, another app's included", async () => {
+    const props = api()
+    render(<LoadedNow api={props} models={[]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Unload every model' }))
+    expect(props.unload).not.toHaveBeenCalled()
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Unload' }))
+    await waitFor(() => {
+      expect(props.unload).toHaveBeenCalledTimes(2)
+    })
+    expect(vi.mocked(props.unload).mock.calls).toEqual([
+      ['mine:4b', true],
+      ['theirs:9b', true],
+    ])
   })
 
   it('loads an installed model that fits', async () => {
@@ -128,7 +183,7 @@ describe('LoadedNow', () => {
     const props = api()
     render(<LoadedNow api={props} models={[]} />)
     const before = vi.mocked(props.refresh).mock.calls.length
-    fireEvent.click(screen.getByRole('button', { name: 'Unload' }))
+    fireEvent.click(unloadButton(0))
     await waitFor(() => {
       expect(vi.mocked(props.refresh).mock.calls.length).toBeGreaterThan(before)
     })
@@ -151,7 +206,7 @@ describe('LoadedNow', () => {
         .mock.calls.map(([name]) => name)
         .sort(),
     ).toEqual(['mine2:2b', 'mine:4b'])
-    expect(props.unload).not.toHaveBeenCalledWith('theirs:9b')
+    expect(props.unload).not.toHaveBeenCalledWith('theirs:9b', expect.anything())
   })
 
   it('says which model would not unload, and still tries the rest', async () => {
@@ -167,15 +222,16 @@ describe('LoadedNow', () => {
     await waitFor(() => {
       expect(screen.getByRole('alert').textContent).toMatch(/mine:4b.*answering a chat/)
     })
-    expect(unload).toHaveBeenCalledWith('mine2:2b')
+    expect(unload).toHaveBeenCalledWith('mine2:2b', false)
   })
 
-  it('has no unload-all when SIRUS loaded nothing', () => {
+  it('has no unload-all-SIRUS when SIRUS loaded nothing, but still unload-every', () => {
     const none: SystemMemory = {
       ...memory,
       loaded: memory.loaded.filter((m) => m.owner === 'other'),
     }
     render(<LoadedNow api={api({ memory: none })} models={[]} />)
     expect(screen.queryByRole('button', { name: 'Unload all SIRUS models' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Unload every model' })).toBeTruthy()
   })
 })

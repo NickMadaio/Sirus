@@ -17,8 +17,11 @@ export interface ModelState {
   refreshMemory(): Promise<void>
   /** Load a model that fits. Resolves null when loaded, else why not in plain words. */
   loadModel(model: string, numCtx?: number): Promise<string | null>
-  /** Unload a model SIRUS loaded. Resolves null when done, else why not. */
-  unloadModel(model: string): Promise<string | null>
+  /**
+   * Unload a model. `confirmed` is the user's yes for one another app loaded; without it the
+   * core refuses that model. Resolves null when done, else why not.
+   */
+  unloadModel(model: string, confirmed?: boolean): Promise<string | null>
   /** Start a download on the user's click. Resolves null when started, else why not. */
   pullModel(name: string): Promise<string | null>
   /** A download frame arrived; the app is told again once it ends. */
@@ -62,7 +65,7 @@ export function createModelState(
     refreshMemory,
     loadModel: (model, numCtx) =>
       attempt(() => client.loadModel({ model, ...(numCtx === undefined ? {} : { numCtx }) })),
-    unloadModel: (model) => attempt(() => client.unloadModel(model)),
+    unloadModel: (model, confirmed) => attempt(() => client.unloadModel(model, confirmed)),
     pullModel: async (name) => {
       try {
         pull.value = await client.pullModel(name)

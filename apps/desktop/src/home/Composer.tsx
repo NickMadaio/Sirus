@@ -46,7 +46,7 @@ interface Props {
   /** Load a model that fits, from the model list. Absent where there is no core to ask. */
   readonly onLoadModel?: (name: string) => Promise<string | null>
   /** Unload a model SIRUS loaded. Absent where there is no core to ask. */
-  readonly onUnloadModel?: (name: string) => Promise<string | null>
+  readonly onUnloadModel?: (name: string, confirmed?: boolean) => Promise<string | null>
 }
 
 /** Pure: the request body the composer sends. */

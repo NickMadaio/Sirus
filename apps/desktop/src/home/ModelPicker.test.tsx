@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import type { ModelSummary } from '@sirus/app-api'
-import { cleanup, fireEvent, render, screen } from '@testing-library/preact'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/preact'
 import { h } from 'preact'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ModelPicker } from './ModelPicker.js'
@@ -128,16 +128,50 @@ describe('ModelPicker unload', () => {
     return onUnload
   }
 
-  it('gives an Unload button to a loaded model SIRUS owns, and none to anyone else’s', () => {
+  it('unloads a model SIRUS owns with no question, and offers nothing on an unloaded one', () => {
     const onUnload = render_()
     fireEvent.click(screen.getByRole('button', { name: /Model:/ }))
     fireEvent.click(screen.getByRole('button', { name: 'Unload mine:4b in the list' }))
-    expect(onUnload).toHaveBeenCalledWith('mine:4b')
-    expect(screen.queryByRole('button', { name: /Unload theirs:9b/ })).toBeNull()
+    expect(onUnload).toHaveBeenCalledWith('mine:4b', false)
+    expect(screen.queryByRole('alertdialog')).toBeNull()
     expect(screen.queryByRole('button', { name: /Unload idle:2b/ })).toBeNull()
   })
 
-  it('says another app loaded a model that is not SIRUS’s to unload', () => {
+  it('asks once before unloading another app’s model, and unloads only on Unload', () => {
+    const onUnload = render_()
+    fireEvent.click(screen.getByRole('button', { name: /Model:/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Unload theirs:9b in the list' }))
+    expect(onUnload).not.toHaveBeenCalled()
+    const dialog = screen.getByRole('alertdialog')
+    expect(dialog.textContent).toContain('Loaded by another app. Unloading frees its memory')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(onUnload).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Unload theirs:9b in the list' }))
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Unload' }))
+    expect(onUnload).toHaveBeenCalledExactlyOnceWith('theirs:9b', true)
+  })
+
+  it('opens a right-click menu on a loaded row, and asks first for another app’s model', () => {
+    const onUnload = render_()
+    fireEvent.click(screen.getByRole('button', { name: /Model:/ }))
+    const row = screen.getByText('theirs:9b').closest('li')
+    if (row === null) throw new Error('no row')
+    fireEvent.contextMenu(row)
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Unload' }))
+    expect(onUnload).not.toHaveBeenCalled()
+    expect(screen.getByRole('alertdialog').textContent).toContain('Unload theirs:9b?')
+  })
+
+  it('has no right-click menu on a model that is not loaded', () => {
+    render_()
+    fireEvent.click(screen.getByRole('button', { name: /Model:/ }))
+    const row = screen.getByText('idle:2b').closest('li')
+    if (row === null) throw new Error('no row')
+    fireEvent.contextMenu(row)
+    expect(screen.queryByRole('menuitem', { name: 'Unload' })).toBeNull()
+  })
+
+  it('says another app loaded a model', () => {
     render_()
     fireEvent.click(screen.getByRole('button', { name: /Model:/ }))
     expect(screen.getByText(/loaded by another app/)).toBeTruthy()
@@ -152,15 +186,17 @@ describe('ModelPicker unload', () => {
     expect(screen.getByRole('listbox')).toBeTruthy()
   })
 
-  it('offers Unload next to the chip for the current model when SIRUS owns it', () => {
+  it('offers Unload next to the chip for the current model', () => {
     const onUnload = render_()
     fireEvent.click(screen.getByRole('button', { name: 'Unload mine:4b' }))
-    expect(onUnload).toHaveBeenCalledWith('mine:4b')
+    expect(onUnload).toHaveBeenCalledWith('mine:4b', false)
   })
 
-  it('offers nothing at the chip for another app’s model or a model that is not loaded', () => {
-    render_({}, 'theirs:9b')
-    expect(screen.queryByRole('button', { name: /^Unload / })).toBeNull()
+  it('offers Unload at the chip for another app’s model too, and nothing for an unloaded one', () => {
+    const onUnload = render_({}, 'theirs:9b')
+    fireEvent.click(screen.getByRole('button', { name: 'Unload theirs:9b' }))
+    expect(onUnload).not.toHaveBeenCalled()
+    expect(screen.getByRole('alertdialog')).toBeTruthy()
     cleanup()
     render_({}, 'idle:2b')
     expect(screen.queryByRole('button', { name: /^Unload / })).toBeNull()

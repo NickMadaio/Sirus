@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import type { ModelSummary } from '@sirus/app-api'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/preact'
 import { h } from 'preact'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Composer } from './Composer.js'
@@ -14,7 +14,7 @@ const models: readonly ModelSummary[] = [
   { name: 'theirs:9b', sizeBytes: 6 * GIB, capabilities: caps, loaded: true, ownedBySirus: false },
 ]
 
-const draw = (onUnloadModel?: (name: string) => Promise<string | null>) =>
+const draw = (onUnloadModel?: (name: string, confirmed?: boolean) => Promise<string | null>) =>
   render(
     h(Composer, {
       running: false,
@@ -32,14 +32,20 @@ describe('unloading from the composer', () => {
     const onUnloadModel = vi.fn().mockResolvedValue('Still in use by a running turn.')
     draw(onUnloadModel)
     fireEvent.click(screen.getByRole('button', { name: 'Unload mine:4b' }))
-    expect(onUnloadModel).toHaveBeenCalledWith('mine:4b')
+    expect(onUnloadModel).toHaveBeenCalledWith('mine:4b', false)
     expect((await screen.findByRole('alert')).textContent).toContain('Still in use')
   })
 
-  it('offers nothing for another app’s model, and nothing at all without a core', () => {
-    draw(vi.fn())
+  it('unloads another app’s model only after the user confirms, and nothing without a core', async () => {
+    const onUnloadModel = vi.fn().mockResolvedValue(null)
+    draw(onUnloadModel)
     fireEvent.click(screen.getByRole('button', { name: /Model:/ }))
-    expect(screen.queryByRole('button', { name: 'Unload theirs:9b in the list' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Unload theirs:9b in the list' }))
+    expect(onUnloadModel).not.toHaveBeenCalled()
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Unload' }))
+    await waitFor(() => {
+      expect(onUnloadModel).toHaveBeenCalledWith('theirs:9b', true)
+    })
     cleanup()
     draw()
     expect(screen.queryByRole('button', { name: /^Unload/ })).toBeNull()

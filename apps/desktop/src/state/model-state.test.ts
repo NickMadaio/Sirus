@@ -61,6 +61,13 @@ describe('model state', () => {
     expect(await refused.state.unloadModel('m')).toBe("Not SIRUS's.")
   })
 
+  it('passes the user’s confirmation on to the core', async () => {
+    const { state, client } = setup()
+    await state.unloadModel('m', true)
+    // eslint-disable-next-line @typescript-eslint/unbound-method
+    expect(client.unloadModel).toHaveBeenCalledWith('m', true)
+  })
+
   it('keeps what it knew when the core cannot say', async () => {
     const { state } = setup({ systemMemory: () => Promise.reject(new Error('down')) })
     await state.refreshMemory()

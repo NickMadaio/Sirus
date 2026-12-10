@@ -324,3 +324,9 @@
 .opt-meta-wont {
   color: var(--warn, var(--text-soft));
 }
+
+.ld-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

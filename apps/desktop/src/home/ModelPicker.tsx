@@ -4,6 +4,7 @@ import { CheckIcon, ChevronIcon } from '../ui/icons.js'
 import { useAnchoredMenu } from './composer-menu.js'
 import { fitHint } from './memory-view.js'
 import { groupModels } from './model-menu.js'
+import { useUnloadFlow } from './use-unload-flow.js'
 
 interface Props {
   readonly models: readonly ModelSummary[]
@@ -11,8 +12,11 @@ interface Props {
   readonly onChange: (name: string) => void
   /** Load a model that fits. Absent: no Load button. */
   readonly onLoad?: ((name: string) => void) | undefined
-  /** Unload a model SIRUS loaded. Absent: no Unload buttons. */
-  readonly onUnload?: ((name: string) => void) | undefined
+  /**
+   * Unload a loaded model. `confirmed` is true once the user agreed to unload another app's
+   * model. Absent: no Unload buttons.
+   */
+  readonly onUnload?: ((name: string, confirmed: boolean) => void) | undefined
   /** The model unloading now. */
   readonly unloading?: string | null | undefined
   /** The model loading now (from a pick or a Load button), shown on the chip. */
@@ -27,7 +31,6 @@ function detail(model: ModelSummary): string {
     model.contextLength === undefined
       ? formatBytes(model.sizeBytes)
       : `${formatContext(model.contextLength)} · ${formatBytes(model.sizeBytes)}`
-  // SIRUS never unloads a model it did not load: say whose it is instead of offering a button.
   return model.ownedBySirus ? size : `${size} · loaded by another app`
 }
 
@@ -39,6 +42,7 @@ function Row({
   onPick,
   onLoad,
   onUnload,
+  onMenu,
 }: {
   readonly model: ModelSummary
   readonly active: boolean
@@ -47,12 +51,18 @@ function Row({
   readonly onPick: () => void
   /** Present for a model that is not loaded and can be loaded from here. */
   readonly onLoad: (() => void) | undefined
-  /** Present for a loaded model SIRUS owns, when it can be unloaded from here. */
-  readonly onUnload: (() => void) | undefined
+  /** Present for a loaded model, when it can be unloaded from here. */
+  readonly onUnload: ((button: Element) => void) | undefined
+  /** Right-click on a loaded model's row. */
+  readonly onMenu: ((event: MouseEvent) => void) | undefined
 }) {
   const wont = fitHint(model)?.fits === false
   return (
-    <li role="none" class="opt-row">
+    <li
+      role="none"
+      class="opt-row"
+      onContextMenu={model.loaded && onMenu !== undefined ? onMenu : undefined}
+    >
       <button
         type="button"
         role="option"
@@ -84,13 +94,15 @@ function Row({
           {loading ? 'Loading…' : wont ? "Won't fit" : 'Load'}
         </button>
       )}
-      {onUnload !== undefined && model.loaded && model.ownedBySirus && (
+      {onUnload !== undefined && model.loaded && (
         <button
           type="button"
           class="pill pill-quiet opt-load"
           disabled={unloading}
           aria-label={`Unload ${model.name} in the list`}
-          onClick={onUnload}
+          onClick={(event) => {
+            onUnload(event.currentTarget)
+          }}
         >
           {unloading ? 'Unloading…' : 'Unload'}
         </button>
@@ -118,8 +130,17 @@ export function ModelPicker({
   const { open, placement } = menu
   const loadingName = loading !== null && loading === value ? loading : null
   const current = models.find((model) => model.name === value)
-  const canUnloadCurrent =
-    onUnload !== undefined && current?.loaded === true && current.ownedBySirus
+  const canUnloadCurrent = onUnload !== undefined && current?.loaded === true
+  const flow = useUnloadFlow((names, confirmed) => {
+    names.forEach((name) => onUnload?.(name, confirmed))
+  })
+  const ask = (model: ModelSummary, button: Element): void => {
+    flow.request({
+      names: [model.name],
+      allOwned: model.ownedBySirus,
+      at: flow.pointOf(button),
+    })
+  }
 
   return (
     <div class="picker" ref={menu.root}>
@@ -146,8 +167,8 @@ export function ModelPicker({
           class="pill pill-quiet picker-unload"
           disabled={unloading === current.name}
           aria-label={`Unload ${current.name}`}
-          onClick={() => {
-            onUnload(current.name)
+          onClick={(event) => {
+            ask(current, event.currentTarget)
           }}
         >
           {unloading === current.name ? 'Unloading…' : 'Unload'}
@@ -164,7 +185,7 @@ export function ModelPicker({
           onKeyDown={menu.onKeyDown}
         >
           {models.length === 0 && <li class="menu-empty">No models found yet</li>}
-          {groupModels(models).map((group) => (
+          {groupModels(models, value).map((group) => (
             <li role="none" key={group.label ?? 'all'}>
               <ul role="group" class="menu-group" aria-label={group.label}>
                 {group.label !== undefined && (
@@ -182,8 +203,15 @@ export function ModelPicker({
                     onUnload={
                       onUnload === undefined
                         ? undefined
-                        : () => {
-                            onUnload(model.name)
+                        : (button) => {
+                            ask(model, button)
+                          }
+                    }
+                    onMenu={
+                      onUnload === undefined
+                        ? undefined
+                        : (event) => {
+                            flow.openMenu(event, model.name, model.ownedBySirus)
                           }
                     }
                     onLoad={
@@ -209,6 +237,7 @@ export function ModelPicker({
           )}
         </ul>
       )}
+      {flow.view}
     </div>
   )
 }

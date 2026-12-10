@@ -12,7 +12,30 @@ const TIER_ORDER = [
 ] as const
 
 /** Groups by the profile tier. Without any profile there is nothing reliable to group by. */
-export function groupModels(models: readonly ModelSummary[]): readonly ModelGroup[] {
+export function groupModels(
+  models: readonly ModelSummary[],
+  inUse?: string,
+): readonly ModelGroup[] {
+  return groupByTier(orderModels(models, inUse))
+}
+
+/**
+ * Pure: the model in use first, then the ones SIRUS loaded, then the rest, each group in its
+ * given order. A general rule: no model is pinned by name or size.
+ */
+export function orderModels(
+  models: readonly ModelSummary[],
+  inUse?: string,
+): readonly ModelSummary[] {
+  const rank = (model: ModelSummary): number =>
+    model.name === inUse ? 0 : model.loaded && model.ownedBySirus ? 1 : 2
+  return models
+    .map((model, index) => ({ model, index }))
+    .sort((a, b) => rank(a.model) - rank(b.model) || a.index - b.index)
+    .map(({ model }) => model)
+}
+
+function groupByTier(models: readonly ModelSummary[]): readonly ModelGroup[] {
   if (models.length === 0) return []
   if (models.every((m) => m.profile === undefined)) return [{ label: undefined, models }]
   const tiered = TIER_ORDER.map(([tier, label]) => ({

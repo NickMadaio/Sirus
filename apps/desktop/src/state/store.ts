@@ -97,7 +97,7 @@ export interface Store extends Pick<ModelState, 'memory' | 'pull'> {
   /** Load a model that fits. Resolves null when loaded, else why not. */
   loadModel(model: string, numCtx?: number): Promise<string | null>
   /** Unload a model SIRUS itself loaded. Resolves null when done, else why not. */
-  unloadModel(model: string): Promise<string | null>
+  unloadModel(model: string, confirmed?: boolean): Promise<string | null>
   /** Download a model, on the user's click. Resolves null when started, else why not. */
   pullModel(name: string): Promise<string | null>
   connect(): () => void
@@ -468,7 +468,7 @@ export function createStore(client: AppClient, options: StoreOptions = {}): Stor
 
     refreshMemory: () => modelState.refreshMemory(),
     loadModel: (model, numCtx) => modelState.loadModel(model, numCtx),
-    unloadModel: (model) => modelState.unloadModel(model),
+    unloadModel: (model, confirmed) => modelState.unloadModel(model, confirmed),
     pullModel: (name) => modelState.pullModel(name),
 
     refreshWeb: async () => {

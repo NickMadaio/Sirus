@@ -6,7 +6,7 @@ export interface ModelLoadState {
   /** Why the last load did not happen, in plain words; null when it did or none was tried. */
   readonly problem: string | null
   /** Start loading a model. Does nothing where there is no way to load. */
-  readonly start: (name: string) => void
+  readonly start: (name: string, confirmed?: boolean) => void
   readonly clearProblem: () => void
 }
 
@@ -15,18 +15,19 @@ export interface ModelLoadState {
  * `load` resolves null when the model is loaded, else the reason in plain words.
  */
 export function useModelLoad(
-  load: ((name: string) => Promise<string | null>) | undefined,
+  load: ((name: string, confirmed?: boolean) => Promise<string | null>) | undefined,
   /** What the action is called in the fallback message ("load", "unload"). */
   verb = 'load',
 ): ModelLoadState {
   const [loading, setLoading] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const start = useCallback(
-    (name: string): void => {
+    (name: string, confirmed?: boolean): void => {
       if (load === undefined) return
       setProblem(null)
       setLoading(name)
-      load(name)
+      const attempt = confirmed === undefined ? load(name) : load(name, confirmed)
+      attempt
         .catch(() => `Could not ${verb} ${name}.`)
         .then((why) => {
           setProblem(why)
