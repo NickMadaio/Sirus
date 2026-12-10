@@ -12,7 +12,7 @@ export const MAX_SCREEN_CHARS = 4000
 const MIN_OCR_CONFIDENCE = 0.3
 
 export const SCREEN_PERMISSION_MESSAGE =
-  'SIRUS needs Screen Recording permission to read the screen. Open System Settings > Privacy & Security > Screen & System Audio Recording, turn it on for SIRUS, then ask again.'
+  'SIRUS cannot read the screen yet: it needs Screen Recording permission. Tell the user to open System Settings > Privacy & Security > Screen & System Audio Recording, turn on "SIRUS Helper" (macOS may have just shown a prompt for it), and then ask again. No restart of any app is needed.'
 
 export interface LookAtScreenDeps {
   readonly helper: HelperClient
@@ -33,6 +33,14 @@ export function ocrReadingOrder(boxes: readonly OcrBox[]): string {
 
 const isScreenPermission = (error: unknown): boolean =>
   error instanceof HelperError && error.helperCode === 'screen_not_trusted'
+
+/** Checks first; when access is missing, asks once so macOS shows its prompt and lists the helper. */
+async function hasScreenAccess(helper: HelperClient, signal: AbortSignal): Promise<boolean> {
+  const current = await helper.call('permissions', {}, { signal })
+  if (current.screenRecording) return true
+  const asked = await helper.call('permissions', { screen: true }, { signal })
+  return asked.screenRecording
+}
 
 /**
  * `look_at_screen`: what the user is looking at, as text. Read-only and separate from computer
@@ -56,8 +64,9 @@ export function createLookAtScreenTool(deps: LookAtScreenDeps): ToolDefinition {
         if (denied !== undefined) {
           return toolOk(`SIRUS does not look at this window: ${denied.reason}. Nothing was read.`)
         }
-        const access = await deps.helper.call('permissions', {}, { signal: ctx.signal })
-        if (!access.screenRecording) return toolError('policy_denied', SCREEN_PERMISSION_MESSAGE)
+        if (!(await hasScreenAccess(deps.helper, ctx.signal))) {
+          return toolError('policy_denied', SCREEN_PERMISSION_MESSAGE)
+        }
         const ocr = await readBound(bound, app, ctx.signal, () =>
           deps.helper.call('ocr', { pid: app.pid, window: true }, { signal: ctx.signal }),
         )

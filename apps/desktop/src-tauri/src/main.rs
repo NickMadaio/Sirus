@@ -15,6 +15,7 @@ mod panels;
 mod picker;
 mod quit;
 mod reveal;
+mod screen_settings;
 mod shortcut;
 mod surface_claim;
 mod tray;
@@ -44,6 +45,7 @@ fn main() {
             brain::open_brain_folder,
             picker::pick_folder,
             reveal::reveal_folder,
+            screen_settings::open_screen_settings,
             notify::notify_permission,
             notify::notify_request_permission,
             notify::notify_show,

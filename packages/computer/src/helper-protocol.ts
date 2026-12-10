@@ -112,8 +112,11 @@ export const HELPER_METHODS = {
     }),
   },
   permissions: {
-    /** `prompt: true` may raise OS permission dialogs. The client never sets it by default. */
-    params: z.strictObject({ prompt: z.boolean().optional() }),
+    /**
+     * `prompt: true` may raise OS permission dialogs. `screen: true` asks for Screen Recording
+     * only (that is what lists the helper in System Settings). Neither is set by default.
+     */
+    params: z.strictObject({ prompt: z.boolean().optional(), screen: z.boolean().optional() }),
     result: z.object({
       accessibility: z.boolean(),
       screenRecording: z.boolean(),

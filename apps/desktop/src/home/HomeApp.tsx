@@ -15,7 +15,7 @@ import { FolderChip } from './folder-chip.js'
 import { NeedsView } from './NeedsView.js'
 import { originOf, type SettingsOrigin } from './settings-motion.js'
 import { SettingsPage } from './settings-page.js'
-import type { SkillsApi, WebApi } from './settings-sections/types.js'
+import type { ScreenApi, SkillsApi, WebApi } from './settings-sections/types.js'
 import { Sidebar, type SidebarView } from './Sidebar.js'
 import { Thread } from './Thread.js'
 
@@ -68,6 +68,7 @@ export function HomeApp({
     client: store.client,
     refresh: () => store.refreshWeb(),
   }
+  const screenApi: ScreenApi = { access: () => store.client.screenAccess() }
   const chip = session === undefined ? null : chipFor(session.state)
 
   // A chat opened from elsewhere (a clicked notification) takes over the Brain view.
@@ -238,6 +239,7 @@ export function HomeApp({
           onSave={(next) => store.saveSettings(next)}
           skillsApi={skillsApi}
           web={webApi}
+          screenApi={screenApi}
           onRunSetup={() => {
             setSheet(false)
             setRerunSetup(true)

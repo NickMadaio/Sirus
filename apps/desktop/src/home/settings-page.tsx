@@ -13,7 +13,7 @@ import {
 import { SettingsNav } from './settings-nav.js'
 import { pageInfo, type PageId } from './settings-pages.js'
 import { SectionFor } from './settings-sections/index.js'
-import type { SkillsApi, WebApi } from './settings-sections/types.js'
+import type { ScreenApi, SkillsApi, WebApi } from './settings-sections/types.js'
 import { SettingsSaveBar } from './settings-savebar.js'
 import { useEscape, useInertSiblings } from './settings-shell.js'
 
@@ -34,6 +34,8 @@ interface Props {
   readonly skillsApi?: SkillsApi
   /** The browser, search tools and keys, from the core. */
   readonly web?: WebApi
+  /** Whether the screen may be read, from the core. */
+  readonly screenApi?: ScreenApi
 }
 
 type Phase = 'enter' | 'open' | 'exit'
@@ -179,6 +181,7 @@ export function SettingsPage(props: Props) {
               }
               skillsApi={props.skillsApi}
               web={props.web}
+              screenApi={props.screenApi}
               onOpenBrain={
                 onOpenBrain === undefined
                   ? undefined

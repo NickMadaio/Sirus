@@ -330,6 +330,7 @@ export function createFakeCore(): FakeCore {
       return unloadError === undefined ? Promise.resolve() : Promise.reject(unloadError)
     },
     health: () => Promise.resolve(health),
+    screenAccess: () => Promise.resolve({ status: 'not_granted' as const }),
     subscribe: (listener) => {
       listeners = [...listeners, listener]
       return () => {

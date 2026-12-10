@@ -6,6 +6,7 @@ import type { AnswerResult } from './answers.js'
 import { assemble, type Assembly, type SirusCoreDeps } from './assemble.js'
 import { SirusCoreConfigSchema, type SirusCoreConfig, type SirusCoreConfigInput } from './config.js'
 import { summarizeModels, type ModelsReport } from './models-summary.js'
+import type { ScreenAccessReport } from './computer-kit.js'
 import { createPendingAsks } from './pending-asks.js'
 import { createCoreSkills, type SirusCoreSkills } from './user-skills/core-skills.js'
 import { createCoreProjects, listProjectsWithCounts, requireProject } from './core-projects.js'
@@ -95,6 +96,8 @@ export interface SirusCore {
    */
   unloadModel(name: string): Promise<void>
   health(): Promise<Health>
+  /** Whether Screen Recording is allowed for the helper (a check; no dialog). */
+  screenAccess(): Promise<ScreenAccessReport>
   /** Hear every turn event and session change as it happens. Returns the unsubscribe. */
   subscribe(listener: (event: CoreEvent) => void): () => void
   /** Cancel running turns and flush the trace. */
@@ -301,6 +304,7 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
         nowMs: assembly.clock.now(),
       }),
     health: () => checkHealth(assembly, config),
+    screenAccess: () => assembly.kit.computer.screenAccess(),
     subscribe(listener) {
       listeners = [...listeners, listener]
       return () => {

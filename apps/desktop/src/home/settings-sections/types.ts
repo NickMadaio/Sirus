@@ -1,5 +1,6 @@
 import type {
   AppClient,
+  ScreenAccess,
   BrowserInfo,
   CreateSkillBody,
   ModelSummary,
@@ -16,6 +17,11 @@ export interface SkillsApi {
   readonly create: (body: CreateSkillBody) => Promise<SkillInfo>
   /** The projects that may have skills of their own. */
   readonly projects: readonly { readonly id: string; readonly name: string }[]
+}
+
+/** What the Computer use page needs: whether the screen may be read. */
+export interface ScreenApi {
+  readonly access: () => Promise<ScreenAccess>
 }
 
 /** What the Web search page needs from the core: the download states, and the calls that change them. */
@@ -46,4 +52,6 @@ export interface SectionProps {
   readonly skillsApi?: SkillsApi | undefined
   /** The browser, search tools and keys. Absent where there is no core to ask. */
   readonly web?: WebApi | undefined
+  /** The screen permission, from the core. Absent where there is no core to ask. */
+  readonly screenApi?: ScreenApi | undefined
 }

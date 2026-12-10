@@ -21,6 +21,12 @@ import { HELPER_MISSING_MESSAGE, discoverHelper } from './helper-discovery.js'
 import { checkHelperTrust, realTrustDeps, type Trust } from './helper-trust.js'
 import { createLazyHelper, type LazyHelper } from './lazy-helper.js'
 
+/** The answer to "may SIRUS read the screen?". */
+export interface ScreenAccessReport {
+  readonly status: 'allowed' | 'not_granted' | 'unavailable'
+  readonly detail?: string
+}
+
 /** What a turn takes from the computer package: tools wired to this core's helper and grants. */
 export interface ComputerKit {
   readonly availability: ComputerAvailability
@@ -45,6 +51,12 @@ export interface ComputerKit {
    */
   readonly windowTitle:
     ((app: TitledApp, signal?: AbortSignal) => Promise<string | undefined>) | undefined
+  /**
+   * Whether Screen Recording is allowed, asked of the helper without a dialog. Starts the helper
+   * only when screen viewing or computer use is on; otherwise (or when it cannot be asked) it says
+   * `unavailable` and why.
+   */
+  screenAccess(signal?: AbortSignal): Promise<ScreenAccessReport>
   /** Stop the helper, if one was started. */
   close(): void
   /** Whether a helper process is up (for tests and status). */
@@ -144,6 +156,20 @@ export function createComputerKit(options: ComputerKitOptions): ComputerKit {
       screenAvailability.available
         ? [createLookAtScreenTool({ helper: lazyHelper(), denyList: DEFAULT_DENY_LIST })]
         : [],
+    async screenAccess(signal) {
+      if (!screenAvailability.available) {
+        return { status: 'unavailable', detail: screenAvailability.reason }
+      }
+      try {
+        const access = await lazyHelper().call('permissions', {}, signal === undefined ? {} : { signal })
+        return { status: access.screenRecording ? 'allowed' : 'not_granted' }
+      } catch (error) {
+        return {
+          status: 'unavailable',
+          detail: error instanceof Error ? error.message : 'The SIRUS helper did not answer.',
+        }
+      }
+    },
     get helperRunning() {
       return helper?.running === true
     },

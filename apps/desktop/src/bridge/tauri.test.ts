@@ -57,6 +57,12 @@ describe('tauri bridge', () => {
     expect(deps.invoke).toHaveBeenCalledWith('reveal_folder', { path: '/Users/x/code' })
   })
 
+  it('opens the Screen Recording pane through a command that takes no argument', async () => {
+    const deps = fakeDeps()
+    await buildBridge(deps, undefined).openScreenSettings?.()
+    expect(deps.invoke).toHaveBeenCalledWith('open_screen_settings')
+  })
+
   it('asks the shell who owns the chat bar, and treats a refusal as nobody', async () => {
     const owned = fakeDeps({ invoke: vi.fn(() => Promise.resolve('Companion')) as never })
     await expect(buildBridge(owned, undefined).chatbarClaim?.()).resolves.toBe('Companion')

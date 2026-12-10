@@ -308,6 +308,7 @@ export function createMockCore(options: MockOptions = {}): AppClient {
       .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))
 
   return {
+    screenAccess: () => run(() => ({ status: 'allowed' as const })),
     health: () =>
       run(() => ({
         ok: true,

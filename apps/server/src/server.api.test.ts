@@ -32,6 +32,10 @@ describe('read routes', () => {
     })
   })
 
+  it('answers whether the screen may be read', async () => {
+    expect(await t.client.screenAccess()).toEqual({ status: 'not_granted' })
+  })
+
   it('maps models to the app shape', async () => {
     t.core.setModels({
       errors: [],
