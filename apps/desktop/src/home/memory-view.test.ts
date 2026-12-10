@@ -1,6 +1,13 @@
 import type { ModelSummary, SystemMemory } from '@sirus/app-api'
 import { describe, expect, it } from 'vitest'
-import { canUnload, fitHint, memoryBar, memorySummary, ownerLabel } from './memory-view.js'
+import {
+  canUnload,
+  fitHint,
+  memoryBar,
+  memorySummary,
+  modelRoomBytes,
+  ownerLabel,
+} from './memory-view.js'
 
 const GIB = 1024 ** 3
 const memory: SystemMemory = {
@@ -23,21 +30,33 @@ const model = (patch: Partial<ModelSummary>): ModelSummary => ({
 })
 
 describe('memoryBar', () => {
-  it('shares the total between SIRUS, other apps and free', () => {
-    expect(memoryBar(memory)).toEqual({ sirusPct: 25, otherPct: 50, freePct: 25 })
+  it('shares the model budget (not all RAM) between SIRUS, other apps and room', () => {
+    // budget 21, SIRUS 8, other 6 -> room 7 (free 8 less the 1.5 margin caps it at 6.5)
+    const bar = memoryBar({ ...memory, otherBytes: 6 * GIB })
+    expect(bar).toEqual({ sirusPct: 38, otherPct: 29, freePct: 31 })
   })
 
-  it('never goes past 100 together, and survives a zero total', () => {
-    const odd = memoryBar({ ...memory, totalBytes: 0 })
+  it('clamps overflow: never past 100 together, and survives a zero budget', () => {
+    const odd = memoryBar({ ...memory, gpuBudgetBytes: 0 })
     expect(odd.sirusPct + odd.otherPct + odd.freePct).toBeLessThanOrEqual(100)
-    const full = memoryBar({ ...memory, sirusBytes: 30 * GIB, otherBytes: 30 * GIB })
-    expect(full.sirusPct + full.otherPct + full.freePct).toBeLessThanOrEqual(100)
+    const over = memoryBar({ ...memory, sirusBytes: 23 * GIB, otherBytes: 3.2 * GIB })
+    expect(over).toEqual({ sirusPct: 100, otherPct: 0, freePct: 0 })
+  })
+})
+
+describe('modelRoomBytes', () => {
+  it('is the budget left, capped by free memory less the margin, never negative', () => {
+    expect(modelRoomBytes({ ...memory, otherBytes: 2 * GIB })).toBe(6.5 * GIB)
+    expect(modelRoomBytes({ ...memory, sirusBytes: 23 * GIB })).toBe(0)
   })
 })
 
 describe('memorySummary', () => {
-  it('says free, SIRUS and other apps in one line', () => {
-    expect(memorySummary(memory)).toMatch(/free of .* SIRUS .* other apps/)
+  it('reads the room against the model budget, not against all RAM', () => {
+    const over = { ...memory, sirusBytes: 23 * GIB, otherBytes: 3.2 * GIB, availableBytes: 0 }
+    expect(memorySummary(over)).toBe(
+      'Room for models: 0 MB of 21.0 GB · SIRUS 23.0 GB · other apps 3.2 GB · 32.0 GB RAM',
+    )
   })
 })
 

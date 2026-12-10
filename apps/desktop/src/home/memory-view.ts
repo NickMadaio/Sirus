@@ -1,7 +1,7 @@
 import type { ModelSummary, SystemMemory } from '@sirus/app-api'
 import { formatBytes } from '../state/selectors.js'
 
-/** The memory bar: how much of the machine's RAM each group holds, in whole percents. */
+/** The memory bar: how much of the model budget each group holds, in whole percents. */
 export interface MemoryBar {
   readonly sirusPct: number
   readonly otherPct: number
@@ -10,20 +10,40 @@ export interface MemoryBar {
 
 const clampPct = (value: number): number => Math.max(0, Math.min(100, value))
 
-/** Pure: shares of the total for SIRUS's models, other apps' models, and what is free. */
-export function memoryBar(memory: SystemMemory): MemoryBar {
-  const total = Math.max(1, memory.totalBytes)
-  const sirusPct = clampPct(Math.round((memory.sirusBytes / total) * 100))
-  const otherPct = clampPct(Math.round((memory.otherBytes / total) * 100))
-  const freePct = clampPct(Math.round((memory.availableBytes / total) * 100))
-  return { sirusPct, otherPct, freePct: Math.min(freePct, 100 - sirusPct - otherPct) }
+/**
+ * Room left for models: the budget less what models hold, and never more than the free memory
+ * less the margin a load must leave (the same two limits the loader checks).
+ */
+export function modelRoomBytes(memory: SystemMemory): number {
+  const byBudget = memory.gpuBudgetBytes - memory.sirusBytes - memory.otherBytes
+  const byFree = memory.availableBytes - memory.marginBytes
+  return Math.max(0, Math.min(byBudget, byFree))
 }
 
-/** One plain line under the bar. */
+/**
+ * Pure: shares of the model budget (not of all RAM) for SIRUS's models, other apps' models and
+ * the room left. Overflow is clamped, so the three always sum to at most 100.
+ */
+export function memoryBar(memory: SystemMemory): MemoryBar {
+  const budget = Math.max(1, memory.gpuBudgetBytes)
+  const sirusPct = clampPct(Math.round((memory.sirusBytes / budget) * 100))
+  const otherPct = Math.min(
+    clampPct(Math.round((memory.otherBytes / budget) * 100)),
+    100 - sirusPct,
+  )
+  const freePct = Math.min(
+    clampPct(Math.round((modelRoomBytes(memory) / budget) * 100)),
+    100 - sirusPct - otherPct,
+  )
+  return { sirusPct, otherPct, freePct }
+}
+
+/** One plain line under the bar: room against the model budget, then what holds it. */
 export function memorySummary(memory: SystemMemory): string {
   return (
-    `${formatBytes(memory.availableBytes)} free of ${formatBytes(memory.totalBytes)} · ` +
-    `SIRUS ${formatBytes(memory.sirusBytes)} · other apps ${formatBytes(memory.otherBytes)}`
+    `Room for models: ${formatBytes(modelRoomBytes(memory))} of ${formatBytes(memory.gpuBudgetBytes)} · ` +
+    `SIRUS ${formatBytes(memory.sirusBytes)} · other apps ${formatBytes(memory.otherBytes)} · ` +
+    `${formatBytes(memory.totalBytes)} RAM`
   )
 }
 
