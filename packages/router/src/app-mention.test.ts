@@ -3,7 +3,10 @@ import { mentionsApp } from './app-mention.js'
 import { decideByTable } from './policy.js'
 import { extractFeatures } from './features.js'
 
-const APPS = ['Claude', 'Spotify', 'Safari', 'Visual Studio Code', 'Notes', 'Zoom']
+const APPS = [
+  'Claude', 'Spotify', 'Safari', 'Visual Studio Code', 'Zoom', 'Slack', 'Notes', 'Mail', 'News',
+  'Home', 'Books', 'Tips', 'Contacts', 'Passwords', 'Terminal', 'Music',
+] // prettier-ignore
 
 describe('mentionsApp', () => {
   it.each([
@@ -16,6 +19,13 @@ describe('mentionsApp', () => {
     'mute the sound in Zoom',
     'toggle word wrap in Visual Studio Code',
     'can you adjust Spotify’s crossfade',
+    'close Spotify and open Slack',
+    'set Claude to max effort',
+    'turn on dark mode in Claude',
+    'open the Notes app',
+    'open Mail',
+    'quit Music',
+    'open Spotify.',
   ])('"%s" is about operating an app', (text) => {
     expect(mentionsApp(text, APPS)).toBe(true)
   })
@@ -29,6 +39,17 @@ describe('mentionsApp', () => {
     'change the bug in Claude code',
     'explain how Safari renders text',
     'turn this into a poem',
+    'open the news',
+    'go to the news site and summarize it',
+    'turn on the news',
+    'go to the home page of the repo',
+    'open the mail server config in my repo',
+    'switch to the mail branch',
+    'open the passwords file',
+    'Open the Books tab in the app UI',
+    'use the tips from my notes',
+    'go to Contacts page of the website',
+    'open the terminal and run npm test',
   ])('"%s" is not', (text) => {
     expect(mentionsApp(text, APPS)).toBe(false)
   })
@@ -54,6 +75,15 @@ describe('routing with installed apps', () => {
 
   it('keeps code requests on code', () => {
     expect(skillOf('claude code bug in my repo')).toBe('code')
+  })
+
+  it.each([
+    'open the news',
+    'switch to the mail branch',
+    'open the passwords file',
+    'open the mail server config in my repo',
+  ])('does not steal "%s" for the computer skill', (text) => {
+    expect(skillOf(text)).not.toBe('computer')
   })
 
   it('does nothing without app names', () => {

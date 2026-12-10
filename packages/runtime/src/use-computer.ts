@@ -57,7 +57,8 @@ export function createUseComputerTool(
     description: DESCRIPTION,
     inputSchema: UseComputerInputSchema,
     tier: 'auto',
-    sideEffects: 'none',
+    sideEffects: 'local',
+    asksAfterUntrusted: true,
     async run(input, ctx) {
       const { assembly } = spec
       let computerTools: readonly ToolDefinition[]

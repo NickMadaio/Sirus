@@ -76,4 +76,20 @@ describe('withPermissionMode', () => {
     const decision = await actionOf('plan', 'run_shell', { action: 'run', reason: 'ok' })
     expect(decision.action).toBe('block')
   })
+
+  describe('use_computer', () => {
+    const RUN: PolicyDecision = { action: 'run', reason: 'ok' }
+
+    it('is blocked in plan mode', async () => {
+      expect((await actionOf('plan', 'use_computer', RUN)).action).toBe('block')
+    })
+
+    it('asks in ask mode', async () => {
+      expect((await actionOf('ask', 'use_computer', RUN)).action).toBe('ask')
+    })
+
+    it('runs in auto mode when the gate asked, leaving payments to the sub-turn', async () => {
+      expect((await actionOf('auto', 'use_computer', ASK)).action).toBe('run')
+    })
+  })
 })

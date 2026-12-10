@@ -32,7 +32,7 @@ export interface InstalledApps {
 export function createInstalledApps(options: InstalledAppsOptions): InstalledApps {
   const readDir = options.readDir ?? ((dir: string) => readdir(dir))
   const ttl = options.ttlMs ?? DEFAULT_TTL_MS
-  let cached: { readonly at: number; readonly names: readonly string[] } | undefined
+  let cached: { readonly at: number; readonly names: Promise<readonly string[]> } | undefined
   async function scan(): Promise<readonly string[]> {
     const lists = await Promise.all(
       options.folders.map((dir) => readDir(dir).catch((): readonly string[] => [])),
@@ -44,7 +44,7 @@ export function createInstalledApps(options: InstalledAppsOptions): InstalledApp
     async names() {
       const now = options.now()
       if (cached !== undefined && now - cached.at < ttl) return cached.names
-      const names = await scan()
+      const names = scan()
       cached = { at: now, names }
       return names
     },

@@ -17,6 +17,20 @@ describe('installed apps', () => {
     expect([...(await apps.names())].sort()).toEqual(['Claude', 'Notes', 'Spotify'])
   })
 
+  it('scans once for concurrent calls on a cold cache', async () => {
+    let reads = 0
+    const apps = createInstalledApps({
+      folders: ['/Applications'],
+      readDir: () => {
+        reads += 1
+        return Promise.resolve(['A.app'])
+      },
+      now: () => 0,
+    })
+    await Promise.all([apps.names(), apps.names(), apps.names()])
+    expect(reads).toBe(1)
+  })
+
   it('reads again only after the cache has expired', async () => {
     let reads = 0
     let time = 0

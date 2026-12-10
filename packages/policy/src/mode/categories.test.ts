@@ -45,6 +45,7 @@ describe('classifyCall, by tool name', () => {
     ['computer_open_app', 'computer'],
     ['computer_open_url', 'computer'],
     ['computer_clipboard_set', 'computer'],
+    ['use_computer', 'computer'],
     ['remember', 'memory-add'],
     ['update_note', 'memory-edit'],
     ['get_time', 'harmless'],

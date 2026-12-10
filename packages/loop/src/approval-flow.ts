@@ -38,7 +38,32 @@ const RISK: Readonly<Record<SideEffects, ApprovalItem['risk']>> = {
 const MAX_DETAIL = 200
 
 /** The gate's decision. A `deny`-tier tool is blocked even if a gate says run; a gate that throws blocks. */
-async function decide(ctx: TurnContext, call: ResolvedCall): Promise<PolicyDecision> {
+async function decide(
+  ctx: TurnContext,
+  state: LoopState,
+  call: ResolvedCall,
+): Promise<PolicyDecision> {
+  const decision = await gateDecision(ctx, call)
+  return afterUntrusted(decision, call, state)
+}
+
+const UNTRUSTED_PREFIX = '<untrusted source='
+const AFTER_UNTRUSTED = 'This turn has read content from outside, so you are asked first'
+
+/** A run becomes an ask for a tool that asks after untrusted output, once the turn has read some. */
+function afterUntrusted(
+  decision: PolicyDecision,
+  call: ResolvedCall,
+  state: LoopState,
+): PolicyDecision {
+  if (decision.action !== 'run' || call.tool.asksAfterUntrusted !== true) return decision
+  const tainted = state.messages.some(
+    (message) => message.role === 'tool' && message.content.startsWith(UNTRUSTED_PREFIX),
+  )
+  return tainted ? { ...decision, action: 'ask', reason: AFTER_UNTRUSTED } : decision
+}
+
+async function gateDecision(ctx: TurnContext, call: ResolvedCall): Promise<PolicyDecision> {
   if (call.tool.tier === 'deny') return tierDecision('deny')
   const gate = ctx.deps.policy
   if (gate === undefined) return tierDecision(call.tool.tier)
@@ -257,7 +282,7 @@ export async function* decideCalls(
   calls: readonly ResolvedCall[],
 ): AsyncGenerator<TurnEventPayload, DecisionSet> {
   const pairs = await Promise.all(
-    calls.map(async (call) => [call.id, await decide(ctx, call)] as const),
+    calls.map(async (call) => [call.id, await decide(ctx, state, call)] as const),
   )
   const byId = new Map(pairs)
   for (const call of calls)

@@ -24,7 +24,7 @@ async function setup(options: {
     },
   })
   const session = await t.core.sessions.create()
-  return { t, session }
+  return { t, session, helper }
 }
 
 const toolNames = (t: Awaited<ReturnType<typeof setup>>['t']): readonly string[] =>
@@ -96,5 +96,63 @@ describe('use_computer, the hand-off from chat', () => {
     expect(JSON.stringify(off.t.provider.requests()[0]?.messages)).toContain(
       'Let SIRUS use apps on this Mac',
     )
+  })
+
+  it('is blocked in plan mode, and nothing reaches the helper', async () => {
+    const { t, session, helper } = await setup({
+      enabled: true,
+      script: [call('u1', 'use_computer', { request: 'open Mail' }), say('I cannot do that.')],
+    })
+    await t.core.sessions.update(session.id, { mode: 'plan' })
+    const turn = await t.core.startTurn(session.id, { text: 'open Mail', skill: 'chat' })
+    const events = await collect(turn.events)
+    expect(events.some((e) => e.type === 'approval.request')).toBe(false)
+    expect(results(events)[0]).toMatchObject({ status: 'denied' })
+    expect(helper.methods()).toEqual([])
+  })
+
+  it('asks before it runs in ask mode', async () => {
+    const { t, session, helper } = await setup({
+      enabled: true,
+      script: [call('u1', 'use_computer', { request: 'open Mail' }), say('Not done.')],
+    })
+    await t.core.sessions.update(session.id, { mode: 'ask' })
+    const turn = await t.core.startTurn(session.id, { text: 'open Mail', skill: 'chat' })
+    await waitFor(() => t.core.pendingAsk(turn.turnId) !== undefined)
+    const card = t.core.pendingAsk(turn.turnId) as { request: { id: string } }
+    await t.core.answer(turn.turnId, {
+      kind: 'approval',
+      askId: card.request.id,
+      decision: 'deny_all',
+    })
+    const events = await collect(turn.events)
+    expect(results(events)[0]).toMatchObject({ status: 'denied' })
+    expect(helper.methods()).toEqual([])
+  })
+
+  it('runs in auto mode with only the app card, none for the hand-off itself', async () => {
+    const { t, session } = await setup({
+      enabled: true,
+      script: [
+        call('u1', 'use_computer', { request: 'open Mail' }),
+        call('c1', 'computer_snapshot', {}),
+        say('Opened.'),
+        say('Done.'),
+      ],
+    })
+    await t.core.sessions.update(session.id, { mode: 'auto' })
+    const turn = await t.core.startTurn(session.id, { text: 'open Mail', skill: 'chat' })
+    await waitFor(() => t.core.pendingAsk(turn.turnId) !== undefined)
+    const card = t.core.pendingAsk(turn.turnId) as { request: { id: string; title: string } }
+    expect(card.request.title).toBe("Allow SIRUS to use 'Mail'?")
+    await t.core.answer(turn.turnId, {
+      kind: 'approval',
+      askId: card.request.id,
+      decision: 'partial',
+      itemIds: ['read'],
+      scope: 'once',
+    })
+    const events = await collect(turn.events)
+    expect(results(events)[0]).toMatchObject({ status: 'ok' })
   })
 })

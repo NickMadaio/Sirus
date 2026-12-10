@@ -36,7 +36,8 @@ const BY_NAME: Readonly<Record<string, CallCategory>> = {
   browser_select: 'browser-send',
   remember: 'memory-add',
   update_note: 'memory-edit',
-  // The computer kit.
+  // The computer kit, and the hand-off to it from chat.
+  use_computer: 'computer',
   computer_snapshot: 'computer-read',
   computer_look: 'computer-read',
   look_at_screen: 'computer-read',

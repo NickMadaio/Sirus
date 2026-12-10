@@ -39,11 +39,16 @@ const CODE_PATTERNS = [
   String.raw`\brun (?:the|my|this) (?:tests?|script|build|command)\b`,
 ]
 
-const APPS = 'mail|safari|messages|finder|notes|calendar|reminders|slack|chrome|music|photos|zoom'
+const BRAND_APPS = 'safari|finder|slack|chrome|zoom'
+/** App names that are also ordinary words ("the mail server"): only "the Mail app" counts. */
+const COMMON_APPS = 'mail|messages|notes|calendar|reminders|music|photos'
+const APPS = `${BRAND_APPS}|${COMMON_APPS}`
+const NAME_ENDS = String.raw`(?=\s*(?:$|[.,;:!?\n])|\s+(?:and|then|to|so|now|please|app|application)\b)`
 
 /** Asks to operate apps or the screen. Only used when the computer skill is available. */
 const COMPUTER_PATTERNS = [
-  String.raw`\b(?:open|launch|quit|switch to) (?:the |my )?(?:${APPS})(?![\w./-])`,
+  String.raw`\b(?:open|launch|quit|switch to) (?:the |my )?(?:${BRAND_APPS})(?![\w./-])${NAME_ENDS}`,
+  String.raw`\b(?:open|launch|quit|switch to) (?:the |my )?(?:${COMMON_APPS}) (?:app|application)\b`,
   String.raw`\b(?:in|using|with|from) (?:the |my )?(?:${APPS}) app\b`,
   String.raw`\b(?:click|double-click|right-click) (?:on|the)\b`,
   String.raw`\b(?:on|in|at) my (?:screen|desktop|mac|computer)\b`,
