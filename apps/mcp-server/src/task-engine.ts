@@ -3,6 +3,7 @@ import {
   isTerminalTurnState,
   toSirusError,
   type AskRequest,
+  SirusError,
   type PermissionMode,
   type TurnEvent,
 } from '@sirus/contracts'
@@ -27,7 +28,7 @@ export interface StartInput {
   readonly numCtx?: number | undefined
   readonly projectId?: string | undefined
   /** How much the task asks first; absent uses the default from settings. */
-  readonly permissionMode?: PermissionMode | undefined
+  readonly permissionMode?: Extract<PermissionMode, 'ask' | 'smart' | 'plan'> | undefined
   readonly mode: TaskMode
 }
 
@@ -113,6 +114,13 @@ export function createTaskEngine(options: TaskEngineOptions): TaskEngine {
 }
 
 async function startTask(ctx: Ctx, input: StartInput): Promise<TaskSnapshot> {
+  const requested = input.permissionMode as PermissionMode | undefined
+  if (requested === 'edits' || requested === 'auto') {
+    throw new SirusError(
+      'validation',
+      'An MCP task may only tighten permissions: ask, smart or plan.',
+    )
+  }
   const { core, registry } = ctx
   const session = await core.sessions.create({
     title: titleOf(input.prompt),

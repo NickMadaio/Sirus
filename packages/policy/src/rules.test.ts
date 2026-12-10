@@ -215,3 +215,24 @@ describe('parseRuleLayers', () => {
     expect(() => parseRuleLayers(input)).toThrow(/Invalid policy rules/)
   })
 })
+
+describe('applyRules: askedByRule', () => {
+  const opts = { env }
+  const base = { tier: 'auto', liftable: true } as const
+  it('marks an ask that came from a rule', () => {
+    const out = applyRules(base, git, { ...NO_RULES, user: [ask({ command: 'git commit' })] }, opts)
+    expect(out.askedByRule).toBe(true)
+  })
+  it('does not mark a built-in ask or an allow', () => {
+    expect(
+      applyRules({ ...base, tier: 'confirm' }, git, NO_RULES, opts).askedByRule,
+    ).toBeUndefined()
+    const allowed = applyRules(
+      { ...base, tier: 'confirm' },
+      git,
+      { ...NO_RULES, user: [allow({ command: 'git commit' })] },
+      opts,
+    )
+    expect(allowed.askedByRule).toBeUndefined()
+  })
+})

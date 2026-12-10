@@ -472,14 +472,22 @@ describe('stderr logger', () => {
 })
 
 describe('the permission mode of a task', () => {
-  it('is optional and checked against the five modes', () => {
+  it('is optional and may only tighten: ask, smart or plan', () => {
     expect(RunTaskArgsSchema.safeParse({ prompt: 'x' }).success).toBe(true)
-    expect(RunTaskArgsSchema.safeParse({ prompt: 'x', permissionMode: 'plan' }).success).toBe(true)
+    for (const permissionMode of ['ask', 'smart', 'plan']) {
+      expect(RunTaskArgsSchema.safeParse({ prompt: 'x', permissionMode }).success).toBe(true)
+    }
     expect(RunTaskArgsSchema.safeParse({ prompt: 'x', permissionMode: 'yolo' }).success).toBe(false)
   })
 
+  it.each(['edits', 'auto'])('rejects %s with a clear message', (permissionMode) => {
+    const result = RunTaskArgsSchema.safeParse({ prompt: 'x', permissionMode })
+    expect(result.success).toBe(false)
+    expect(JSON.stringify(result.error?.issues)).toContain('Only the owner can pick edits or auto')
+  })
+
   it('goes into the engine start input', () => {
-    const args = RunTaskArgsSchema.parse({ prompt: 'x', permissionMode: 'edits' })
-    expect(toStartInput(args, 'blocking')).toMatchObject({ permissionMode: 'edits' })
+    const args = RunTaskArgsSchema.parse({ prompt: 'x', permissionMode: 'plan' })
+    expect(toStartInput(args, 'blocking')).toMatchObject({ permissionMode: 'plan' })
   })
 })

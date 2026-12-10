@@ -1,12 +1,16 @@
 import type { McpServer, ServerContext } from '@modelcontextprotocol/server'
 import { z } from 'zod'
-import { PermissionModeSchema } from '@sirus/contracts'
 import { SKILLS } from '@sirus/runtime'
 import { TaskModeSchema, isTerminalState, type TaskMode } from './task-types.js'
 import type { StartInput, TaskEngine, TaskSnapshot } from './task-engine.js'
 import { DEFAULT_LINES, errorResult, okResult, taskView } from './views.js'
 
 export const RUN_TOOL = 'sirus_run_task'
+
+/** An agent over MCP may only make a task ask more: the looser modes stay the owner's to choose. */
+export const McpPermissionModeSchema = z.enum(['ask', 'smart', 'plan'], {
+  error: 'permissionMode must be ask, smart or plan. Only the owner can pick edits or auto.',
+})
 
 export const RunTaskArgsSchema = z.strictObject({
   prompt: z.string().trim().min(1).describe('What you want SIRUS to do, in plain words.'),
@@ -19,8 +23,8 @@ export const RunTaskArgsSchema = z.strictObject({
   model: z.string().min(1).optional().describe('An installed model name; see sirus_models.'),
   numCtx: z.number().int().min(512).optional().describe('Context size in tokens.'),
   projectId: z.string().min(1).optional().describe('A project id from sirus_list_projects.'),
-  permissionMode: PermissionModeSchema.optional().describe(
-    "How much SIRUS asks first: ask (everything), smart (changes; the default), edits (also runs file changes in the project), plan (changes nothing, replies with a plan) or auto (asks only about what no mode may lift). Unset uses the owner's default.",
+  permissionMode: McpPermissionModeSchema.optional().describe(
+    "How much SIRUS asks first, tighten only: ask (everything), smart (changes ask; the default) or plan (changes nothing, replies with a plan). The looser modes edits and auto are not available here; only the owner can pick them. Unset uses the owner's default.",
   ),
   mode: TaskModeSchema.optional().describe(
     'blocking (default): the call waits and streams progress. poll: returns a task id at once. ' +

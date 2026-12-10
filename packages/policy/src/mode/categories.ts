@@ -40,7 +40,12 @@ const BY_NAME: Readonly<Record<string, CallCategory>> = {
   computer_snapshot: 'computer-read',
   computer_look: 'computer-read',
   look_at_screen: 'computer-read',
+  // Built-in tools with no effect on anything. Harmless is an allowlist: an unknown tool is not.
   computer_wait: 'harmless',
+  get_time: 'harmless',
+  calculate: 'harmless',
+  delegate: 'harmless',
+  session_lookup: 'harmless',
 }
 
 const CHANGING = new Set(['write', 'delete', 'move', 'copy', 'permissions'])
@@ -55,17 +60,17 @@ function changesFiles(parts: readonly Part[]): boolean {
   return parts.some((part) => part.effects.some((effect) => CHANGING.has(effect.kind)))
 }
 
-function categoryOf(name: string, sideEffects: SideEffects, parts: readonly Part[]): CallCategory {
+function categoryOf(name: string, parts: readonly Part[]): CallCategory {
   const known = BY_NAME[name]
   if (known !== undefined) return known
   if (name.startsWith('computer_')) return 'computer'
   if (changesFiles(parts)) return 'file-change'
-  return sideEffects === 'none' ? 'harmless' : 'other'
+  return 'other'
 }
 
-/** Whether a part reads a secret, changes anything outside the project, or could not be read. */
+/** Whether a part was asked about by the user's own rule, reads a secret, changes anything outside the project, or could not be read. */
 function isGuardedPart(part: Part): boolean {
-  if (part.sensitive) return true
+  if (part.sensitive || part.askedByRule === true) return true
   if (part.tier === 'confirm' && !part.liftable) return true
   return part.effects.some(
     (effect) =>
@@ -80,8 +85,8 @@ function isGuardedPart(part: Part): boolean {
  */
 export function classifyCall(
   name: string,
-  sideEffects: SideEffects,
+  _sideEffects: SideEffects,
   parts: readonly Part[],
 ): Classified {
-  return { category: categoryOf(name, sideEffects, parts), guarded: parts.some(isGuardedPart) }
+  return { category: categoryOf(name, parts), guarded: parts.some(isGuardedPart) }
 }

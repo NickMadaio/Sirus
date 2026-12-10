@@ -93,4 +93,6 @@ export interface Part extends Finding {
   readonly text: string
   /** Absolute paths it touches, for path rules. */
   readonly paths: readonly string[]
+  /** A confirm rule the user (or their project) wrote asked about this; no permission mode lifts it. */
+  readonly askedByRule?: boolean
 }

@@ -56,9 +56,16 @@ describe('classifyCall, by tool name', () => {
     expect(classifyCall(name, sideEffects, [part()]).category).toBe(category)
   })
 
-  it('treats an unknown tool with no side effects as harmless', () => {
-    expect(classifyCall('mystery', 'none', []).category).toBe('harmless')
+  it('treats an unknown tool as other even when it claims no side effects', () => {
+    expect(classifyCall('mystery', 'none', []).category).toBe('other')
   })
+
+  it.each(['get_time', 'calculate', 'delegate', 'session_lookup', 'computer_wait'])(
+    'keeps %s harmless',
+    (name) => {
+      expect(classifyCall(name, 'none', []).category).toBe('harmless')
+    },
+  )
 
   it('treats an unknown tool that touches things as other', () => {
     expect(classifyCall('mystery', 'external', []).category).toBe('other')
@@ -104,5 +111,11 @@ describe('classifyCall, guarded', () => {
   it('is guarded by a call the gate could not read and no rule may lift', () => {
     const unreadable = part({ tier: 'confirm', liftable: false })
     expect(classifyCall('run_shell', 'local', [unreadable]).guarded).toBe(true)
+  })
+})
+
+describe('classifyCall, asks the user wrote', () => {
+  it('is guarded by a part a confirm rule asked about', () => {
+    expect(classifyCall('write_file', 'local', [part({ askedByRule: true })]).guarded).toBe(true)
   })
 })
