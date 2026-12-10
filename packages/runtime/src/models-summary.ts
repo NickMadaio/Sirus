@@ -30,7 +30,7 @@ export interface ModelSummary {
   readonly ownedBySirus: boolean
   readonly profile: ProfileSummary | null
   /** What loading it would take and whether that fits now; null when it is loaded or unknown. */
-  readonly loadFit: { readonly needsBytes: number; readonly fits: boolean } | null
+  readonly loadFit?: { readonly needsBytes: number; readonly fits: boolean } | null
 }
 
 /** The memory picture a summary needs to say whether each unloaded model would fit. */
