@@ -189,6 +189,18 @@ describe('the cold-model question', () => {
     expect(checkTurnStream(events)).toEqual([])
     expect(events[2]).toMatchObject({ type: 'progress.note', text: 'Not using big:27b: too big.' })
   })
+
+  it('opens with the routing line, marked as such, before the other notes', async () => {
+    const { run } = scriptedRun([ending('answered')])
+    const first = attemptOf('small:4b')
+    const routeNote = 'Routed by tev1:0.8b → chat on small:4b (82%)'
+    const events = await collect(
+      runRouted(plan({ first, routeNote, notes: ['Another note.'] }), run),
+    )
+    expect(checkTurnStream(events)).toEqual([])
+    expect(events[2]).toMatchObject({ type: 'progress.note', text: routeNote, routing: true })
+    expect(events[3]).toMatchObject({ type: 'progress.note', text: 'Another note.' })
+  })
 })
 
 describe('escalation', () => {

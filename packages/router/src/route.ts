@@ -13,7 +13,7 @@ export interface RouteInput {
   readonly signal?: AbortSignal
 }
 
-export type RouteSource = 'table' | 'router'
+export type RouteSource = 'table' | 'router' | 'decision'
 
 export interface RoutedDecision extends RouteDecision {
   readonly source: RouteSource

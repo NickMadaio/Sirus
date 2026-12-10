@@ -66,6 +66,21 @@ export const SirusCoreConfigSchema = z.strictObject({
   rules: z.unknown().optional(),
   /** Which installed model fills each router role (small, standard, large, coder, vision). */
   roles: RoleAssignmentsSchema.optional(),
+  /**
+   * The decision model that routes in orchestrator mode (Ollama only). Where it is absent, or
+   * not installed, the rule router decides alone.
+   */
+  decision: z
+    .strictObject({
+      model: z.string().min(1),
+      /** An answer under this confidence is ignored. */
+      minConfidence: z.number().min(0).max(1).default(0.55),
+      /** The call's budget in milliseconds; over it, the rules decide. */
+      timeoutMs: z.number().int().min(100).max(30_000).default(1500),
+      /** Ask twice with the options reversed and average, because these models favour the first. */
+      shuffle: z.boolean().default(true),
+    })
+    .optional(),
   /** Social search: X (Twitter) stays off unless the user turns it on. */
   social: z.strictObject({ x: z.boolean().default(false) }).optional(),
   /** The user's changes to the router's policy table (validated by the router package). */

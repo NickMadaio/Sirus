@@ -47,6 +47,8 @@ export interface RoutedPlan {
   readonly first: Attempt
   /** Progress notes shown before the run starts (why a model was not used). */
   readonly notes?: readonly string[]
+  /** The line saying how the turn was routed by the decision model, shown before the notes. */
+  readonly routeNote?: string
   /** Asked before the first run, when the chosen model is not loaded. */
   readonly cold?: Offer
   /**
@@ -217,6 +219,9 @@ function* opening(ctx: Ctx): Generator<TurnEvent> {
     ...(input.userSkill === undefined ? {} : { userSkill: input.userSkill }),
   })
   yield ctx.stamp({ type: 'turn.state', state: 'working' })
+  if (ctx.plan.routeNote !== undefined) {
+    yield ctx.stamp({ type: 'progress.note', text: ctx.plan.routeNote, routing: true })
+  }
   for (const text of ctx.plan.notes ?? []) yield note(ctx, text)
 }
 
@@ -267,7 +272,8 @@ export async function* runRouted(plan: RoutedPlan, run: RunTurn): AsyncGenerator
     ...(first.input.parentId === undefined ? {} : { parentId: first.input.parentId }),
   })
   const ctx: Ctx = { plan, run, stamp }
-  const opened = plan.cold !== undefined || (plan.notes?.length ?? 0) > 0
+  const opened =
+    plan.cold !== undefined || plan.routeNote !== undefined || (plan.notes?.length ?? 0) > 0
   let attempt = first
   if (opened) yield* opening(ctx)
   if (plan.cold !== undefined) {

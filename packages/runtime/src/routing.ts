@@ -13,7 +13,10 @@ import {
   type RoutedDecision,
   type RouterModel,
 } from '@sirus/router'
+import { isDecisionModel } from '@sirus/decision'
 import type { Skill } from './config.js'
+import type { DecisionRecord, DecisionRoutingDeps } from './decision-routing.js'
+import { decisionFor, settle, settledAlone } from './decision-step.js'
 import type { RosterCache } from './roster-cache.js'
 
 /** What is installed and what is in memory, read once per turn. */
@@ -43,6 +46,8 @@ export interface RoutingDeps {
   readonly screenAvailable?: boolean
   /** The apps on this Mac, so a request to operate one of them reaches the computer skill. */
   readonly installedApps?: { names(): Promise<readonly string[]> }
+  /** The decision model that routes in orchestrator mode. Absent: the rules decide alone. */
+  readonly decision?: DecisionRoutingDeps | undefined
 }
 
 export interface DecideInput {
@@ -58,6 +63,10 @@ export interface Routed {
   readonly decision: RoutedDecision
   /** The models, when orchestrator mode read them. */
   readonly view: ModelView | undefined
+  /** What the decision model settled, when it was asked and sure of something. */
+  readonly picked?: DecisionRecord | undefined
+  /** The decision model said to keep the model that would run anyway. */
+  readonly stay?: boolean
 }
 
 /** Whether `dir` or a folder above it holds a `.git`. */
@@ -77,6 +86,8 @@ export interface Routing {
   /** The small model that is already loaded, at its own context and keep-alive; else none. */
   routerModel(view: ModelView): RouterModel | undefined
   decide(input: DecideInput): Promise<Routed>
+  /** Whether the decision model is configured and installed (so orchestrating can default on). */
+  decisionReady(signal?: AbortSignal): Promise<boolean>
 }
 
 /** Models that chat; an embedding model is never a candidate. Remembered by digest. */
@@ -165,7 +176,10 @@ export function createRouting(deps: RoutingDeps): Routing {
       provider.loadedModels(signal),
     ])
     const flags = await Promise.all(all.map((info) => isChat(info, signal)))
-    const roster = all.filter((_, index) => flags[index] === true)
+    // A decision model answers questions; it is never a model to chat with.
+    const roster = all.filter(
+      (info, index) => flags[index] === true && !isDecisionModel(info.name, deps.decision?.model),
+    )
     const entries = await Promise.all(
       roster.map(async (info) => {
         const stored = await deps.profiles.readFresh({
@@ -176,7 +190,10 @@ export function createRouting(deps: RoutingDeps): Routing {
         return stored === undefined ? [] : ([[info.name, stored]] as const)
       }),
     )
-    const loaded = provider.kind === 'ollama' ? resident : []
+    const loaded =
+      provider.kind === 'ollama'
+        ? resident.filter((model) => !isDecisionModel(model.name, deps.decision?.model))
+        : []
     return { roster, loaded, profiles: new Map(entries.flat()) }
   }
   async function decide(input: DecideInput): Promise<Routed> {
@@ -191,13 +208,29 @@ export function createRouting(deps: RoutingDeps): Routing {
     })
     if (!input.orchestrator) return { decision: await route({ features, table }), view: undefined }
     const models = await view(input.signal).catch(() => undefined)
-    const router = models === undefined ? undefined : routerModelFrom(models, deps)
-    const asked = await route({ features, table, router, signal: input.signal })
+    const record = await decisionFor({
+      deps: deps.decision,
+      view: models,
+      features,
+      computerOn: !computerOff,
+      signal: input.signal,
+    })
+    const router =
+      models === undefined || settledAlone(record) ? undefined : routerModelFrom(models, deps)
+    const asked = settle(await route({ features, table, router, signal: input.signal }), record)
     // A router model may name the computer skill although it cannot run: use the table instead.
-    const strayed =
-      asked.skill === 'computer' && explicit === undefined && deps.computerAvailable === false
+    const strayed = asked.skill === 'computer' && explicit === undefined && computerOff
     const decision = strayed ? await route({ features, table }) : asked
-    return { decision, view: models }
+    const kept = strayed ? undefined : record
+    return { decision, view: models, picked: kept, stay: kept?.stay === true }
+  }
+  async function decisionReady(signal?: AbortSignal): Promise<boolean> {
+    const wanted = deps.decision?.model
+    if (wanted === undefined) return false
+    const all = await (deps.roster === undefined
+      ? deps.provider.listModels(signal)
+      : deps.roster.list())
+    return all.some((info) => info.name === wanted)
   }
   return {
     table,
@@ -206,5 +239,6 @@ export function createRouting(deps: RoutingDeps): Routing {
     view,
     routerModel: (models) => routerModelFrom(models, deps),
     decide,
+    decisionReady: (signal) => decisionReady(signal).catch(() => false),
   }
 }

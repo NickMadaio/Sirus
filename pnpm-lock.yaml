@@ -468,6 +468,9 @@ importers:
       '@sirus/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@sirus/decision':
+        specifier: workspace:*
+        version: link:../decision
       '@sirus/loop':
         specifier: workspace:*
         version: link:../loop

@@ -156,7 +156,8 @@ export async function selectTarget(input: SelectInput): Promise<Selection> {
   const { routed, base } = input
   const none = { target: base, cold: undefined, notes: [] }
   const view = routed.view
-  if (view === undefined) return none
+  // No view, or the decision model said to keep the model that would run anyway.
+  if (view === undefined || routed.stay === true) return none
   const role = routed.decision.role
   const pick = pickModel({
     role,

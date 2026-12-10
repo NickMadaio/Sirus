@@ -32,6 +32,7 @@ import {
 import { trackOwnership } from './owned-provider.js'
 import { createRosterCache, forgetMissing } from './roster-cache.js'
 import { appFolders, createInstalledApps } from './installed-apps.js'
+import { decisionDeps } from './decision-wiring.js'
 import { createRouting } from './routing.js'
 import { createSessionNotes } from './session-memory.js'
 import {
@@ -207,6 +208,7 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
     keepAliveSeconds: config.keepAliveSeconds,
     roles: config.roles,
     policy: config.routerPolicy,
+    decision: decisionDeps(config, deps.fetch),
     computerAvailable: assembly.kit.computer.availability.available,
     screenAvailable: assembly.kit.computer.screenAvailability.available,
     installedApps: createInstalledApps({
