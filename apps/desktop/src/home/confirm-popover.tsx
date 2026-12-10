@@ -12,7 +12,8 @@ interface Props {
   /** Shown under the body, announced at once: the last attempt failed. */
   readonly error?: string | undefined
   readonly onConfirm: () => void
-  readonly onCancel: () => void
+  /** `restoreFocus` is false when the user clicked or tabbed elsewhere: focus is already going there. */
+  readonly onCancel: (restoreFocus?: boolean) => void
 }
 
 /**
@@ -30,7 +31,7 @@ export function ConfirmPopover(props: Props) {
     cancel.current?.focus()
     const outside = (event: Event): void => {
       if (event.target instanceof Node && root.current?.contains(event.target) !== true) {
-        onCancel()
+        onCancel(false)
       }
     }
     document.addEventListener('pointerdown', outside)
@@ -51,11 +52,11 @@ export function ConfirmPopover(props: Props) {
         if (event.key !== 'Escape') return
         event.stopPropagation()
         event.preventDefault()
-        onCancel()
+        onCancel(true)
       }}
       onFocusOut={(event) => {
         const next = event.relatedTarget
-        if (next instanceof Node && root.current?.contains(next) !== true) onCancel()
+        if (next instanceof Node && root.current?.contains(next) !== true) onCancel(false)
       }}
     >
       <p class="confirm-title" id={titleId}>
@@ -70,7 +71,14 @@ export function ConfirmPopover(props: Props) {
         </p>
       )}
       <div class="confirm-actions">
-        <button type="button" class="pill pill-quiet" ref={cancel} onClick={onCancel}>
+        <button
+          type="button"
+          class="pill pill-quiet"
+          ref={cancel}
+          onClick={() => {
+            onCancel(true)
+          }}
+        >
           {props.cancelLabel ?? 'Cancel'}
         </button>
         <button

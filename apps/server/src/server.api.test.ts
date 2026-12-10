@@ -123,6 +123,31 @@ describe('read routes', () => {
     ])
   })
 
+  it("passes the user's confirmation to the core, and only when it was given", async () => {
+    await t.client.unloadModel('qwen', true)
+    await t.client.unloadModel('qwen', false)
+    expect(t.core.calls().filter((c) => c.method === 'unloadModel')).toEqual([
+      { method: 'unloadModel', args: ['qwen', { confirmed: true }] },
+      { method: 'unloadModel', args: ['qwen'] },
+    ])
+    const bad = await t.request('/api/models/unload', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: 'qwen', confirmed: 'yes' }),
+    })
+    expect(bad.status).toBe(400)
+  })
+
+  it('answers 409 needs_confirm when the core wants the user to confirm', async () => {
+    t.core.setUnloadError(
+      new SirusError('validation', 'Another app loaded qwen. Confirm to unload it.', {
+        details: { conflict: true, needsConfirm: true },
+      }),
+    )
+    const refused = await t.client.unloadModel('qwen').catch((error: unknown) => error)
+    expect(refused).toMatchObject({ status: 409, code: 'needs_confirm' })
+  })
+
   it('answers 409 when the core refuses to unload, and 400 for a bad body', async () => {
     t.core.setUnloadError(
       new SirusError('validation', 'SIRUS did not load qwen, so it will not unload it.', {

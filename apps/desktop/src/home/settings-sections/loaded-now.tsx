@@ -1,7 +1,9 @@
 import type { MemoryModel, ModelSummary } from '@sirus/app-api'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { formatBytes, formatContext } from '../../state/selectors.js'
-import { canUnload, fitHint, ownerLabel } from '../memory-view.js'
+import { fitHint, orderLoaded, ownerLabel } from '../memory-view.js'
+import { failureText, isNeedsConfirm } from '../../state/unload-result.js'
+import { useUnloadFlow, type UnloadFlow } from '../use-unload-flow.js'
 import { SettingsCard } from '../settings-parts.js'
 import { MemoryBar } from './memory-bar.js'
 import type { ModelsApi } from './types.js'
@@ -21,14 +23,20 @@ interface Busy {
 function LoadedRow({
   model,
   busy,
-  onUnload,
+  flow,
 }: {
   readonly model: MemoryModel
   readonly busy: boolean
-  readonly onUnload: () => void
+  readonly flow: UnloadFlow
 }) {
+  const owned = model.owner === 'sirus'
   return (
-    <li class="ld-row">
+    <li
+      class="ld-row"
+      onContextMenu={(event) => {
+        flow.openMenu(event, model.name, owned)
+      }}
+    >
       <span class="led led-on" aria-hidden="true" />
       <span class="ld-main">
         <strong>{model.name}</strong>
@@ -38,11 +46,20 @@ function LoadedRow({
           <span class={`ld-owner ld-owner-${model.owner}`}>{ownerLabel(model.owner)}</span>
         </span>
       </span>
-      {canUnload(model.owner) && (
-        <button type="button" class="pill pill-quiet" disabled={busy} onClick={onUnload}>
-          {busy ? 'Unloading…' : 'Unload'}
-        </button>
-      )}
+      <button
+        type="button"
+        class="pill pill-quiet"
+        disabled={busy}
+        onClick={(event) => {
+          flow.request({
+            names: [model.name],
+            allOwned: owned,
+            at: flow.pointOf(event.currentTarget),
+          })
+        }}
+      >
+        {busy ? 'Unloading…' : 'Unload'}
+      </button>
     </li>
   )
 }
@@ -80,7 +97,7 @@ function InstalledRow({
 
 /**
  * What is in memory now and what SIRUS could load: a memory bar, the loaded models with who
- * loaded them (Unload only for SIRUS's own), and the installed ones with a Load button. A model
+ * loaded them (Unload on each; another app's asks first), and the installed ones with a Load button. A model
  * that would not fit says so instead of offering to load.
  */
 export function LoadedNow({ api, models }: Props) {
@@ -99,35 +116,52 @@ export function LoadedNow({ api, models }: Props) {
     }
   }, [])
 
-  const run = async (name: string, action: 'load' | 'unload'): Promise<void> => {
-    setBusy({ name, action })
-    setProblem(null)
-    const failure = await (action === 'load' ? api.load(name) : api.unload(name))
-    setProblem(failure)
+  // A ref, not the state: a second click in the same tick must not start a second action.
+  const working = useRef(false)
+  const flow = useUnloadFlow((names, confirmed) => void unloadMany(names, confirmed), {
+    busy: busy !== null,
+  })
+
+  const finish = async (): Promise<void> => {
     // Ask again so the list shows what is really in memory now.
     await api.refresh()
+    working.current = false
     setBusy(null)
   }
-  // Every model SIRUS loaded, one after another; another app's models are never in the list.
-  const unloadAll = async (names: readonly string[]): Promise<void> => {
+  const run = async (name: string, action: 'load' | 'unload', confirmed = false): Promise<void> => {
+    if (working.current) return
+    working.current = true
+    setBusy({ name, action })
+    setProblem(null)
+    const result = await (action === 'load' ? api.load(name) : api.unload(name, confirmed))
+    // Another app loaded it after the list was drawn: ask, instead of failing.
+    if (isNeedsConfirm(result)) flow.reask(name)
+    setProblem(isNeedsConfirm(result) ? null : result)
+    await finish()
+  }
+  // The named models, one after another. `confirmed` is the user's yes for another app's.
+  const unloadMany = async (names: readonly string[], confirmed: boolean): Promise<void> => {
+    if (names.length === 1 && names[0] !== undefined) return run(names[0], 'unload', confirmed)
+    if (working.current) return
+    working.current = true
     setBusy({ name: '', action: 'unload-all' })
     setProblem(null)
     const failures: string[] = []
     for (const name of names) {
-      const failure = await api.unload(name)
+      const failure = failureText(await api.unload(name, confirmed))
       if (failure !== null) failures.push(`${name}: ${failure}`)
     }
     setProblem(failures.length === 0 ? null : failures.join(' '))
-    await api.refresh()
-    setBusy(null)
+    await finish()
   }
   const { memory } = api
-  const mine = (memory?.loaded ?? []).filter((model) => canUnload(model.owner))
+  const loaded = orderLoaded(memory?.loaded ?? [])
+  const mine = loaded.filter((model) => model.owner === 'sirus')
   const idle = models.filter((model) => !model.loaded && !model.capabilities.embedding)
   return (
     <SettingsCard
       title="Loaded now"
-      blurb="Models in memory. SIRUS only unloads the ones it loaded itself."
+      blurb="Models in memory. Unload any of them, by the button or a right-click. SIRUS asks first for one another app loaded."
     >
       {memory === null ? (
         <p class="s-blurb">Checking memory…</p>
@@ -138,26 +172,47 @@ export function LoadedNow({ api, models }: Props) {
             <p class="s-blurb">Nothing is loaded right now.</p>
           ) : (
             <ul class="ld-list" aria-label="Loaded models">
-              {memory.loaded.map((model) => (
+              {loaded.map((model) => (
                 <LoadedRow
                   key={model.name}
                   model={model}
                   busy={busy?.name === model.name}
-                  onUnload={() => void run(model.name, 'unload')}
+                  flow={flow}
                 />
               ))}
             </ul>
           )}
-          {mine.length > 0 && (
-            <button
-              type="button"
-              class="pill pill-quiet"
-              disabled={busy !== null}
-              onClick={() => void unloadAll(mine.map((model) => model.name))}
-            >
-              {busy?.action === 'unload-all' ? 'Unloading…' : 'Unload all SIRUS models'}
-            </button>
-          )}
+          <div class="ld-bulk">
+            {mine.length > 0 && (
+              <button
+                type="button"
+                class="pill pill-quiet"
+                disabled={busy !== null}
+                onClick={() => {
+                  flow.request({ names: mine.map((model) => model.name), allOwned: true })
+                }}
+              >
+                {busy?.action === 'unload-all' ? 'Unloading…' : 'Unload all SIRUS models'}
+              </button>
+            )}
+            {loaded.length > mine.length && (
+              <button
+                type="button"
+                class="pill pill-quiet"
+                disabled={busy !== null}
+                onClick={(event) => {
+                  flow.request({
+                    names: loaded.map((model) => model.name),
+                    allOwned: false,
+                    every: true,
+                    at: flow.pointOf(event.currentTarget),
+                  })
+                }}
+              >
+                Unload every model
+              </button>
+            )}
+          </div>
         </>
       )}
       {problem !== null && (
@@ -180,6 +235,7 @@ export function LoadedNow({ api, models }: Props) {
           </ul>
         </>
       )}
+      {flow.view}
     </SettingsCard>
   )
 }

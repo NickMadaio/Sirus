@@ -145,10 +145,82 @@ describe('unloadModel', () => {
     await t.core.models()
     await expect(t.core.unloadModel('theirs:70b')).rejects.toMatchObject({
       code: 'validation',
-      details: { conflict: true },
-      message: expect.stringContaining('did not load') as unknown,
+      message: expect.stringContaining('Another app loaded') as unknown,
+      details: { conflict: true, needsConfirm: true },
     })
     expect(t.unload).not.toHaveBeenCalled()
+  })
+
+  it("unloads another app's model only when the user confirmed it", async () => {
+    const t = await setup({ loaded: [loadedModel('theirs:70b', 8192), loadedModel('x:1b', 4096)] })
+    await t.core.models()
+    await t.core.unloadModel('theirs:70b', { confirmed: true })
+    expect(t.unload.mock.calls).toEqual([['theirs:70b']])
+    expect(t.state.loaded.map((model) => model.name)).toEqual(['x:1b'])
+  })
+
+  it('still refuses a confirmed unload while a turn is running', async () => {
+    const t = await setup({
+      loaded: [loadedModel('theirs:70b', 8192)],
+      allowColdLoad: true,
+      script: ['hang'],
+    })
+    const session = await t.core.sessions.create()
+    const turn = await t.core.startTurn(session.id, { text: 'hi', model: 'm:4b' })
+    await expect(t.core.unloadModel('theirs:70b', { confirmed: true })).rejects.toThrow(
+      /still running/,
+    )
+    expect(t.unload).not.toHaveBeenCalled()
+    t.core.cancel(turn.turnId)
+    await collect(turn.events)
+    await turn.done
+  })
+
+  it('refuses a confirmed unload of a model that is not loaded', async () => {
+    const t = await setup({ loaded: [] })
+    await expect(t.core.unloadModel('m:4b', { confirmed: true })).rejects.toThrow(/not loaded/)
+    expect(t.unload).not.toHaveBeenCalled()
+  })
+
+  it("never unloads another app's model on its own: a turn, a load, a warm-up or models()", async () => {
+    const t = await setup({
+      loaded: [loadedModel('theirs:70b', 8192), loadedModel('theirs:9b', 8192)],
+      allowColdLoad: true,
+    })
+    await t.core.models()
+    await runTurn(t.core)
+    await t.core.loadModel('m:4b').catch(() => undefined)
+    await t.core.memoryStatus()
+    await t.core.models()
+    expect(t.unload).not.toHaveBeenCalled()
+    expect(t.state.loaded.map((model) => model.name)).toEqual(
+      expect.arrayContaining(['theirs:70b', 'theirs:9b']),
+    )
+  })
+
+  it('holds the model while it unloads: a turn that starts meanwhile is refused, then allowed', async () => {
+    const t = await setup({ loaded: [], allowColdLoad: true })
+    await runTurn(t.core)
+    await t.core.models()
+    let finish: () => void = () => undefined
+    t.unload.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve
+        }),
+    )
+    const pending = t.core.unloadModel('m:4b')
+    await vi.waitFor(() => {
+      expect(t.unload).toHaveBeenCalledTimes(1)
+    })
+    const session = await t.core.sessions.create()
+    await expect(t.core.startTurn(session.id, { text: 'hi', model: 'm:4b' })).rejects.toThrow(
+      /being unloaded/,
+    )
+    finish()
+    await pending
+    const turn = await t.core.startTurn(session.id, { text: 'hi', model: 'm:4b' })
+    await collect(turn.events)
   })
 
   it('refuses a model that is not loaded', async () => {
@@ -179,7 +251,7 @@ describe('unloadModel', () => {
       ...model,
       expiresAt: new Date(BASE + 3_600_000).toISOString(),
     }))
-    await expect(t.core.unloadModel('m:4b')).rejects.toThrow(/did not load/)
+    await expect(t.core.unloadModel('m:4b')).rejects.toThrow(/Another app loaded/)
     expect(t.unload).not.toHaveBeenCalled()
   })
 

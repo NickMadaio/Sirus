@@ -27,7 +27,7 @@ export const SEED_MODELS: readonly ModelSummary[] = [
     profile: { callMode: 'native', tier: 'standard', toolBudget: 12 },
   },
   {
-    // Loaded by another app: SIRUS shows it, never unloads it.
+    // Loaded by another app: SIRUS unloads it only after the user confirms.
     name: 'llama3.2:3b',
     sizeBytes: Math.round(2 * GIB),
     family: 'llama',

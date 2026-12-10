@@ -1,3 +1,4 @@
+import type { UnloadResult } from '../../state/unload-result.js'
 import type { OrchestratorApi } from './orchestrator.js'
 import type { SuggestedApi } from './suggested.js'
 import type { PermissionsApi } from '../../permissions/types.js'
@@ -51,8 +52,8 @@ export interface ModelsApi {
   readonly refresh: () => Promise<void>
   /** Load a model that fits. Resolves null when loaded, else why not in plain words. */
   readonly load: (model: string) => Promise<string | null>
-  /** Unload a model SIRUS loaded. Resolves null when done, else why not. */
-  readonly unload: (model: string) => Promise<string | null>
+  /** Unload a model; `confirmed` is the user's yes for one another app loaded. Null when done, else why not. */
+  readonly unload: (model: string, confirmed?: boolean) => Promise<UnloadResult>
 }
 
 /** What every settings page gets: the draft, how to change it, and what the app can do. */
