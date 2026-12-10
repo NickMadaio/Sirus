@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { contextFor } from './context.js'
 
 describe('contextFor', () => {
-  it('returns the tier defaults from Docs/05 §1', () => {
+  it('returns the tier defaults', () => {
     expect(contextFor('small', false)).toBe(32768)
     expect(contextFor('standard', false)).toBe(65536)
     expect(contextFor('large', false)).toBe(32768)

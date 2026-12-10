@@ -10,7 +10,7 @@ export const CREATED_FOLDERS = [
 
 export const AGENTS_README = `# Agents
 
-This folder holds notes written by apps that share this brain (SIRUS, ORION).
+This folder holds notes written by apps that share this brain.
 
 - Session notes live in \`Sessions/YYYY/\`. Durable facts live in \`Facts.md\`.
 - Apps append to marked blocks (\`<!-- brain:log -->\`) and edit one section at a time.

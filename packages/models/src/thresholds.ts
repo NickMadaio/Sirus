@@ -1,7 +1,7 @@
 /**
  * Thresholds and pass bars for the call-mode decision and the runtime downgrade.
- * Source: M0 spike S1 Part A (Docs/spikes/S1-toolcalling.md section 6), provisional
- * pending Part B. Two saturated data points make these floors, not calibrated cut-offs.
+ * Source: an early tool-calling spike, provisional
+ * pending a larger run. Two saturated data points make these floors, not calibrated cut-offs.
  */
 
 /** Cases in T6 and T7; the spike's pass bars are counted out of this many. */

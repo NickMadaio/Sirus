@@ -4,7 +4,7 @@
  *   pnpm --filter @sirus/computer build && node packages/computer/scripts/awareness-eval.ts
  *
  * It sends each fixture screen to an already-loaded Ollama model (one request at a time, at the
- * loaded context, never unloading anything) and writes a markdown report under Docs/evals/.
+ * loaded context, never unloading anything) and writes a markdown report (path set by SIRUS_EVAL_REPORT).
  * Settings come from the environment: SIRUS_EVAL_MODEL, SIRUS_EVAL_NUM_CTX, SIRUS_EVAL_KEEP_ALIVE,
  * SIRUS_EVAL_HOST, SIRUS_EVAL_REPORT.
  */
@@ -28,7 +28,7 @@ const NUM_CTX = Number(process.env['SIRUS_EVAL_NUM_CTX'] ?? '16384')
 const KEEP_ALIVE_OVERRIDE = process.env['SIRUS_EVAL_KEEP_ALIVE']
 /** Expiries this far out mean "kept loaded forever" (keep_alive -1). */
 const FOREVER_MS = 365 * 24 * 3600 * 1000
-const REPORT = process.env['SIRUS_EVAL_REPORT'] ?? 'Docs/evals/m9-awareness.md'
+const REPORT = process.env['SIRUS_EVAL_REPORT'] ?? 'awareness-eval-report.md'
 const BAR = 0.85
 
 const FORMAT = {

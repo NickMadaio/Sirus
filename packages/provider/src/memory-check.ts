@@ -3,7 +3,7 @@ import type { LoadedModel } from '@sirus/contracts'
 const GIB = 1024 ** 3
 const KIB = 1024
 
-/** Working memory a load needs beyond weights and KV cache (Docs/05 §1: "+ 2 GB"). */
+/** Working memory a load needs beyond weights and KV cache (a conservative "+ 2 GB"). */
 export const LOAD_OVERHEAD_BYTES = 2 * GIB
 
 /**
