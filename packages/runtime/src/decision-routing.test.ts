@@ -20,7 +20,11 @@ const context: DecisionContext = {
   loaded: [{ name: 'qwen3.5:2b', sizeBytes: 2.7e9 }] as unknown as DecisionContext['loaded'],
 }
 
-interface Pick { skill: [string, number]; model: [string, number]; clarify?: [number, number] }
+interface Pick {
+  skill: [string, number]
+  model: [string, number]
+  clarify?: [number, number]
+}
 
 function backendFor(pick: Pick, seen: DecisionRequest[] = []): DecisionBackend {
   return {

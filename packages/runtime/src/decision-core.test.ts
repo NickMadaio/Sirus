@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { details, loadedModel, modelInfo } from './testing/models.js'
 import { collect, createTestCore, say, scriptedProvider } from './testing/harness.js'
 
-interface Answers { skill: [string, number]; model: [string, number] }
+interface Answers {
+  skill: [string, number]
+  model: [string, number]
+}
 
 function decisionFetch(answers: Answers | 'fail') {
   const calls: string[] = []
@@ -13,7 +16,7 @@ function decisionFetch(answers: Answers | 'fail') {
       questions: Record<string, { criteria: Record<string, unknown> }>
     }
     const out: Record<string, unknown> = {}
-    for (const [name, [choice, confidence]] of Object.entries(answers)) {
+    for (const [name, [choice, confidence]] of Object.entries<[string, number]>(answers)) {
       const options = Object.keys(request.questions[name]?.criteria ?? {})
       out[name] = {
         type: 'choice',
