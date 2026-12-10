@@ -26,6 +26,8 @@ export interface SetupDeps {
   readonly fetch: FetchLike
   readonly env: Env
   readonly platform: NodeJS.Platform
+  /** `process.arch`. Faster Mac builds are offered only on `arm64`; absent means GGUF only. */
+  readonly arch?: string
   readonly homeDir: string
   /** SIRUS's data folder (profiles, helper, settings). */
   readonly dataDir: string

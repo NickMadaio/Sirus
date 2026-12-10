@@ -76,6 +76,13 @@ export async function buildSetupModels(
           starterSet: starterSetFor(
             deps.totalMemBytes,
             models.map((model) => model.name),
+            {
+              platform: deps.platform,
+              arch: deps.arch,
+              ollamaVersion: runtimes.find(
+                (runtime) => runtime.kind === 'ollama' && runtime.selected,
+              )?.version,
+            },
           ),
         }
       : {}),

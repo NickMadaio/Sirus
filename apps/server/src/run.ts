@@ -143,6 +143,7 @@ export async function startServer(options: RunOptions): Promise<RunningServer> {
     fetch: (url, init) => fetch(url, init),
     env,
     platform: process.platform,
+    arch: process.arch,
     homeDir: home,
     dataDir,
     totalMemBytes: totalmem(),

@@ -53,7 +53,9 @@ function printHelp(ctx: StepContext, data: SetupModels): void {
     say(style.bold(`Suggested models for ${String(data.starterSet.memoryGb)} GB of memory`))
     say(style.dim(data.starterSet.label))
     for (const model of data.starterSet.models) {
-      say(`  ${model.pullCommand}   (about ${String(model.approxGb)} GB, ${model.note})`)
+      const pick = model.pick === true ? 'SIRUS pick, ' : ''
+      say(`  ${model.pullCommand}   (${pick}about ${String(model.approxGb)} GB, ${model.note})`)
+      if (model.hint !== undefined) say(style.dim(`    ${model.hint}`))
     }
     say(style.dim(DOWNLOAD_NOTE))
   }

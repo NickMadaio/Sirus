@@ -20,3 +20,8 @@ export function fitText(model: Pick<StarterModel, 'fit'>): string {
 export function sizeText(model: Pick<StarterModel, 'approxGb'>): string {
   return `~${model.approxGb.toFixed(1)} GB`
 }
+
+/** The installed tag as the row says it: plain, or naming the other build that is there. */
+export function installedText(model: Pick<StarterModel, 'installedAs'>): string {
+  return model.installedAs === undefined ? 'Installed' : `Installed as ${model.installedAs}`
+}

@@ -71,6 +71,14 @@ export const StarterModelSchema = z.object({
   installed: z.boolean(),
   /** The command that does the same by hand. SIRUS downloads only on a click. */
   pullCommand: z.string().min(1),
+  /** One of the SIRUS picks: a small curated set, shown first. */
+  pick: z.literal(true).optional(),
+  /** Present when this is a faster Mac build (Ollama's MLX tag) offered in place of the GGUF one. */
+  build: z.enum(['mlx']).optional(),
+  /** A short line about the build this machine gets (why it is faster, or why it is not). */
+  hint: z.string().min(1).optional(),
+  /** The installed tag when it is another build of the same model (GGUF vs MLX or MTP). */
+  installedAs: z.string().min(1).optional(),
 })
 export type StarterModel = z.infer<typeof StarterModelSchema>
 

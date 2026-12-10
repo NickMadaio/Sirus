@@ -42,6 +42,7 @@ export function createProcessEnv(): CliEnv {
   return {
     vars: process.env,
     platform: process.platform,
+    arch: process.arch,
     homeDir: homedir(),
     cwd: process.cwd(),
     isTty: process.stdout.isTTY,
