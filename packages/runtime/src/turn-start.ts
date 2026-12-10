@@ -6,6 +6,7 @@ import {
   toIsoTimestamp,
   type Ask,
   type ChatMessage,
+  type RouteRecord,
   type ToolDefinition,
   type TurnEvent,
   TIER_DEFAULTS,
@@ -25,7 +26,7 @@ import { buildAttempt, type AttemptSpec } from './attempt.js'
 import type { Assembly, ScopedTools, SirusCoreDeps } from './assemble.js'
 import type { ConcreteSkill, SirusCoreConfig } from './config.js'
 import { computerHint } from './computer-hints.js'
-import { fallbackNote, routeNote } from './decision-routing.js'
+import { fallbackNote, fallbackRecord, routeNote, routeRecord } from './decision-routing.js'
 import { createDelegation } from './delegation.js'
 import { createEventFeed } from './feed.js'
 import { escalationOffer, selectTarget, type ColdOffer, type SelectInput } from './orchestration.js'
@@ -38,6 +39,7 @@ import { pumpTurn } from './pump.js'
 import type { RosterCache } from './roster-cache.js'
 import type { Routed, Routing } from './routing.js'
 import type { SessionNotes } from './session-memory.js'
+import { guardSelection, requireContext } from './context-turn.js'
 import { createUseComputerTool } from './use-computer.js'
 import { createSessionLookupTool } from './session-lookup-tool.js'
 import type { SessionRecord, SessionStore } from './session-store.js'
@@ -160,9 +162,12 @@ function offerFrom(
   offer: ColdOffer | undefined,
   attemptFor: (t: TurnTarget) => Promise<Attempt>,
   onTarget: (t: TurnTarget) => void,
+  /** Throws when the model a yes would switch to cannot hold the turn's prompt. */
+  gate: (t: TurnTarget) => void,
 ) {
   if (offer === undefined) return undefined
   const switchTo = (target: TurnTarget): Promise<Attempt> => {
+    gate(target)
     onTarget(target)
     return attemptFor(target)
   }
@@ -179,6 +184,8 @@ interface SetupExtras {
   readonly side: SideChannel
   readonly tools: readonly ToolDefinition[]
   readonly refit: (target: TurnTarget) => Promise<readonly ChatMessage[]>
+  /** The least window a model must have to take the turn over (its history can be refitted). */
+  readonly requireWindow: (target: TurnTarget) => void
 }
 
 interface TurnSetup {
@@ -238,10 +245,13 @@ function setupAttempts(
       },
       target,
     )
-  const cold = offerFrom(selection.cold, attemptFor, onTarget)
+  const cold = offerFrom(selection.cold, attemptFor, onTarget, extra.requireWindow)
   const coldPart = cold === undefined ? {} : { cold }
   // A plain turn has no plan, unless its model has to be loaded first: that is asked as a question.
-  if (!orchestrator && cold === undefined) return { plan: undefined, first }
+  // (A note to show, such as a switch to a model with more room, also needs the plan.)
+  if (!orchestrator && cold === undefined && selection.notes.length === 0) {
+    return { plan: undefined, first }
+  }
   const escalateFor: NonNullable<RoutedPlan['escalate']> = async (verdict, struggled, context) => {
     assembly.trace.write({
       ts: toIsoTimestamp(assembly.clock.now()),
@@ -254,7 +264,7 @@ function setupAttempts(
       struggled.input.model.name,
       context.sideEffectCalls,
     ).catch(() => undefined)
-    return offerFrom(offer, attemptFor, onTarget)
+    return offerFrom(offer, attemptFor, onTarget, extra.requireWindow)
   }
   const plan: RoutedPlan = {
     first,
@@ -272,10 +282,23 @@ function setupAttempts(
 }
 
 /** Who routed the turn: the decision model, or the rules and why the model did not. */
-function routeLine(routed: Routed, target: string): { readonly routeNote?: string } {
+function routeLine(
+  routed: Routed,
+  target: string,
+): { readonly routeNote?: string; readonly route?: RouteRecord } {
   const { picked, fallback, decision } = routed
-  if (picked !== undefined) return { routeNote: routeNote(picked, target) }
-  if (fallback !== undefined) return { routeNote: fallbackNote(decision.skill, fallback) }
+  if (picked !== undefined) {
+    return {
+      routeNote: routeNote(picked, target),
+      route: routeRecord(picked, decision.skill, target),
+    }
+  }
+  if (fallback !== undefined) {
+    return {
+      routeNote: fallbackNote(decision.skill, fallback),
+      route: fallbackRecord(decision.skill, fallback, target),
+    }
+  }
   return {}
 }
 
@@ -633,21 +656,47 @@ async function prepare(
     }
     return (await compactJob(ctx, { ...job, session: again, target }, false)).history
   }
+  // The window must hold the prompt and a reply before anything is sent (see `guardSelection`).
+  const parts = {
+    pinnedTokens: compacted.pinnedTokens,
+    history: compacted.history,
+    text: options.text,
+  }
+  // A model a yes switches to gets its history refitted, so only the fixed part must fit.
+  const fixed = { ...parts, history: [] }
+  const guarded = await guardSelection(
+    {
+      provider: ctx.assembly.provider,
+      select: chosen.select,
+      ownership: ctx.ownership,
+      roster: ctx.roster,
+      loader: ctx.loader,
+      totalMemBytes: ctx.assembly.totalMemBytes,
+      availableMemBytes: ctx.assembly.availableMemBytes,
+      nextQuestionId: () => ctx.assembly.idGen.next('question'),
+    },
+    chosen.selection,
+    parts,
+  )
+  const fitted: Chosen = { ...chosen, selection: guarded }
   const setup = setupAttempts(
     ctx,
     { ...spec, history: compacted.history },
     computerTools,
-    chosen.select,
-    chosen.selection,
+    fitted.select,
+    fitted.selection,
     orchestrator,
     {
       side,
       tools: [...lookupTools(ctx, session, compacted), ...memory, ...skills.tools],
       refit,
+      requireWindow: (target) => {
+        requireContext(target, fixed)
+      },
     },
   )
-  traceRoute(ctx, turnId, chosen, orchestrator)
-  return { chosen, skill, orchestrator, side, compacted, text: options.text, ...setup }
+  traceRoute(ctx, turnId, fitted, orchestrator)
+  return { chosen: fitted, skill, orchestrator, side, compacted, text: options.text, ...setup }
 }
 
 /** Start one turn: register it, route it, pick its model, and run it into the session. */

@@ -1,5 +1,6 @@
 import { AskCard } from '../approval/AskCard.js'
 import { PlanStrip } from '../home/PlanStrip.js'
+import { RouteChip } from '../home/RouteChip.js'
 import { latestNotes } from '../state/selectors.js'
 import type { Store } from '../state/store.js'
 import type { TurnView } from '../state/turn-view.js'
@@ -24,6 +25,7 @@ export function BarAnswer({ turn, store, sessionId, onOpenInApp }: Props) {
   return (
     <div class="bar-answer">
       <div class="bar-answer-scroll">
+        <RouteChip view={turn} />
         <PlanStrip view={turn} />
         <ToolProgress items={toolItems(turn.timeline)} />
         {isWaiting(turn) && <Thinking />}

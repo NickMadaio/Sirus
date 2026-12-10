@@ -109,10 +109,11 @@ describe('the cold-model question', () => {
     expect(modelsRun(calls())).toEqual(['big:27b'])
   })
 
-  it('names the model that runs after a yes', async () => {
+  it('names the model that runs after a yes, in the note and as the turn model', async () => {
     const { run } = scriptedRun([ending('answered')])
     const events = await collect(runRouted(coldPlan(choose('load')), run))
-    expect(events.some((e) => e.type === 'progress.note' && e.text === 'Using big:27b.')).toBe(true)
+    const using = events.find((e) => e.type === 'progress.note' && e.text === 'Using big:27b.')
+    expect(using).toMatchObject({ model: { name: 'big:27b' } })
   })
 
   it('treats an answer by "pick for me", or a broken answer, as a no', async () => {
@@ -200,6 +201,15 @@ describe('the cold-model question', () => {
     expect(checkTurnStream(events)).toEqual([])
     expect(events[2]).toMatchObject({ type: 'progress.note', text: routeNote, routing: true })
     expect(events[3]).toMatchObject({ type: 'progress.note', text: 'Another note.' })
+  })
+
+  it('carries the structured route on the routing line, for the chip', async () => {
+    const { run } = scriptedRun([ending('answered')])
+    const route = { by: 'rules', skill: 'chat', model: 'small:4b', reason: 'warming up' } as const
+    const events = await collect(
+      runRouted(plan({ first: attemptOf('small:4b'), routeNote: 'Rules picked chat', route }), run),
+    )
+    expect(events[2]).toMatchObject({ type: 'progress.note', routing: true, route })
   })
 })
 

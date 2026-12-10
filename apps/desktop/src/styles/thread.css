@@ -124,6 +124,17 @@
   color: rgb(var(--star-rgb));
 }
 
+/* Who routed the turn and where it went: a small chip above the work. */
+.route-chip {
+  display: inline-block;
+  margin: 0 0 10px;
+  padding: 2px 8px;
+  border-radius: var(--r-m);
+  font: 500 11px/1.4 var(--font-mono);
+  color: var(--text-dim);
+  border: 1px solid var(--line);
+}
+
 /* Plan strip */
 .plan {
   margin-bottom: 14px;

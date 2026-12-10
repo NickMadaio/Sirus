@@ -50,6 +50,8 @@ export interface ProviderOptions {
   readonly models?: readonly ModelInfo[]
   readonly loaded?: readonly LoadedModel[]
   readonly unreachable?: boolean
+  /** What a model was trained for, by name (a model not named has plenty). */
+  readonly maxContexts?: Readonly<Record<string, number>>
 }
 
 export function scriptedProvider(options: ProviderOptions): ScriptedProvider {
@@ -85,7 +87,15 @@ export function scriptedProvider(options: ProviderOptions): ScriptedProvider {
     requests: () => seen,
     listModels: () => guard(options.models ?? [modelInfo('m:4b')]),
     loadedModels: () => guard(options.loaded ?? [loadedModel('m:4b', 16384)]),
-    showModel: (name) => guard(details(name)),
+    showModel: (name) =>
+      guard(
+        details(
+          name,
+          options.maxContexts?.[name] === undefined
+            ? {}
+            : { maxContext: options.maxContexts[name] },
+        ),
+      ),
   }
 }
 

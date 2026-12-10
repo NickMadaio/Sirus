@@ -108,6 +108,18 @@ export const codeScript: Script = async function* (ctx) {
     projectId: ctx.projectId,
   }
   yield { type: 'turn.state', state: 'working' }
+  // The orchestrator was not sure in time: the rules decided, and the chip says why on hover.
+  yield {
+    type: 'progress.note',
+    text: 'Rules picked code (orchestrator: warming up)',
+    routing: true,
+    route: {
+      by: 'rules',
+      skill: 'code',
+      model: ctx.model,
+      reason: 'orchestrator: warming up',
+    },
+  }
   yield {
     type: 'plan.proposed',
     plan: {

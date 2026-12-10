@@ -31,6 +31,23 @@ function event<Type extends string, Shape extends z.ZodRawShape>(type: Type, sha
   return TurnEventEnvelopeSchema.extend({ type: z.literal(type), ...shape })
 }
 
+/** How a turn was routed: by the decision model, or by the plain rules (and why). */
+export const RouteRecordSchema = z.strictObject({
+  by: z.enum(['decision', 'rules']),
+  /** The decision model's name, when it decided. */
+  decider: z.string().min(1).optional(),
+  skill: z.string().min(1),
+  role: z.string().min(1).optional(),
+  /** The model the route chose when it was made; the turn's real model is `turn.started` or a later note. */
+  model: z.string().min(1),
+  /** 0 to 1; only when the decision model decided. */
+  confidence: z.number().min(0).max(1).optional(),
+  /** Why the rules decided although the orchestrator was on (plain words). */
+  reason: z.string().min(1).optional(),
+})
+
+export type RouteRecord = z.infer<typeof RouteRecordSchema>
+
 const TerminalStateSchema = z.enum(['done', 'failed', 'cancelled'])
 
 /** Every event the core sends. Surfaces only draw these; they hold no logic of their own. */
@@ -98,6 +115,13 @@ export const TurnEventSchema = z.discriminatedUnion('type', [
     stepId: IdSchema.optional(),
     /** True for the line that says how the turn was routed (the decision model's pick). */
     routing: z.literal(true).optional(),
+    /** On the routing line: who decided, and what they chose, for the chip at the top of the turn. */
+    route: RouteRecordSchema.optional(),
+    /**
+     * The model that runs from this note on, when it is not the one `turn.started` named (a
+     * model loaded after a yes, a retry on a larger one). Surfaces show it as the turn's model.
+     */
+    model: ModelRefSchema.optional(),
   }),
   /**
    * A piece of the reply the model is writing now, sent as it arrives (a few times a second, not

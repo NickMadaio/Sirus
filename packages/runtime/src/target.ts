@@ -66,6 +66,8 @@ export interface TurnTarget {
   readonly coldLoad: boolean
   /** Seconds to keep the model loaded; undefined for runtimes that have no such setting. */
   readonly keepAlive: number | undefined
+  /** The context the model was trained for: the most it can ever use. Undefined when unknown. */
+  readonly maxContext?: number | undefined
   /** What the load guard wants the user told ("Loading ... at ... tokens."). */
   readonly notice: string | undefined
 }
@@ -95,12 +97,19 @@ async function firstChatModel(
   return undefined
 }
 
-function pickNumCtx(input: TargetInput, hit: LoadedModel | undefined, profile: ModelProfile) {
-  return (
+function pickNumCtx(
+  input: TargetInput,
+  hit: LoadedModel | undefined,
+  profile: ModelProfile,
+  maxContext: number | undefined,
+) {
+  const wanted =
     input.numCtx ??
     hit?.contextLength ??
     Math.min(profile.recommendedNumCtx, TIER_DEFAULTS[profile.tier].numCtx)
-  )
+  // The runtime clamps a request to what the model was trained for: say so now, not after the
+  // prompt fails to fit.
+  return maxContext === undefined ? wanted : Math.min(wanted, maxContext)
 }
 
 async function profileFor(
@@ -132,6 +141,8 @@ export interface TargetPlan {
   readonly profile: ModelProfile
   readonly measured: boolean
   readonly numCtx: number
+  /** The context the model was trained for; undefined when the runtime did not say. */
+  readonly maxContext: number | undefined
   /** The model's KV cost per context token, when the runtime reports its architecture. */
   readonly kvBytesPerToken: number | undefined
   /** The installed list the model was found in (a fresh one when the kept list lacked it). */
@@ -164,7 +175,8 @@ export async function planTarget(
     hit,
     profile,
     measured,
-    numCtx: pickNumCtx(input, hit, profile),
+    numCtx: pickNumCtx(input, hit, profile, details?.maxContext),
+    maxContext: details?.maxContext,
     kvBytesPerToken: details?.kvBytesPerToken,
     roster: found,
   }
@@ -184,7 +196,7 @@ export async function resolveTarget(
   const loaded = provider.kind === 'ollama' ? residentAll : []
   const name = await chooseName(input, residentAll)
   const plan = await planTarget(input, name, listed, loaded)
-  const { info, hit, profile, measured, numCtx } = plan
+  const { info, hit, profile, measured, numCtx, maxContext } = plan
   let notice: string | undefined
   if (provider.kind === 'ollama') {
     input.ownership?.observe(loaded, input.nowMs)
@@ -215,7 +227,7 @@ export async function resolveTarget(
         })
       : undefined
   const coldLoad = provider.kind === 'ollama' && hit === undefined
-  const target = { info, numCtx, profile, measured, coldLoad, keepAlive, notice }
+  const target = { info, numCtx, maxContext, profile, measured, coldLoad, keepAlive, notice }
   if (options.deferRecord !== true) commitTarget(input, target)
   return target
 }

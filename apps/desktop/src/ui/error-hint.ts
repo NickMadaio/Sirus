@@ -17,8 +17,8 @@ const BY_CODE: Readonly<Record<string, { readonly title: string; readonly hint: 
     hint: 'Pick a smaller model, or close an app that holds one in memory.',
   },
   context_overflow: {
-    title: 'This chat is too long for the model',
-    hint: 'Start a new chat to continue.',
+    title: "The model's context is too small",
+    hint: 'Pick a model with a longer context, or start a new chat if this one is long.',
   },
   timeout: { title: 'The model took too long', hint: 'Try again, or pick a faster model.' },
 }

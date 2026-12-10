@@ -4,6 +4,7 @@ import {
   isTerminalTurnState,
   isSirusError,
   type EventStamper,
+  type RouteRecord,
   type Question,
   type RunTurn,
   type TurnDeps,
@@ -49,6 +50,8 @@ export interface RoutedPlan {
   readonly notes?: readonly string[]
   /** The line saying how the turn was routed by the decision model, shown before the notes. */
   readonly routeNote?: string
+  /** The same routing, as data, for the chip at the top of the turn. */
+  readonly route?: RouteRecord
   /** Asked before the first run, when the chosen model is not loaded. */
   readonly cold?: Offer
   /**
@@ -94,6 +97,10 @@ const isEnding = (event: TurnEvent): boolean =>
   event.type === 'final' || (event.type === 'turn.state' && isTerminalTurnState(event.state))
 
 const note = (ctx: Ctx, text: string): TurnEvent => ctx.stamp({ type: 'progress.note', text })
+
+/** A note that also says which model runs from here on, so every surface shows the real one. */
+const modelNote = (ctx: Ctx, text: string, attempt: Attempt): TurnEvent =>
+  ctx.stamp({ type: 'progress.note', text, model: attempt.input.model })
 
 /** Sum two runs' stats: a retried turn reports the work of both. */
 function addStats(a: TurnStats, b: TurnStats): TurnStats {
@@ -220,7 +227,12 @@ function* opening(ctx: Ctx): Generator<TurnEvent> {
   })
   yield ctx.stamp({ type: 'turn.state', state: 'working' })
   if (ctx.plan.routeNote !== undefined) {
-    yield ctx.stamp({ type: 'progress.note', text: ctx.plan.routeNote, routing: true })
+    yield ctx.stamp({
+      type: 'progress.note',
+      text: ctx.plan.routeNote,
+      routing: true,
+      ...(ctx.plan.route === undefined ? {} : { route: ctx.plan.route }),
+    })
   }
   for (const text of ctx.plan.notes ?? []) yield note(ctx, text)
 }
@@ -284,7 +296,7 @@ export async function* runRouted(plan: RoutedPlan, run: RunTurn): AsyncGenerator
     }
     if (result.attempt !== undefined) {
       attempt = result.attempt
-      yield note(ctx, `Using ${attempt.input.model.name}.`)
+      yield modelNote(ctx, `Using ${attempt.input.model.name}.`, attempt)
     }
   }
   const relayed = yield* relay(ctx, attempt, {
@@ -293,7 +305,7 @@ export async function* runRouted(plan: RoutedPlan, run: RunTurn): AsyncGenerator
   })
   const retry = yield* suggestRetry(ctx, attempt, relayed)
   if (retry !== undefined && retry !== 'cancelled') {
-    yield note(ctx, `Retrying with ${retry.input.model.name}.`)
+    yield modelNote(ctx, `Retrying with ${retry.input.model.name}.`, retry)
     const carry = finalStats(relayed.held)
     yield* relay(ctx, retry, {
       skipStart: true,

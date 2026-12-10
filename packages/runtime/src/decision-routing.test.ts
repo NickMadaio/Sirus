@@ -9,7 +9,9 @@ import {
   REQUEST_MARKER,
   askRoutingDecision,
   fallbackNote,
+  fallbackRecord,
   routeNote,
+  routeRecord,
   stateFor,
   type DecisionContext,
   type DecisionRoutingDeps,
@@ -251,5 +253,46 @@ describe('fallbackNote', () => {
       'Rules picked research (orchestrator: timeout)',
     )
     expect(fallbackNote('chat', 'warming')).toBe('Rules picked chat (orchestrator: warming up)')
+  })
+})
+
+describe('the route record', () => {
+  const record = {
+    model: 'tev1:0.8b',
+    skill: 'research',
+    role: 'standard',
+    stay: false,
+    clarify: false,
+    confidence: 0.824,
+  } as const
+
+  it('says the decision model decided, with its skill, role, model and confidence', () => {
+    expect(routeRecord(record, 'chat', 'qwen3.5:9b')).toEqual({
+      by: 'decision',
+      decider: 'tev1:0.8b',
+      skill: 'research',
+      role: 'standard',
+      model: 'qwen3.5:9b',
+      confidence: 0.824,
+    })
+  })
+
+  it('uses the rules skill when the decision model settled only the model', () => {
+    expect(routeRecord({ ...record, skill: undefined, role: undefined }, 'code', 'm')).toEqual({
+      by: 'decision',
+      decider: 'tev1:0.8b',
+      skill: 'code',
+      model: 'm',
+      confidence: 0.824,
+    })
+  })
+
+  it('says the rules decided, and why in plain words', () => {
+    expect(fallbackRecord('research', 'warming', 'qwen3.5:9b')).toEqual({
+      by: 'rules',
+      skill: 'research',
+      model: 'qwen3.5:9b',
+      reason: 'orchestrator: warming up',
+    })
   })
 })

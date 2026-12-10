@@ -8,7 +8,7 @@ import {
   type ModelRole,
 } from '@sirus/router'
 import type { Assembly } from './assemble.js'
-import { fitContext } from './load-fit.js'
+import { MIN_LOAD_NUM_CTX, fitContext } from './load-fit.js'
 import { planColdLoad } from './load-guard.js'
 import { wontFitText } from './wont-fit-copy.js'
 import type { Routed, Routing, ModelView } from './routing.js'
@@ -89,8 +89,13 @@ async function assessCold(
     ...(msPerGB === undefined ? {} : { loadMsPerGB: msPerGB }),
   })
   const owned = input.targetInput.ownership?.ownedNames()
+  // A model trained for a short window cannot hold even the instructions and the tools.
+  const shortWindow =
+    sized.fit.fits && sized.numCtx < MIN_LOAD_NUM_CTX
+      ? `it supports only ${sized.numCtx.toLocaleString('en-US')} tokens of context, too little for this kind of turn.`
+      : undefined
   const wontFit = sized.fit.fits
-    ? undefined
+    ? shortWindow
     : wontFitText({
         model: info.name,
         neededBytes: sized.fit.neededBytes,

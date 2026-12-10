@@ -41,7 +41,12 @@ async function* runSteps(ctx: TurnContext): Payloads {
     if (!ctx.deps.signal.aborted || toSirusError(error).code !== 'cancelled') {
       ctx.trace('error', { message: toSirusError(error).message })
     }
-    return { state, outcome: outcomeFromError(error, state) }
+    const window = {
+      model: ctx.input.model.name,
+      numCtx: ctx.options.numCtx,
+      firstMessage: ctx.input.history.length === 0,
+    }
+    return { state, outcome: outcomeFromError(error, state, window) }
   }
 }
 

@@ -218,3 +218,27 @@ describe('the routing note', () => {
     expect(TurnEventSchema.safeParse(note).success).toBe(true)
   })
 })
+
+describe('the routing record and the model a note names', () => {
+  const note = { ...envelope, type: 'progress.note', text: 'Routed by tev1' }
+  const route = { by: 'decision', decider: 'tev1:0.8b', skill: 'research', model: 'm:9b' }
+
+  it('carries who routed, to which skill and model, how sure, and why the rules decided', () => {
+    const full = { ...route, role: 'standard', confidence: 0.82 }
+    expect(TurnEventSchema.safeParse({ ...note, routing: true, route: full }).success).toBe(true)
+    const rules = { by: 'rules', skill: 'chat', model: 'm:9b', reason: 'warming up' }
+    expect(TurnEventSchema.safeParse({ ...note, routing: true, route: rules }).success).toBe(true)
+    expect(TurnEventSchema.safeParse({ ...note, route: { ...route, by: 'nobody' } }).success).toBe(
+      false,
+    )
+    expect(
+      TurnEventSchema.safeParse({ ...note, route: { ...route, confidence: 1.5 } }).success,
+    ).toBe(false)
+  })
+
+  it('may name the model that runs from here on', () => {
+    const model = { provider: 'ollama', name: 'm:9b' }
+    expect(TurnEventSchema.safeParse({ ...note, model }).success).toBe(true)
+    expect(TurnEventSchema.safeParse({ ...note, model: { name: 'm:9b' } }).success).toBe(false)
+  })
+})

@@ -3,6 +3,7 @@ import type {
   Artifact,
   PermissionMode,
   Plan,
+  RouteRecord,
   Question,
   Source,
   TurnEnding,
@@ -78,6 +79,8 @@ export interface TurnView {
   /** How much the turn asked first (from `turn.started`). */
   readonly permissionMode?: PermissionMode | undefined
   readonly model: string
+  /** How the turn was routed (from the routing note), for the chip at the top. */
+  readonly route?: RouteRecord | undefined
   readonly startedAt: string
   readonly state: TurnState
   readonly plan: Plan | null

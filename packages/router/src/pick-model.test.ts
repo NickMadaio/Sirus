@@ -73,6 +73,38 @@ describe('pickModel', () => {
     expect(tierOf(small, undefined)).toBe('small')
   })
 
+  it('never picks an unprobed community fine-tune on its own, only a probed or assigned one', () => {
+    const community = info('someone/fusion-heretic:27b', {
+      parameterSize: '27B',
+      sizeBytes: 17 * GB,
+    })
+    const input = {
+      role: 'standard',
+      roster: [community],
+      loaded: [],
+      profiles: new Map(),
+    } as const
+    expect(pickModel(input)).toBeUndefined()
+    const probed = profilesOf(profile('someone/fusion-heretic:27b', { tier: 'standard' }))
+    expect(pickModel({ ...input, profiles: probed })?.source).toBe('probed')
+    const assigned = pickModel({ ...input, settingsRoles: { standard: community.name } })
+    expect(assigned).toMatchObject({ source: 'settings' })
+    expect(pickModel({ ...input, loaded: [loaded(community.name)] })?.source).toBe('loaded')
+  })
+
+  it('among unprobed models prefers library models, then the smaller (a steady choice)', () => {
+    const library = info('lib:27b', { parameterSize: '27B', sizeBytes: 17 * GB })
+    const lighter = info('lite:20b', { parameterSize: '20B', sizeBytes: 12 * GB })
+    const community = info('someone/x:25b', { parameterSize: '25B', sizeBytes: 15 * GB })
+    const pick = pickModel({
+      role: 'standard',
+      roster: [community, library, lighter],
+      loaded: [],
+      profiles: new Map(),
+    })
+    expect(pick?.name).toBe('lite:20b')
+  })
+
   it('finds a coder by its name, else falls back to a standard model', () => {
     expect(pickModel({ role: 'coder', roster, loaded: [], profiles })?.name).toBe('d-coder:30b')
     const without = pickModel({ role: 'coder', roster: [small, mid], loaded: [], profiles })

@@ -1,4 +1,4 @@
-import type { LoadedModel, ModelInfo } from '@sirus/contracts'
+import type { LoadedModel, ModelInfo, RouteRecord } from '@sirus/contracts'
 import {
   QUESTION_GATES,
   askDecision,
@@ -270,4 +270,25 @@ export function routeNote(record: DecisionRecord, target: string): string {
 /** The line when the rules decided although the orchestrator was on, and why. */
 export function fallbackNote(skill: string, reason: FallbackReason): string {
   return `Rules picked ${skill} (orchestrator: ${REASON_TEXT[reason]})`
+}
+
+/** The routing as data, for the chip: the decision model decided. */
+export function routeRecord(
+  record: DecisionRecord,
+  rulesSkill: string,
+  target: string,
+): RouteRecord {
+  return {
+    by: 'decision',
+    decider: record.model,
+    skill: record.skill ?? rulesSkill,
+    ...(record.role === undefined ? {} : { role: record.role }),
+    model: target,
+    confidence: record.confidence,
+  }
+}
+
+/** The routing as data when the rules decided although the orchestrator was on. */
+export function fallbackRecord(skill: string, reason: FallbackReason, target: string): RouteRecord {
+  return { by: 'rules', skill, model: target, reason: `orchestrator: ${REASON_TEXT[reason]}` }
 }
