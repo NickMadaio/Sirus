@@ -21,7 +21,7 @@ export interface OllamaBackendOptions {
 async function errorText(response: Response): Promise<string> {
   try {
     const body: unknown = await response.json()
-    const message =
+    const message: unknown =
       typeof body === 'object' && body !== null ? Reflect.get(body, 'error') : undefined
     if (typeof message === 'string') return message
   } catch {
