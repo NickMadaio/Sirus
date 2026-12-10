@@ -58,7 +58,7 @@ export function registerCommands(
     })
   models
     ?.command('unload')
-    .description('unload a model, only one SIRUS loaded itself (never another app’s)')
+    .description('explains that unloading is done from the SIRUS app')
     .argument('<model>', 'model name, as listed by "sirus models"')
     .action(async (model: string, _options: unknown, command: Command) => {
       await modelsUnloadCommand(contextFor(command, io, makeEnv), model)

@@ -25,6 +25,8 @@ export interface ContextTurnDeps {
   readonly totalMemBytes: number
   readonly availableMemBytes: () => Promise<number>
   readonly nextQuestionId: () => string
+  /** The user named the model: it is never swapped for another without their say. */
+  readonly userNamed: boolean
 }
 
 const thousands = (n: number): string => n.toLocaleString('en-US')
@@ -33,6 +35,7 @@ const chosenOf = (target: TurnTarget): ChosenContext => ({
   name: target.info.name,
   numCtx: target.numCtx,
   maxContext: target.maxContext,
+  loaded: !target.coldLoad,
 })
 
 /**
@@ -92,22 +95,63 @@ async function reloadOffer(
   }
 }
 
-/** What is in memory now, and which of it is a chat model: from the router's look, or a fresh one. */
+/**
+ * What is in memory now, and which of it can take the turn: a chat model (not an embedding one)
+ * whose profile does not say it is chat-only. From the router's look, or a fresh one.
+ */
 async function alternatives(
   deps: ContextTurnDeps,
-): Promise<{ readonly loaded: readonly LoadedModel[]; readonly chat: ReadonlySet<string> }> {
+): Promise<{ readonly loaded: readonly LoadedModel[]; readonly usable: ReadonlySet<string> }> {
   const view = deps.select.routed.view
   if (view !== undefined) {
-    return { loaded: view.loaded, chat: new Set(view.roster.map((info) => info.name)) }
+    const usable = view.roster
+      .filter((info) => view.profiles.get(info.name)?.callMode !== 'chatOnly')
+      .map((info) => info.name)
+    return { loaded: view.loaded, usable: new Set(usable) }
   }
-  const loaded = await deps.provider.loadedModels().catch(() => [])
+  const { provider } = deps.select.targetInput
+  const [loaded, listed] = await Promise.all([
+    deps.provider.loadedModels().catch(() => []),
+    deps.roster.list().catch(() => []),
+  ])
   const flags = await Promise.all(
     loaded.map(async (model) => {
       const details = await deps.roster.show(model.name).catch(() => undefined)
-      return details !== undefined && !details.capabilities.embedding ? [model.name] : []
+      if (details === undefined || details.capabilities.embedding) return []
+      const info = listed.find((entry) => entry.name === model.name)
+      const profile =
+        info === undefined
+          ? undefined
+          : await deps.select.targetInput.profiles
+              .readFresh({ digest: info.digest, runtimeId: provider.id, model: info.name })
+              .catch(() => undefined)
+      return profile?.callMode === 'chatOnly' ? [] : [model.name]
     }),
   )
-  return { loaded, chat: new Set(flags.flat()) }
+  return { loaded, usable: new Set(flags.flat()) }
+}
+
+/** The same model planned for a larger first load; a refusal (memory) is explained plainly. */
+async function largerLoad(
+  select: SelectInput,
+  target: TurnTarget,
+  numCtx: number,
+): Promise<TurnTarget> {
+  try {
+    // The guard has decided the turn goes ahead on this load, so it is recorded as the load to come.
+    return await resolveTarget({ ...select.targetInput, model: target.info.name, numCtx })
+  } catch (error) {
+    const why = error instanceof Error ? error.message : 'It would not fit in memory.'
+    throw new SirusError(
+      'context_overflow',
+      tooSmallMessage({
+        model: target.info.name,
+        have: target.numCtx,
+        needed: numCtx,
+        why: `A window of ${thousands(numCtx)} cannot be loaded: ${why}`,
+      }),
+    )
+  }
 }
 
 /**
@@ -125,13 +169,14 @@ export async function guardSelection(
   if (selection.cold?.required === true) return selection
   if (holdsTurn(parts, selection.target.numCtx)) return selection
   const { select } = deps
-  const { loaded, chat } = await alternatives(deps)
+  const { loaded, usable } = await alternatives(deps)
   const advice = contextAdvice({
     parts,
     chosen: chosenOf(selection.target),
     loaded,
     owned: deps.ownership.ownedNames(),
-    isChat: (name) => chat.has(name),
+    usable: (name) => usable.has(name),
+    userNamed: deps.userNamed,
   })
   switch (advice.kind) {
     case 'fits':
@@ -149,6 +194,13 @@ export async function guardSelection(
       const note =
         `${from} has room for ${thousands(selection.target.numCtx)} tokens, too little for this turn. ` +
         `Using ${advice.model}, which is already loaded with room for ${thousands(advice.numCtx)}.`
+      return { target, cold: undefined, notes: [...selection.notes, note] }
+    }
+    case 'load': {
+      const target = await largerLoad(select, selection.target, advice.numCtx)
+      const note =
+        `${target.info.name} would have loaded with room for ${thousands(selection.target.numCtx)} ` +
+        `tokens, too little for this turn. Loading it with room for ${thousands(advice.numCtx)}.`
       return { target, cold: undefined, notes: [...selection.notes, note] }
     }
     case 'reload': {

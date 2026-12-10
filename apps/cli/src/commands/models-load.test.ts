@@ -121,22 +121,23 @@ describe('sirus models unload', () => {
     return { provider, env: createFakeEnv({ provider }) }
   }
 
-  it('never unloads a model SIRUS did not load in this run, and says why', async () => {
+  it('does not pretend: it explains that unloading happens from the app, and unloads nothing', async () => {
     const { provider, env } = unloadSetup(true)
     const cap = captureIo()
     const code = await run(['models', 'unload', 'small:1b'], cap.io, () => env)
     expect(code).not.toBe(0)
-    expect(cap.err()).toContain('SIRUS did not load small:1b')
-    expect(cap.err()).toMatch(/another app|earlier/)
+    expect(cap.err()).toContain('from the SIRUS app')
+    expect(cap.err()).toContain('Unload')
+    expect(cap.out()).not.toContain('Unloaded')
     expect(provider.unloaded()).toEqual([])
   })
 
-  it('says when the model is not loaded at all', async () => {
+  it('says the same when the model is not loaded, naming it', async () => {
     const { provider, env } = unloadSetup(false)
     const cap = captureIo()
     const code = await run(['models', 'unload', 'small:1b'], cap.io, () => env)
     expect(code).not.toBe(0)
-    expect(cap.err()).toContain('small:1b is not loaded')
+    expect(cap.err()).toContain('small:1b')
     expect(provider.unloaded()).toEqual([])
   })
 })

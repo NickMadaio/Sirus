@@ -1,8 +1,7 @@
-import { PullModelNameSchema, toSirusError } from '@sirus/contracts'
+import { PullModelNameSchema } from '@sirus/contracts'
 import { availableMemoryBytes } from '@sirus/platform'
 import { defaultNumCtx, formatBytes, loadFit } from '@sirus/runtime'
 import { CliFailure } from '../cli-failure.js'
-import { createCliCore } from '../core-factory.js'
 import { NumCtxSchema } from '../options.js'
 import { findModel, type CommandContext } from './context.js'
 
@@ -84,22 +83,17 @@ export async function modelsPullCommand(ctx: CommandContext, name: string): Prom
 }
 
 /**
- * `sirus models unload <name>`: unload a model, but only one this SIRUS run loaded itself. The
- * core's own ownership check decides; a model loaded earlier or by another app stays as it is.
+ * `sirus models unload <name>`. Only the running SIRUS app (or server) knows which models it
+ * loaded, and the CLI has no connection to it, so a CLI process cannot tell its own models from
+ * another app's. It refuses rather than guess, and says where the unload is done.
  */
-export async function modelsUnloadCommand(ctx: CommandContext, name: string): Promise<void> {
-  const core = createCliCore(ctx)
-  try {
-    await core.unloadModel(name)
-  } catch (error) {
-    const failure = toSirusError(error)
-    const refused = failure.message.includes('did not load')
-    const hint = refused
-      ? ' A model loaded earlier, or by another app, stays loaded; one SIRUS loaded ends by itself after its keep-alive.'
-      : ''
-    throw new CliFailure(`${failure.message}${hint}`)
-  } finally {
-    await core.close()
-  }
-  ctx.io.stdout(`Unloaded ${name}.\n`)
+export function modelsUnloadCommand(_ctx: CommandContext, name: string): Promise<void> {
+  return Promise.reject(
+    new CliFailure(
+      `The CLI cannot unload ${name}: only the running SIRUS app knows which models it loaded, ` +
+        'and SIRUS never unloads another app’s model. Unload it from the SIRUS app ' +
+        '(the model picker or Settings › Models › Loaded now, "Unload"); a model SIRUS loaded ' +
+        'also ends by itself after its keep-alive.',
+    ),
+  )
 }

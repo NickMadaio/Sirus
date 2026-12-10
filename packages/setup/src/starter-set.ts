@@ -102,6 +102,14 @@ export const OLLAMA_INSTALL = {
   ],
 } as const
 
+const withoutLatest = (name: string): string => name.replace(/:latest$/, '')
+
+/** An installed name is the suggestion itself, its `:latest` alias, or a quantization of it (`name-q4_K_M`). */
+function sameModel(installedName: string, suggested: string): boolean {
+  const have = withoutLatest(installedName)
+  return have === suggested || have.startsWith(`${suggested}-`)
+}
+
 /**
  * The suggested models for a machine with `totalMemBytes` of memory: what fits in about 60% of
  * it (the smallest one when nothing does), each marked comfortable or tight, and installed when
@@ -121,7 +129,7 @@ export function starterSetFor(
     models: shown.map((model) => ({
       ...model,
       fit: model.approxGb <= memoryGb * COMFORT_SHARE ? 'comfortable' : 'tight',
-      installed: installed.includes(model.name),
+      installed: installed.some((name) => sameModel(name, model.name)),
       pullCommand: `ollama pull ${model.name}`,
     })),
   }
