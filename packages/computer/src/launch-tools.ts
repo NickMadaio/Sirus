@@ -13,6 +13,18 @@ function openCandidates(input: string): readonly AppRef[] {
   ]
 }
 
+/** SIRUS's own app and helper: opening them would only put SIRUS in front of the user's app. */
+const OWN_APPS: ReadonlySet<string> = new Set([
+  'sirus',
+  'sirus helper',
+  'app.sirus.desktop',
+  'app.sirus.helper',
+])
+
+const OWN_APP_MESSAGE =
+  "SIRUS cannot open or operate itself. The user's app is the one behind SIRUS: use " +
+  'computer_snapshot to see the app that was in front before SIRUS, or open the app the user named.'
+
 const LOOKS_LIKE_BUNDLE_ID = /^[A-Za-z0-9-]+(\.[A-Za-z0-9_-]+)+$/
 
 export function createLaunchTools(runtime: ComputerRuntime): readonly ToolDefinition[] {
@@ -27,6 +39,9 @@ export function createLaunchTools(runtime: ComputerRuntime): readonly ToolDefini
     tier: 'confirm',
     sideEffects: 'local',
     async run(input, ctx) {
+      if (OWN_APPS.has(input.app.trim().toLowerCase())) {
+        return toolError('policy_denied', OWN_APP_MESSAGE)
+      }
       const isBundle = LOOKS_LIKE_BUNDLE_ID.test(input.app)
       const denied = openCandidates(input.app)
         .map((candidate) => matchDenyList(candidate, deps.broker.denyList))

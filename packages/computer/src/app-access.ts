@@ -14,6 +14,8 @@ import {
 } from './app-permissions.js'
 import { denyReason, normalizeAppName, type AppRef } from './deny-list.js'
 import type { ComputerDeps } from './computer-runtime.js'
+import { HelperError } from './helper-client.js'
+import { permissionMessage } from './permission-message.js'
 import { classifyAction, type ActionDescription } from './sensitive-actions.js'
 
 /** The frontmost app with its process id: what every read is bound to. */
@@ -46,6 +48,8 @@ export async function resolveFrontmost(
 
 /** Report a helper failure as a tool error the model can read. */
 export function helperFailure(action: string, error: unknown): ToolResult<never> {
+  const blocked = error instanceof HelperError ? permissionMessage(error.helperCode) : undefined
+  if (blocked !== undefined) return toolError('policy_denied', blocked)
   if (error instanceof SirusError) {
     return toolError(error.code, `Could not ${action}: ${error.message}`)
   }

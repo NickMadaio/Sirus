@@ -12,6 +12,7 @@ export {
   type HelperClient,
   type HelperTransport,
 } from './helper-client.js'
+export { ACCESSIBILITY_MISSING_MESSAGE, permissionMessage } from './permission-message.js'
 export { spawnHelperTransport } from './spawn-helper-transport.js'
 export {
   HELPER_METHODS,
