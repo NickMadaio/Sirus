@@ -1,10 +1,12 @@
 import type { Settings } from '@sirus/app-api'
 import { describe, expect, it } from 'vitest'
 import {
+  defaultModeOf,
   disabledSkills,
   isDirty,
   isLocalUrl,
   optionalText,
+  withDefaultMode,
   withRole,
   withProjectTrusted,
   withRoots,
@@ -96,5 +98,24 @@ describe('project trust', () => {
     const two = withProjectTrusted(withProjectTrusted(base, 'b', true), 'a', true)
     expect(trustedProjects(withProjectTrusted(two, 'a', true))).toEqual(['a', 'b'])
     expect(base.skills).toBeUndefined()
+  })
+})
+
+describe('the default permission mode', () => {
+  it('is smart until one is chosen', () => {
+    expect(defaultModeOf(base)).toBe('smart')
+    expect(defaultModeOf({ ...base, permissions: { defaultMode: 'plan' } })).toBe('plan')
+  })
+
+  it('is saved when it is not the built-in one, and dropped when it is', () => {
+    const chosen = withDefaultMode(base, 'edits')
+    expect(chosen.permissions).toEqual({ defaultMode: 'edits' })
+    const back = withDefaultMode(chosen, 'smart')
+    expect('permissions' in back).toBe(false)
+    expect(isDirty(base, back, '')).toBe(false)
+  })
+
+  it('does not change the other settings', () => {
+    expect(withDefaultMode(base, 'auto')).toEqual({ ...base, permissions: { defaultMode: 'auto' } })
   })
 })

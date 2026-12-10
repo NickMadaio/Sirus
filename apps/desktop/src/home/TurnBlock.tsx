@@ -1,5 +1,6 @@
 import type { AnswerBody } from '@sirus/app-api'
 import { AskCard } from '../approval/AskCard.js'
+import type { ModeHint } from '../approval/ApprovalCard.js'
 import { formatDuration, formatTokens } from '../state/selectors.js'
 import { isRunning, type TurnView } from '../state/turn-view.js'
 import { Markdown } from '../ui/MarkdownView.js'
@@ -81,10 +82,12 @@ function nothingYet(view: TurnView): boolean {
 interface Props {
   readonly view: TurnView
   readonly onAnswer: (turnId: string, body: AnswerBody) => void
+  /** Offers to switch the chat's mode from an approval card. */
+  readonly modeHint?: ModeHint | undefined
 }
 
 /** One turn, drawn only from its view: prompt, plan, timeline, ask, answer, sources, stats. */
-export function TurnBlock({ view, onAnswer }: Props) {
+export function TurnBlock({ view, onAnswer, modeHint }: Props) {
   const running = isRunning(view) && view.pending === null
   return (
     <section class="turn" aria-label="Turn">
@@ -100,6 +103,7 @@ export function TurnBlock({ view, onAnswer }: Props) {
         {view.pending !== null && (
           <AskCard
             ask={view.pending}
+            modeHint={modeHint}
             onAnswer={(body) => {
               onAnswer(view.turnId, body)
             }}

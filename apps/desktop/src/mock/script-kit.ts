@@ -1,4 +1,4 @@
-import type { TurnEventPayload } from '@sirus/contracts'
+import type { PermissionMode, TurnEventPayload } from '@sirus/contracts'
 
 /** What a scripted turn can do: wait, ask the user, or stop early. */
 export interface ScriptContext {
@@ -8,6 +8,8 @@ export interface ScriptContext {
   readonly projectId: string
   /** The user skill the message was sent with, if any. */
   readonly userSkill?: string
+  /** How much the chat asks first, as the real core would report it. */
+  readonly permissionMode: PermissionMode
   readonly pause: (ms: number) => Promise<void>
   /** Resolves with the user's answer to the card just shown. */
   readonly awaitAnswer: () => Promise<AskReply>

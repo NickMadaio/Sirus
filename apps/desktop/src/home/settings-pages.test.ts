@@ -16,6 +16,12 @@ describe('settings pages', () => {
     expect(pageInfo('skills').title).toBe('Skills')
   })
 
+  it('lists Permissions under Work, in the browser too', () => {
+    const work = visibleGroups(false).find((group) => group.label === 'Work')
+    expect(work?.pages.map((page) => page.id)).toContain('permissions')
+    expect(pageInfo('permissions').title).toBe('Permissions')
+  })
+
   it('finds a page by id', () => {
     expect(pageInfo('brain').label).toBe('Brain')
   })

@@ -10,6 +10,7 @@ import { SetupFlow } from '../setup/SetupFlow.js'
 import { StatusChip } from '../ui/StatusChip.js'
 import { HeaderChatActions } from './chat-actions-menu.js'
 import { Composer } from './Composer.js'
+import { PlanStart, planAwaitsStart } from './plan-start.js'
 import { ContinueCard, mostRecentSession } from './continue-card.js'
 import { FolderChip } from './folder-chip.js'
 import { NeedsView } from './NeedsView.js'
@@ -69,6 +70,8 @@ export function HomeApp({
     refresh: () => store.refreshWeb(),
   }
   const screenApi: ScreenApi = { access: () => store.client.screenAccess() }
+  const mode = store.currentMode()
+  const planFor = planAwaitsStart(last, mode) ? selectedId : null
   const chip = session === undefined ? null : chipFor(session.state)
 
   // A chat opened from elsewhere (a clicked notification) takes over the Brain view.
@@ -200,6 +203,12 @@ export function HomeApp({
                 turns={turns}
                 onAnswer={(turnId, body) => void store.answer(turnId, body)}
                 onSuggest={(text) => void send({ text, skill: 'auto' })}
+                modeHint={{ current: mode, onSwitch: (next) => void store.setMode(next) }}
+                footer={
+                  planFor !== null ? (
+                    <PlanStart onStart={() => void store.startPlan(planFor)} />
+                  ) : undefined
+                }
               />
               {store.error.value !== null && (
                 <p class="toast" role="alert">
@@ -217,6 +226,8 @@ export function HomeApp({
                 models={store.models.value}
                 defaultModel={settings?.defaultModel}
                 defaultOrchestrator={settings?.orchestrator ?? false}
+                mode={mode}
+                onMode={(next) => void store.setMode(next)}
                 onSend={send}
                 loadSkills={loadSkills}
                 projectId={projectId}

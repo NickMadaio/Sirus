@@ -1,4 +1,5 @@
 import { type ModelRole, type Settings } from '@sirus/app-api'
+import { DEFAULT_PERMISSION_MODE, type PermissionMode } from '@sirus/contracts'
 
 export type QuitChoice = NonNullable<Settings['unloadOnQuit']>
 
@@ -34,6 +35,19 @@ export function optionalText<T extends object>(base: T, key: string, value: stri
   const rest = Object.fromEntries(Object.entries(base).filter(([name]) => name !== key))
   const text = value.trim()
   return (text === '' ? rest : { ...rest, [key]: text }) as T
+}
+
+/** The mode a chat starts in, in these settings. */
+export function defaultModeOf(settings: Settings): PermissionMode {
+  return settings.permissions?.defaultMode ?? DEFAULT_PERMISSION_MODE
+}
+
+/** Pure: choose the default mode. The key goes when it is the built-in default, so nothing looks edited. */
+export function withDefaultMode(settings: Settings, mode: PermissionMode): Settings {
+  const rest = Object.fromEntries(
+    Object.entries(settings).filter(([key]) => key !== 'permissions'),
+  ) as Settings
+  return mode === DEFAULT_PERMISSION_MODE ? rest : { ...rest, permissions: { defaultMode: mode } }
 }
 
 /** The skills switched off in these settings. */

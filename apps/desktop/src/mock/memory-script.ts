@@ -30,11 +30,26 @@ function noteCard(): TurnEventPayload {
           risk: 'medium',
         },
       ],
+      // `update_note` asks in every mode but "Don't ask".
+      runsIn: ['auto'],
     },
   }
 }
 
+const NOTE_CALL = {
+  n: 3,
+  name: 'update_note',
+  label: 'Updating Projects/Export Tool.md',
+  args: { path: 'Projects/Export Tool.md', section: 'Status' },
+  summary: 'Updated Projects/Export Tool.md.',
+  ms: 300,
+} as const
+
 async function* editNote(ctx: ScriptContext): AsyncGenerator<TurnEventPayload, void> {
+  if (ctx.permissionMode === 'auto') {
+    yield* runCall(ctx, NOTE_CALL)
+    return
+  }
   yield { type: 'turn.state', state: 'waiting_approval' }
   yield noteCard()
   const reply = await ctx.awaitAnswer()
@@ -51,14 +66,7 @@ async function* editNote(ctx: ScriptContext): AsyncGenerator<TurnEventPayload, v
   }
   yield { type: 'turn.state', state: 'working' }
   if (!approved) return
-  yield* runCall(ctx, {
-    n: 3,
-    name: 'update_note',
-    label: 'Updating Projects/Export Tool.md',
-    args: { path: 'Projects/Export Tool.md', section: 'Status' },
-    summary: 'Updated Projects/Export Tool.md.',
-    ms: 300,
-  })
+  yield* runCall(ctx, NOTE_CALL)
 }
 
 const SUMMARY = 'Done. I noted that you prefer short answers, and moved the export project on.'

@@ -97,6 +97,50 @@ describe('SettingsPage frame', () => {
   })
 })
 
+describe('SettingsPage permissions', () => {
+  it('shows the five modes as radio cards, with the default chosen', () => {
+    draw()
+    go('Permissions')
+    const group = screen.getByRole('radiogroup', { name: 'Default permission mode' })
+    const radios = Array.from(group.querySelectorAll<HTMLInputElement>('input[type="radio"]'))
+    expect(radios).toHaveLength(5)
+    expect(radios.map((radio) => radio.checked)).toEqual([false, true, false, false, false])
+    expect(screen.getByText('Ask every time')).toBeTruthy()
+    expect(screen.getByText("Don't ask")).toBeTruthy()
+  })
+
+  it('lists what is always protected', () => {
+    draw()
+    go('Permissions')
+    expect(screen.getByText('Always protected')).toBeTruthy()
+    expect(screen.getByText(/Reading SIRUS's keychain entries/)).toBeTruthy()
+  })
+
+  it('saves the chosen default, and drops the key when it is the built-in one', () => {
+    const { onSave } = draw()
+    go('Permissions')
+    fireEvent.click(screen.getByLabelText(/Auto-accept edits/))
+    fireEvent.click(screen.getByText('Save'))
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ permissions: { defaultMode: 'edits' } }),
+    )
+  })
+
+  it('shows a saved default as chosen', () => {
+    draw({ ...base, permissions: { defaultMode: 'plan' } })
+    go('Permissions')
+    expect(screen.getByLabelText<HTMLInputElement>(/Plan only/).checked).toBe(true)
+  })
+
+  it('choosing the built-in default again is not an edit', () => {
+    draw({ ...base, permissions: { defaultMode: 'auto' } })
+    go('Permissions')
+    fireEvent.click(screen.getByLabelText(/Ask for changes/))
+    fireEvent.click(screen.getByLabelText(/Don't ask/))
+    expect(screen.queryByText('Save')).toBeNull()
+  })
+})
+
 describe('SettingsPage unsaved edits and focus', () => {
   const edit = () => {
     go('Computer use')

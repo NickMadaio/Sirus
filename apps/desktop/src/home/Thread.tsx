@@ -1,4 +1,6 @@
 import type { AnswerBody } from '@sirus/app-api'
+import type { ComponentChildren } from 'preact'
+import type { ModeHint } from '../approval/ApprovalCard.js'
 import { useEffect, useRef } from 'preact/hooks'
 import type { Thread as ThreadData } from '../state/thread.js'
 import { greetingFor } from './greeting.js'
@@ -15,6 +17,10 @@ interface Props {
   readonly turns: ThreadData
   readonly onAnswer: (turnId: string, body: AnswerBody) => void
   readonly onSuggest: (text: string) => void
+  /** Offers to switch the chat's mode from an approval card. */
+  readonly modeHint?: ModeHint | undefined
+  /** Drawn after the last turn (the plan's Start button). */
+  readonly footer?: ComponentChildren
   /** Hour of day for the greeting; injectable for tests. */
   readonly hour?: number
 }
@@ -50,7 +56,7 @@ function Empty({
 }
 
 /** The centred reading column. Follows new content only while you are near the bottom. */
-export function Thread({ sessionId, turns, onAnswer, onSuggest, hour }: Props) {
+export function Thread({ sessionId, turns, onAnswer, onSuggest, modeHint, footer, hour }: Props) {
   const scroller = useRef<HTMLDivElement>(null)
   const stick = useRef(true)
   const last = useRef(sessionId)
@@ -78,8 +84,11 @@ export function Thread({ sessionId, turns, onAnswer, onSuggest, hour }: Props) {
         {turns.length === 0 ? (
           <Empty onSuggest={onSuggest} hour={hour ?? new Date().getHours()} />
         ) : (
-          turns.map((view) => <TurnBlock key={view.turnId} view={view} onAnswer={onAnswer} />)
+          turns.map((view) => (
+            <TurnBlock key={view.turnId} view={view} onAnswer={onAnswer} modeHint={modeHint} />
+          ))
         )}
+        {footer}
       </div>
     </div>
   )

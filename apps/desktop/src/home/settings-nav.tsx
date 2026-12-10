@@ -9,6 +9,7 @@ import {
   PowerIcon,
   RefreshIcon,
 } from '../ui/icons-settings.js'
+import { GuardIcon } from '../ui/icons-modes.js'
 import { APP_VERSION } from './settings-sections/about.js'
 import { visibleGroups, type PageId } from './settings-pages.js'
 
@@ -19,6 +20,7 @@ const ICONS: Readonly<Record<PageId, ComponentChildren>> = {
   folders: <FolderIcon size={16} />,
   brain: <BookIcon size={16} />,
   skills: <SparkleIcon size={16} />,
+  permissions: <GuardIcon size={16} />,
   computer: <MonitorIcon size={16} />,
   search: <SearchIcon size={16} />,
   notifications: <BellIcon size={16} />,

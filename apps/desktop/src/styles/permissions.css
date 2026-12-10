@@ -1,0 +1,116 @@
+/* Permission modes: the chip beside the model, its menu, the plan's Start, the card's switch line. */
+.composer-tools {
+  align-items: center;
+  gap: 4px;
+}
+.mode-btn {
+  gap: 6px;
+}
+.mode-btn svg:first-child {
+  flex: none;
+}
+.mode-picker[data-mode='plan'] .mode-btn {
+  color: rgb(var(--accent-rgb));
+}
+/* Don't ask gets a quiet warning tint: noticeable, not alarming. */
+.mode-picker[data-mode='auto'] .mode-btn {
+  color: rgb(var(--orange-rgb));
+  background: rgb(var(--orange-rgb) / 0.08);
+}
+.mode-menu {
+  width: min(360px, calc(100vw - 32px));
+}
+.mode-icon {
+  align-self: flex-start;
+  margin-top: 2px;
+}
+.mode-blurb {
+  white-space: normal;
+  line-height: 1.4;
+}
+.mode-menu [data-mode='auto'] .mode-icon,
+.mode-menu [data-mode='auto'] .opt-meta {
+  color: rgb(var(--orange-rgb) / 0.85);
+}
+
+.ask-switch {
+  margin: 12px 0 0;
+  color: var(--text-dim);
+  font-size: 11.5px;
+}
+.ask-switch-btn {
+  padding: 0;
+  color: var(--text-soft);
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 3px;
+  transition: color var(--t-fast) var(--ease);
+}
+.ask-switch-btn:hover,
+.ask-switch-btn:focus-visible {
+  color: rgb(var(--accent-rgb));
+  outline: none;
+}
+
+.plan-start {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 18px 0 4px;
+  padding: 12px 14px;
+  border-radius: var(--r-card);
+  border: 1px solid rgb(var(--accent-rgb) / 0.3);
+  background: rgb(var(--accent-rgb) / 0.06);
+  animation: rise var(--t-med) var(--ease);
+}
+.plan-start-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  color: rgb(var(--accent-rgb));
+}
+.plan-start-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--fs-body);
+}
+.plan-start-text span {
+  color: var(--text-dim);
+  font-size: 11.5px;
+}
+
+.mode-card[data-mode='auto'] .pill-card.is-on {
+  background: rgb(var(--orange-rgb) / 0.08);
+  border-color: rgb(var(--orange-rgb) / 0.4);
+}
+.mode-card[data-mode='auto'] .pill-card.is-on .pill-card-icon,
+.mode-card[data-mode='auto'] .pill-card.is-on .pill-card-mark {
+  color: rgb(var(--orange-rgb));
+}
+.mode-card .pill-card {
+  height: 100%;
+}
+.s-protected {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-soft);
+  font-size: var(--fs-small);
+}
+.s-protected li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.s-protected svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--text-dim);
+}

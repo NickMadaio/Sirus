@@ -275,3 +275,65 @@ describe('skills in the mock core', () => {
     expect((await core.skills()).skills.find((s) => s.name === 'mine')?.enabled).toBe(false)
   })
 })
+
+describe('permission modes', () => {
+  it("keeps a chat's mode and says so in the session and in turn.started", async () => {
+    const core = createMockCore({ speed: Infinity, empty: true })
+    const session = await core.createSession({})
+    expect(session.mode).toBeUndefined()
+    const patched = await core.patchSession(session.id, { mode: 'edits' })
+    expect(patched.mode).toBe('edits')
+    await core.startTurn(session.id, { text: 'fix the bug' })
+    await flush()
+    const started = (await core.session(session.id)).events.find((e) => e.type === 'turn.started')
+    expect(started).toMatchObject({ permissionMode: 'edits' })
+  })
+
+  it('uses the default from settings when the chat has no mode', async () => {
+    const core = createMockCore({ speed: Infinity, empty: true })
+    await core.putSettings({ ...(await core.settings()), permissions: { defaultMode: 'ask' } })
+    const session = await core.createSession({})
+    await core.startTurn(session.id, { text: 'fix the bug' })
+    await flush()
+    const started = (await core.session(session.id)).events.find((e) => e.type === 'turn.started')
+    expect(started).toMatchObject({ permissionMode: 'ask' })
+  })
+
+  it('answers a plan-mode turn with a numbered plan and no changes', async () => {
+    const core = createMockCore({ speed: Infinity, empty: true })
+    const session = await core.createSession({})
+    await core.patchSession(session.id, { mode: 'plan' })
+    await core.startTurn(session.id, { text: 'fix the bug' })
+    await flush()
+    const { events, session: after } = await core.session(session.id)
+    expect(after.state).toBe('done')
+    expect(events.some((e) => e.type === 'approval.request')).toBe(false)
+    const calls = events.flatMap((e) => (e.type === 'tool.call' ? [e.name] : []))
+    expect(calls.every((name) => ['list_dir', 'read_file'].includes(name))).toBe(true)
+    const final = events.find((e) => e.type === 'final')
+    expect(final?.type === 'final' && final.result.summary).toMatch(/1\. .*\n.*2\. /s)
+    for (const event of events) expect(TurnEventSchema.safeParse(event).success).toBe(true)
+  })
+
+  it("shows the note card in every mode but Don't ask, naming the mode that would run it", async () => {
+    const core = createMockCore({ speed: Infinity, empty: true })
+    const asked: unknown[] = []
+    core.stream(
+      (envelope) => {
+        if (envelope.event.type === 'approval.request') asked.push(envelope.event.request)
+      },
+      () => undefined,
+    )
+    const session = await core.createSession({})
+    await core.startTurn(session.id, { text: 'remember my notes' })
+    await flush()
+    expect(asked).toHaveLength(1)
+    expect(asked[0]).toMatchObject({ runsIn: ['auto'] })
+    const done = await core.createSession({})
+    await core.patchSession(done.id, { mode: 'auto' })
+    await core.startTurn(done.id, { text: 'remember my notes' })
+    await flush()
+    expect(asked).toHaveLength(1)
+    expect((await core.session(done.id)).session.state).toBe('done')
+  })
+})
