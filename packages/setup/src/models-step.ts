@@ -2,6 +2,7 @@ import type { Settings, SetupModel, SetupModels } from '@sirus/app-api'
 import { createProfileStore } from '@sirus/models'
 import { dataDirs, summarizeModels, type ModelsReport } from '@sirus/runtime'
 import { createRuntimeProvider } from './provider.js'
+import { builtinModelFor } from './builtin-model.js'
 import { OLLAMA_INSTALL, starterSetFor } from './starter-set.js'
 import { detectRuntimes } from './runtime-detect.js'
 import type { ProbeJobs } from './probe-jobs.js'
@@ -57,9 +58,16 @@ export async function buildSetupModels(
   ])
   const anyReachable = runtimes.some((runtime) => runtime.reachable)
   const models = report.models.map((model) => toSetupModel(model, jobs))
+  const builtin = builtinModelFor(deps.totalMemBytes, settings.orchestratorModel)
+  const found = report.models.find((model) => model.name === builtin.name)
   return {
     runtimes: [...runtimes],
     models,
+    builtin: {
+      ...builtin,
+      installed: found !== undefined,
+      loaded: found?.loaded !== null && found?.loaded !== undefined,
+    },
     ...(anyReachable ? {} : { install: { ...OLLAMA_INSTALL, steps: [...OLLAMA_INSTALL.steps] } }),
     ...(anyReachable && models.length === 0
       ? { starterSet: starterSetFor(deps.totalMemBytes) }

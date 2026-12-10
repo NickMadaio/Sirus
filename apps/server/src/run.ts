@@ -10,7 +10,7 @@ import { createOwnership, probeModel } from '@sirus/models'
 import { cacheSecrets, createSecretStore, nodeExec } from '@sirus/platform'
 import { createBrainSource, createSirusCore, resolveSirusHome } from '@sirus/runtime'
 import { createSearchToolsManager } from '@sirus/search-tools'
-import { createSetupService, type SetupDeps } from '@sirus/setup'
+import { builtinModelFor, createSetupService, type SetupDeps } from '@sirus/setup'
 import { checkHost, createSearchLimits } from '@sirus/web'
 import { APP_ORIGINS, type ServerArgs } from './args.js'
 import { createBrainService } from './brain-service.js'
@@ -99,8 +99,11 @@ export async function startServer(options: RunOptions): Promise<RunningServer> {
   // The scraper's daily count and bot-check block, and Tavily's cooldown, belong to the process:
   // a settings save rebuilds the core but must not reset them. They are kept in search-state.json.
   const searchLimits = createSearchLimits({ file: join(dataDir, 'search-state.json') })
+  // SIRUS's built-in model is the small role's pick unless the user chose another.
+  const builtinFor = (settings: Parameters<typeof toCoreConfig>[0]): string =>
+    builtinModelFor(totalmem(), settings.orchestratorModel).name
   const build = (settings: Parameters<typeof toCoreConfig>[0]) => {
-    const config = toCoreConfig(settings, dataDir, env, home)
+    const config = toCoreConfig(settings, dataDir, env, home, builtinFor(settings))
     // The default workspace is made the first time a core needs it.
     if (settings.workspaceRoots.every((root) => root === '')) {
       mkdirSync(defaultWorkspace(home), { recursive: true })
@@ -125,8 +128,8 @@ export async function startServer(options: RunOptions): Promise<RunningServer> {
     },
     // First-run progress and the brain's path do not touch the running core: save them at once.
     affectsCore: (previous, next) =>
-      JSON.stringify(toCoreConfig(previous, dataDir, env, home)) !==
-      JSON.stringify(toCoreConfig(next, dataDir, env, home)),
+      JSON.stringify(toCoreConfig(previous, dataDir, env, home, builtinFor(previous))) !==
+      JSON.stringify(toCoreConfig(next, dataDir, env, home, builtinFor(next))),
     // A change waits for the running reply instead of racing it (see `createCoreSwitch`).
     guard: (work) => (holder.current === undefined ? work() : holder.current.whileIdle(work)),
     onSaved: (settings) => {

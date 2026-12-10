@@ -83,9 +83,21 @@ export const InstallHelpSchema = z.object({
 })
 export type InstallHelp = z.infer<typeof InstallHelpSchema>
 
+/** SIRUS's built-in model: what it is, how big, and whether it is here and in memory. */
+export const BuiltinModelInfoSchema = z.object({
+  name: z.string().min(1),
+  /** About how many GB the download is; 0 when unknown (a model the user chose). */
+  approxGb: z.number().nonnegative(),
+  installed: z.boolean(),
+  loaded: z.boolean(),
+})
+export type BuiltinModelInfo = z.infer<typeof BuiltinModelInfoSchema>
+
 export const SetupModelsSchema = z.object({
   runtimes: z.array(DetectedRuntimeSchema),
   models: z.array(SetupModelSchema),
+  /** The model SIRUS runs itself; offered as "Get it" until installed. */
+  builtin: BuiltinModelInfoSchema.optional(),
   /** Present when no runtime answered. */
   install: InstallHelpSchema.optional(),
   /** Present when a runtime answered but has no models yet. */

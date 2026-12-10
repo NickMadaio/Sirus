@@ -248,6 +248,28 @@ describe('settings to core config', () => {
     })
   })
 
+  it('makes the built-in model the small role unless the user assigned one', () => {
+    const plain = toCoreConfig(DEFAULT_SETTINGS, '/data', {}, '/h', 'qwen3.5:2b')
+    expect(plain.roles).toEqual({ small: 'qwen3.5:2b' })
+    const mixed = toCoreConfig(
+      { ...DEFAULT_SETTINGS, roles: { large: 'big:70b' } },
+      '/data',
+      {},
+      '/h',
+      'qwen3.5:2b',
+    )
+    expect(mixed.roles).toEqual({ large: 'big:70b', small: 'qwen3.5:2b' })
+    const chosen = toCoreConfig(
+      { ...DEFAULT_SETTINGS, roles: { small: 'mine:3b' } },
+      '/data',
+      {},
+      '/h',
+      'qwen3.5:2b',
+    )
+    expect(chosen.roles).toEqual({ small: 'mine:3b' })
+    expect(toCoreConfig(DEFAULT_SETTINGS, '/data', {}, '/h').roles).toBeUndefined()
+  })
+
   it('passes the search switches to the core, on unless false', () => {
     const off = toCoreConfig(
       { ...DEFAULT_SETTINGS, search: { ddgs: true, cloudKeyless: false, browserFallback: false } },

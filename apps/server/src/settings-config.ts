@@ -17,6 +17,17 @@ export { defaultSettings }
  */
 export const defaultWorkspace = (home: string): string => join(home, 'SIRUS Workspace')
 
+/** The role assignments, with the built-in model as the small role when nobody chose one. */
+function withBuiltinRole(
+  roles: Settings['roles'],
+  builtin: string | undefined,
+): { roles?: NonNullable<Settings['roles']> } {
+  if (roles?.small !== undefined || builtin === undefined) {
+    return roles === undefined ? {} : { roles }
+  }
+  return { roles: { ...roles, small: builtin } }
+}
+
 /**
  * Settings plus the environment (API keys never go in the settings file) as core config. `home`
  * is the user's home folder, passed in so tests never touch the real one.
@@ -26,6 +37,8 @@ export function toCoreConfig(
   dataDir: string,
   env: Env,
   home: string,
+  /** SIRUS's built-in model: the small role's pick unless the user assigned one. */
+  builtinModel?: string,
 ): SirusCoreConfigInput {
   const brave = present(env.SIRUS_BRAVE_API_KEY)
   const tavily = present(env.SIRUS_TAVILY_API_KEY)
@@ -62,7 +75,7 @@ export function toCoreConfig(
       disabled: settings.skills?.disabled ?? [],
       trustedProjects: settings.skills?.trustedProjects ?? [],
     },
-    ...(settings.roles === undefined ? {} : { roles: settings.roles }),
+    ...withBuiltinRole(settings.roles, builtinModel),
     ...(settings.routerPolicy === undefined ? {} : { routerPolicy: settings.routerPolicy }),
   }
 }

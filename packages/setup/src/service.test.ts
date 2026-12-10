@@ -5,6 +5,7 @@ import type { ProbeOptions } from '@sirus/models'
 import { PROBE_VERSION, createProfileStore } from '@sirus/models'
 import { dataDirs } from '@sirus/runtime'
 import { describe, expect, it } from 'vitest'
+import { BUILTIN_MODEL, BUILTIN_MODEL_LOW_MEMORY } from './builtin-model.js'
 import { createSetupService } from './service.js'
 import {
   digestOf,
@@ -75,6 +76,33 @@ describe('setup service: models', () => {
     expect(result.install).toBeUndefined()
     expect(result.starterSet?.memoryGb).toBe(16)
     expect(result.starterSet?.label.toLowerCase()).toContain('example')
+  })
+
+  it('offers SIRUS\'s built-in model, sized for the machine, until it is installed', async () => {
+    const big = await createSetupService(
+      testDeps({ fetch: routedFetch(up), totalMemBytes: 16 * GIB }),
+    ).models()
+    expect(big.builtin).toMatchObject({ name: BUILTIN_MODEL.name, installed: false, loaded: false })
+    expect(big.builtin?.approxGb).toBeGreaterThan(0)
+    const small = await createSetupService(
+      testDeps({ fetch: routedFetch(up), totalMemBytes: 8 * GIB }),
+    ).models()
+    expect(small.builtin?.name).toBe(BUILTIN_MODEL_LOW_MEMORY.name)
+  })
+
+  it('sees the built-in model once it is installed and loaded', async () => {
+    const result = await createSetupService(
+      testDeps({
+        fetch: routedFetch(up),
+        totalMemBytes: 16 * GIB,
+        createProvider: () =>
+          fakeProvider({
+            models: [modelInfo(BUILTIN_MODEL.name)],
+            loaded: [loadedModel(BUILTIN_MODEL.name)],
+          }),
+      }),
+    ).models()
+    expect(result.builtin).toMatchObject({ installed: true, loaded: true })
   })
 
   it('lists installed models with their probe state', async () => {

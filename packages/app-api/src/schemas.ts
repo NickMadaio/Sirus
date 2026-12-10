@@ -119,6 +119,11 @@ export const SettingsSchema = z.object({
   }),
   defaultModel: z.string().optional(),
   orchestrator: z.boolean(),
+  /**
+   * The small model for the chat bar and routing, when the user wants one other than SIRUS's
+   * built-in model. Used only when it is installed.
+   */
+  orchestratorModel: z.string().min(1).max(256).optional(),
   search: z.object({
     searxngUrl: z.string().optional(),
     /** Use the local search tools (uv and ddgs) once installed. */

@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
+import { BUILTIN_MODEL, BUILTIN_MODEL_LOW_MEMORY } from './builtin-model.js'
 import { createSetupService } from './service.js'
 import { TRY_IT_QUESTION } from './setup-state.js'
 import { STARTER_TIERS } from './starter-set.js'
@@ -37,8 +38,14 @@ function sourcesIn(dir: string): readonly string[] {
   })
 }
 
+/**
+ * SIRUS's built-in model is a product choice, not one person's setup: its names live in this one
+ * module on purpose, and the screen shows them as the model SIRUS runs itself.
+ */
+const BUILTIN_MODULE = join(here, 'builtin-model.ts')
+
 const SETUP_SOURCES = [
-  ...sourcesIn(here),
+  ...sourcesIn(here).filter((path) => path !== BUILTIN_MODULE),
   ...sourcesIn(join(repo, 'apps', 'desktop', 'src', 'setup')),
   ...sourcesIn(join(repo, 'apps', 'cli', 'src', 'setup')),
   ...sourcesIn(join(repo, 'apps', 'server', 'src', 'setup')),
@@ -78,6 +85,10 @@ describe('setup copy has nothing user-specific', () => {
       await service.permissions(),
       TRY_IT_QUESTION,
     ])
-    expect(violations(said)).toEqual([])
+    const withoutBuiltin = [BUILTIN_MODEL.name, BUILTIN_MODEL_LOW_MEMORY.name].reduce(
+      (text, name) => text.split(name).join('built-in'),
+      said,
+    )
+    expect(violations(withoutBuiltin)).toEqual([])
   })
 })
