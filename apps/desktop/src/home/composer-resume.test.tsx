@@ -48,6 +48,13 @@ describe('the resume ghost', () => {
     expect(onResume).not.toHaveBeenCalled()
   })
 
+  it('leaves Tab to an input method mid-composition', () => {
+    const { box, onResume } = draw()
+    fireEvent.keyDown(box, { key: 'Tab', isComposing: true })
+    fireEvent.keyDown(box, { key: 'Tab', keyCode: 229 })
+    expect(onResume).not.toHaveBeenCalled()
+  })
+
   it('comes back when the field is emptied again', () => {
     const { box } = draw()
     fireEvent.input(box, { target: { value: 'hi' } })

@@ -137,8 +137,7 @@ body::after {
   --ambient-play: paused;
 }
 
-/* Reduced motion, from the system or from a data-reduce-motion switch on the root:
-   no drift, parallax, twinkle, orbit, rim or trail; state stays in static cues. */
+/* Reduced motion, from the system: no drift, parallax, twinkle, orbit, rim or trail; state stays in static cues. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -154,18 +153,4 @@ body::after {
     translate: none;
     will-change: auto;
   }
-}
-:root[data-reduce-motion] *,
-:root[data-reduce-motion] *::before,
-:root[data-reduce-motion] *::after {
-  animation-duration: 0.001ms !important;
-  animation-iteration-count: 1 !important;
-  transition-duration: 0.001ms !important;
-  scroll-behavior: auto !important;
-}
-:root[data-reduce-motion] body::before,
-:root[data-reduce-motion] body::after {
-  animation: none;
-  translate: none;
-  will-change: auto;
 }

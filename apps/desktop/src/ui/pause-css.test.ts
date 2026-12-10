@@ -28,4 +28,15 @@ describe('pausing motion when the window is unfocused', () => {
     })
     expect(missing).toEqual([])
   })
+
+  it('does the same for animation-iteration-count: infinite set on its own', () => {
+    const missing = sheets.flatMap(({ name, text }) =>
+      [...text.matchAll(/animation-iteration-count:\s*infinite/g)].flatMap((match) => {
+        const at = match.index
+        const block = text.slice(text.lastIndexOf('{', at), text.indexOf('}', at))
+        return block.includes('animation-play-state: var(--ambient-play') ? [] : [name]
+      }),
+    )
+    expect(missing).toEqual([])
+  })
 })

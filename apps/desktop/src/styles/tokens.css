@@ -23,6 +23,8 @@
   --warn: #ffc86b;
   --bad: #ff7a8a;
   --sirius-rgb: 191 216 255;
+  /* The monogram's tint; ui/Monogram sets its own per skill or project. */
+  --mono-rgb: var(--sirius-rgb);
   --azure-rgb: 90 169 255;
   --dwarf-rgb: 255 200 107;
   --nebula-rgb: 154 140 255;

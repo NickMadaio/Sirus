@@ -53,6 +53,13 @@ interface Props {
   readonly resume?: Resume | undefined
 }
 
+/** An input method is mid-composition: its keys are not ours. */
+function composing(event: KeyboardEvent): boolean {
+  // 229 is what some browsers send for a key swallowed by an input method.
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- no other signal on those
+  return event.isComposing || event.keyCode === 229
+}
+
 /** Pure: the request body the composer sends. */
 export function buildTurnBody(
   text: string,
@@ -262,7 +269,7 @@ export function Composer({
               onMode(nextMode(mode))
               return
             }
-            if (event.key === 'Tab' && !event.shiftKey && ghost) {
+            if (event.key === 'Tab' && !event.shiftKey && !composing(event) && ghost) {
               event.preventDefault()
               resume.onResume()
               return

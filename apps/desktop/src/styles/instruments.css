@@ -257,3 +257,27 @@
     flex-basis: 100%;
   }
 }
+
+/* The orchestrator offer in setup: a ruled row with a Sirius rule, and a thicker progress bar. */
+.builtin-row {
+  border-left: 2px solid rgb(var(--sirius-rgb) / 0.5);
+  background: linear-gradient(90deg, rgb(var(--sirius-rgb) / 0.06), transparent 60%);
+}
+.builtin-row .dl-progress {
+  margin-top: 8px;
+}
+.builtin-row .dl-bar {
+  height: 10px;
+}
+
+/* Permissions: two ruled columns when there is room, one when there is not. */
+.perm-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+  column-gap: 24px;
+}
+@media (max-width: 720px) {
+  .perm-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -4,7 +4,9 @@ import {
   MAX_EDGE_STARS,
   SKY_HEIGHT,
   SKY_WIDTH,
+  boxOf,
   hashId,
+  labelOf,
   layoutSky,
   neighbour,
   type SkyProject,
@@ -33,7 +35,7 @@ describe('hashId', () => {
 
 describe('layoutSky', () => {
   it('is empty without projects', () => {
-    expect(layoutSky([])).toEqual({ stars: [], edges: [], more: 0 })
+    expect(layoutSky([])).toEqual({ stars: [], edges: [], more: 0, rest: [] })
   })
 
   it('places every star inside the map, with room for its label', () => {
@@ -64,7 +66,7 @@ describe('layoutSky', () => {
   it('keeps stars apart', () => {
     const { stars } = layoutSky(many(12))
     for (const [i, a] of stars.entries()) {
-      for (const b of stars.slice(i + 1)) expect(dist(a, b)).toBeGreaterThan(24)
+      for (const b of stars.slice(i + 1)) expect(dist(a, b)).toBeGreaterThan(14)
     }
   })
 
@@ -73,7 +75,7 @@ describe('layoutSky', () => {
     const [a, b] = stars
     expect(a).toBeDefined()
     expect(b).toBeDefined()
-    if (a !== undefined && b !== undefined) expect(dist(a, b)).toBeGreaterThan(40)
+    if (a !== undefined && b !== undefined) expect(dist(a, b)).toBeGreaterThan(14)
   })
 
   it('caps the map at 12 stars, brightest first, and counts the rest', () => {
@@ -101,9 +103,43 @@ describe('layoutSky', () => {
     expect(size('c')).toBeGreaterThan(size('a'))
   })
 
-  it('puts the labels of stars near the right edge on their left', () => {
-    const { stars } = layoutSky(many(12))
-    for (const star of stars) expect(star.labelLeft).toBe(star.x > SKY_WIDTH * 0.7)
+  it('keeps every label and star inside the map', () => {
+    for (const star of layoutSky(many(12)).stars) {
+      const box = boxOf(star, star.spike, star.label, star.state, star.labelLeft)
+      expect(box.left).toBeGreaterThanOrEqual(0)
+      expect(box.right).toBeLessThanOrEqual(SKY_WIDTH)
+    }
+  })
+
+  it('does not let the boxes of 12 stars and their labels touch', () => {
+    const lists = [
+      many(12),
+      Array.from({ length: 12 }, (_, i) =>
+        project(`id-${String(i * 7)}`, 100 - i, i % 3 === 0 ? 'needs' : 'idle'),
+      ).map((p, i) => ({ ...p, name: `A project called number ${String(i)}` })),
+    ]
+    for (const list of lists) {
+      const boxes = layoutSky(list).stars.map((s) =>
+        boxOf(s, s.spike, s.label, s.state, s.labelLeft),
+      )
+      for (const [i, a] of boxes.entries()) {
+        for (const b of boxes.slice(i + 1)) {
+          const apart =
+            a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top
+          expect(apart, JSON.stringify([i, a, b])).toBe(true)
+        }
+      }
+    }
+  })
+
+  it('cuts long names', () => {
+    expect(labelOf('short')).toBe('short')
+    expect(labelOf('x'.repeat(40))).toHaveLength(18)
+  })
+
+  it('hands back the projects past the cap, newest first', () => {
+    const layout = layoutSky(many(15))
+    expect(layout.rest.map((p) => p.id)).toEqual(['p_12', 'p_13', 'p_14'])
   })
 })
 

@@ -19,9 +19,8 @@ export function parallaxOffset(
   }
 }
 
-/** True when the system or the Motion setting asks for no movement. */
-export function motionReduced(doc: Document = document, win: Window = window): boolean {
-  if (doc.documentElement.hasAttribute('data-reduce-motion')) return true
+/** True when the system asks for no movement. */
+export function motionReduced(win: Window = window): boolean {
   return (
     typeof win.matchMedia === 'function' &&
     win.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -30,14 +29,14 @@ export function motionReduced(doc: Document = document, win: Window = window): b
 
 /**
  * Pointer parallax for the star field: while the pointer moves over the element, `--px` and `--py`
- * go on the root, where the field layers read them. Throttled to one write per frame, off under
+ * go on the body, which the field layers (its ::before and ::after) inherit from. Throttled to one write per frame, off under
  * reduced motion, and cleared when the element goes away.
  */
 export function useParallax(target: { readonly current: HTMLElement | null }): void {
   useEffect(() => {
     const element = target.current
     if (element === null) return undefined
-    const root = document.documentElement
+    const root = document.body
     let frame = 0
     const onMove = (event: PointerEvent): void => {
       if (frame !== 0 || motionReduced()) return

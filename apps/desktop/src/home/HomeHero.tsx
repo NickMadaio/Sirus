@@ -27,36 +27,40 @@ interface Props {
   readonly onSuggest: (text: string) => void
 }
 
-/** Which Rise row a ⌘ or Ctrl digit asks for, or -1. */
-export function riseIndex(
-  event: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey'>,
-): number {
-  if ((!event.metaKey && !event.ctrlKey) || event.altKey) return -1
+type RiseKey = Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey' | 'repeat'>
+
+/** Which Rise row a plain ⌘ digit asks for, or -1. Held keys and other modifiers do not count. */
+export function riseIndex(event: RiseKey): number {
+  if (!event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || event.repeat) return -1
   const at = Number.parseInt(event.key, 10) - 1
   return at >= 0 && at < RISE.length ? at : -1
 }
 
+/** The focus is somewhere words go: a field with text, a select, or rich text. */
 function typing(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  if (target.isContentEditable || target instanceof HTMLSelectElement) return true
   return (
-    (target instanceof HTMLTextAreaElement && target.value !== '') ||
-    (target instanceof HTMLInputElement && target.value !== '')
+    (target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement) &&
+    target.value !== ''
   )
 }
 
 function useRiseKeys(onSuggest: (text: string) => void): void {
+  const latest = useRef(onSuggest)
+  latest.current = onSuggest
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
-      const at = riseIndex(event)
-      const text = RISE[at]
+      const text = RISE[riseIndex(event)]
       if (text === undefined || typing(event.target)) return
       event.preventDefault()
-      onSuggest(text)
+      latest.current(text)
     }
     window.addEventListener('keydown', onKey)
     return () => {
       window.removeEventListener('keydown', onKey)
     }
-  }, [onSuggest])
+  }, [])
 }
 
 /** The empty home: what the sky is doing, the constellation, and a few ways to begin. */

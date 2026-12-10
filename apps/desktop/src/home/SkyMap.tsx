@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'preact/hooks'
 import { Belt } from '../ui/icons-brand.js'
 import {
+  labelOf,
   layoutSky,
   neighbour,
   SKY_HEIGHT,
@@ -116,15 +117,19 @@ function FirstStar({ onAdd }: { onAdd: (() => void) | undefined }) {
   )
 }
 
-/** Arrow keys walk the stars left to right, and focus follows. */
+const STEP_KEYS: Readonly<Record<string, 1 | -1 | 'first' | 'last'>> = {
+  ArrowRight: 1,
+  ArrowDown: 1,
+  ArrowLeft: -1,
+  ArrowUp: -1,
+  Home: 'first',
+  End: 'last',
+}
+
+/** Arrow keys walk the stars left to right, Home and End jump to the ends, and focus follows. */
 function moveFocus(event: KeyboardEvent, stars: readonly SkyStar[], from: string): void {
-  const step =
-    event.key === 'ArrowRight' || event.key === 'ArrowDown'
-      ? 1
-      : event.key === 'ArrowLeft' || event.key === 'ArrowUp'
-        ? -1
-        : 0
-  if (step === 0) return
+  const step = STEP_KEYS[event.key]
+  if (step === undefined) return
   event.preventDefault()
   const to = neighbour(stars, from, step)
   const root = (event.currentTarget as HTMLElement).closest('.sky')
@@ -136,10 +141,13 @@ interface ButtonsProps {
   readonly stars: readonly SkyStar[]
   readonly onOpen: (projectId: string, newChat: boolean) => void
   readonly onActive: (id: string | null) => void
+  /** The one star Tab stops on; the arrow keys move it. */
+  readonly tabStop: string
+  readonly onTabStop: (id: string) => void
 }
 
 /** One real button per star, in recency order, laid over its drawing. */
-function StarButtons({ stars, onOpen, onActive }: ButtonsProps) {
+function StarButtons({ stars, onOpen, onActive, tabStop, onTabStop }: ButtonsProps) {
   return (
     <ul class="sky-stars">
       {stars.map((star) => (
@@ -148,6 +156,7 @@ function StarButtons({ stars, onOpen, onActive }: ButtonsProps) {
             type="button"
             class={`sky-btn sky-btn-${star.state}${star.labelLeft ? ' sky-left' : ''}`}
             data-star={star.id}
+            tabIndex={star.id === tabStop ? 0 : -1}
             aria-label={ariaLabel(star)}
             onClick={(event) => {
               onOpen(star.id, event.shiftKey)
@@ -163,13 +172,14 @@ function StarButtons({ stars, onOpen, onActive }: ButtonsProps) {
             }}
             onFocus={() => {
               onActive(star.id)
+              onTabStop(star.id)
             }}
             onBlur={() => {
               onActive(null)
             }}
           >
             <span class="sky-text" aria-hidden="true">
-              <span class="sky-lab">{star.name}</span>
+              <span class="sky-lab">{star.label}</span>
               {star.state !== 'idle' && <span class="sky-st">{STATE_LABEL[star.state]}</span>}
             </span>
           </button>
@@ -179,10 +189,58 @@ function StarButtons({ stars, onOpen, onActive }: ButtonsProps) {
   )
 }
 
+interface MoreProps {
+  readonly rest: readonly SkyProject[]
+  readonly onOpen: (projectId: string, newChat: boolean) => void
+}
+
+/** "+N more": the projects past the cap, opened as a plain list under the map. */
+function MoreStars({ rest, onOpen }: MoreProps) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div class="sky-more-wrap">
+      <button
+        type="button"
+        class="sky-more"
+        aria-expanded={open}
+        aria-controls="sky-rest"
+        onClick={() => {
+          setOpen((now) => !now)
+        }}
+      >
+        <Belt size={16} />
+        {`+${String(rest.length)} more`}
+      </button>
+      {open && (
+        <ul class="sky-rest" id="sky-rest" aria-label="More projects">
+          {rest.map((project) => (
+            <li key={project.id}>
+              <button
+                type="button"
+                class="sky-rest-row"
+                aria-label={`Open ${project.name}${project.state === 'idle' ? '' : `, ${STATE_LABEL[project.state]}`}`}
+                onClick={(event) => {
+                  onOpen(project.id, event.shiftKey)
+                }}
+              >
+                <span class="sky-lab">{labelOf(project.name)}</span>
+                {project.state !== 'idle' && (
+                  <span class="sky-st">{STATE_LABEL[project.state]}</span>
+                )}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
 /** Projects as a constellation: each star a button, the newest brightest. */
 export function SkyMap({ stars, onOpen, onAddFolder }: Props) {
   const layout = useMemo(() => layoutSky(stars), [stars])
   const [active, setActive] = useState<string | null>(null)
+  const [stop, setStop] = useState<string | null>(null)
   if (layout.stars.length === 0) {
     return (
       <div class="sky-box">
@@ -192,6 +250,9 @@ export function SkyMap({ stars, onOpen, onAddFolder }: Props) {
       </div>
     )
   }
+  const tabStop = layout.stars.some((s) => s.id === stop)
+    ? (stop ?? '')
+    : (layout.stars[0]?.id ?? '')
   return (
     <div class="sky-box">
       <div class="sky" role="group" aria-label="Project constellation">
@@ -205,14 +266,15 @@ export function SkyMap({ stars, onOpen, onAddFolder }: Props) {
             <StarShape key={star.id} star={star} index={i} on={active === star.id} />
           ))}
         </svg>
-        <StarButtons stars={layout.stars} onOpen={onOpen} onActive={setActive} />
-        {layout.more > 0 && (
-          <p class="sky-more">
-            <Belt size={16} />
-            {`+${String(layout.more)} more`}
-          </p>
-        )}
+        <StarButtons
+          stars={layout.stars}
+          onOpen={onOpen}
+          onActive={setActive}
+          tabStop={tabStop}
+          onTabStop={setStop}
+        />
       </div>
+      {layout.more > 0 && <MoreStars rest={layout.rest} onOpen={onOpen} />}
     </div>
   )
 }

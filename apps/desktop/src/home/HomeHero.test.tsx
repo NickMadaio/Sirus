@@ -85,17 +85,54 @@ describe('riseIndex', () => {
     metaKey: true,
     ctrlKey: false,
     altKey: false,
+    shiftKey: false,
+    repeat: false,
     ...extra,
   })
-  it('maps cmd or ctrl plus 1-3 to a row', () => {
+  it('maps cmd plus 1-3 to a row', () => {
     expect(riseIndex(key('1'))).toBe(0)
     expect(riseIndex(key('3'))).toBe(2)
-    expect(riseIndex(key('1', { metaKey: false, ctrlKey: true }))).toBe(0)
   })
-  it('ignores other keys', () => {
+  it('ignores other keys, other modifiers and held keys', () => {
     expect(riseIndex(key('4'))).toBe(-1)
     expect(riseIndex(key('a'))).toBe(-1)
     expect(riseIndex(key('1', { metaKey: false }))).toBe(-1)
+    expect(riseIndex(key('1', { metaKey: false, ctrlKey: true }))).toBe(-1)
     expect(riseIndex(key('1', { altKey: true }))).toBe(-1)
+    expect(riseIndex(key('1', { shiftKey: true }))).toBe(-1)
+    expect(riseIndex(key('1', { repeat: true }))).toBe(-1)
+  })
+})
+
+describe('Rise keys and focus', () => {
+  it('stay quiet in selects and rich text', () => {
+    const onSuggest = draw()
+    const select = document.createElement('select')
+    const rich = document.createElement('div')
+    Object.defineProperty(rich, 'isContentEditable', { value: true })
+    document.body.append(select, rich)
+    fireEvent.keyDown(select, { key: '1', metaKey: true })
+    fireEvent.keyDown(rich, { key: '1', metaKey: true })
+    expect(onSuggest).not.toHaveBeenCalled()
+    select.remove()
+    rich.remove()
+  })
+
+  it('keeps one listener across re-renders and calls the newest handler', () => {
+    const add = vi.spyOn(window, 'addEventListener')
+    const first = vi.fn()
+    const second = vi.fn()
+    const props = {
+      sky: { projects: [], sessions: [], onOpenProject: vi.fn() },
+      hour: 9,
+      now: NOW,
+    }
+    const view = render(h(HomeHero, { ...props, onSuggest: first }))
+    view.rerender(h(HomeHero, { ...props, onSuggest: second }))
+    expect(add.mock.calls.filter(([type]) => type === 'keydown')).toHaveLength(1)
+    fireEvent.keyDown(window, { key: '1', metaKey: true })
+    expect(first).not.toHaveBeenCalled()
+    expect(second).toHaveBeenCalledWith(RISE[0])
+    add.mockRestore()
   })
 })

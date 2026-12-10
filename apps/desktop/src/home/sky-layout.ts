@@ -20,6 +20,8 @@ export interface SkyStar {
   /** Radius of the star's bright core. */
   readonly core: number
   readonly state: StarState
+  /** The name as drawn (long names are cut). */
+  readonly label: string
   /** The label sits left of the star, so it never leaves the map. */
   readonly labelLeft: boolean
 }
@@ -30,6 +32,8 @@ export interface SkyLayout {
   readonly edges: readonly (readonly [string, string])[]
   /** Projects past the cap that are not drawn. */
   readonly more: number
+  /** Those projects, newest first, so they can still be opened. */
+  readonly rest: readonly SkyProject[]
 }
 
 export const SKY_WIDTH = 760
@@ -39,15 +43,18 @@ export const MAX_EDGE_STARS = 5
 
 const MARGIN_X = 48
 const MARGIN_TOP = 28
-const MARGIN_BOTTOM = 40
-const MIN_GAP = 56
-const HASH_ATTEMPTS = 16
-const TOTAL_ATTEMPTS = 40
-const SPIRAL_STEP = 14
-const GOLDEN_ANGLE = 2.399963
+const MARGIN_BOTTOM = 30
+const HASH_ATTEMPTS = 64
+const SCAN_STEP = 8
+const TOTAL_ATTEMPTS = HASH_ATTEMPTS + 1400
+const LABEL_CHAR = 7.8
+const LABEL_OFFSET = 14
+const LABEL_HEIGHT = 14
+const BOX_PAD = 4
+const MAX_LABEL = 18
+const NEEDS_TEXT = ' · needs you'
 const MAX_SPIKE = 24
 const MIN_SPIKE = 9
-const LABEL_LEFT_FROM = 0.7
 
 const STATE_WEIGHT: Readonly<Record<StarState, number>> = {
   needs: 3,
@@ -80,13 +87,6 @@ interface Point {
 const clamp = (value: number, low: number, high: number): number =>
   Math.min(high, Math.max(low, value))
 
-function inside(point: Point): Point {
-  return {
-    x: clamp(point.x, MARGIN_X, SKY_WIDTH - MARGIN_X),
-    y: clamp(point.y, MARGIN_TOP, SKY_HEIGHT - MARGIN_BOTTOM),
-  }
-}
-
 /** The nth place to try for a star: hashed first, then a spiral out from the first one. */
 function candidate(hash: number, attempt: number): Point {
   const spanX = SKY_WIDTH - 2 * MARGIN_X
@@ -99,33 +99,94 @@ function candidate(hash: number, attempt: number): Point {
       y: MARGIN_TOP + unit(hash, 2 * attempt + 1) * spanY,
     }
   }
-  const turn = attempt - HASH_ATTEMPTS + 1
-  const radius = SPIRAL_STEP * turn
-  return inside({
-    x: home.x + Math.cos(turn * GOLDEN_ANGLE) * radius,
-    y: home.y + Math.sin(turn * GOLDEN_ANGLE) * radius * 0.6,
-  })
+  // Hashed tries failed: sweep the whole map on a grid, starting somewhere the id picks.
+  const cols = Math.floor(spanX / SCAN_STEP) + 1
+  const rows = Math.floor(spanY / SCAN_STEP) + 1
+  const index = (attempt - HASH_ATTEMPTS + Math.floor(unit(hash, 99) * cols * rows)) % (cols * rows)
+  return {
+    x: MARGIN_X + (index % cols) * SCAN_STEP,
+    y: MARGIN_TOP + Math.floor(index / cols) * SCAN_STEP,
+  }
 }
 
-const nearest = (point: Point, placed: readonly Point[]): number =>
-  placed.reduce(
-    (least, other) => Math.min(least, Math.hypot(point.x - other.x, point.y - other.y)),
-    Infinity,
-  )
+interface Rect {
+  readonly left: number
+  readonly top: number
+  readonly right: number
+  readonly bottom: number
+}
 
-/** The first spot that clears every placed star, or the roomiest one tried. */
-function place(hash: number, placed: readonly Point[]): Point {
-  let best = candidate(hash, 0)
-  let bestRoom = nearest(best, placed)
-  for (let attempt = 0; attempt < TOTAL_ATTEMPTS && bestRoom < MIN_GAP; attempt += 1) {
-    const spot = candidate(hash, attempt)
-    const room = nearest(spot, placed)
-    if (room > bestRoom) {
-      best = spot
-      bestRoom = room
+/** The name as drawn: long names are cut so a label stays a known width. */
+export function labelOf(name: string): string {
+  return name.length > MAX_LABEL ? `${name.slice(0, MAX_LABEL - 1)}…` : name
+}
+
+/** The room a star takes: its spikes and its label (with the "needs you" tag when waiting). */
+export function boxOf(
+  spot: Point,
+  spike: number,
+  label: string,
+  state: StarState,
+  labelLeft: boolean,
+): Rect {
+  const chars = label.length + (state === 'needs' ? NEEDS_TEXT.length : 0)
+  const width = LABEL_OFFSET + chars * LABEL_CHAR
+  const half = Math.max(spike, LABEL_HEIGHT) / 2
+  return {
+    left: labelLeft ? spot.x - width : spot.x - spike / 2,
+    right: labelLeft ? spot.x + spike / 2 : spot.x + width,
+    top: spot.y - half,
+    bottom: spot.y + half,
+  }
+}
+
+const overlap = (a: Rect, b: Rect): number =>
+  Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left) + BOX_PAD) *
+  Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) + BOX_PAD)
+
+const outside = (r: Rect): number =>
+  Math.max(0, -r.left) +
+  Math.max(0, r.right - SKY_WIDTH) +
+  Math.max(0, -r.top) +
+  Math.max(0, r.bottom - SKY_HEIGHT)
+
+interface Placement {
+  readonly spot: Point
+  readonly labelLeft: boolean
+  readonly rect: Rect
+}
+
+/** Prefer the label on the right; use the left when the right would leave the map. */
+function fit(spot: Point, spike: number, label: string, state: StarState): Placement {
+  const right = boxOf(spot, spike, label, state, false)
+  if (outside(right) === 0) return { spot, labelLeft: false, rect: right }
+  const left = boxOf(spot, spike, label, state, true)
+  return outside(left) < outside(right)
+    ? { spot, labelLeft: true, rect: left }
+    : { spot, labelLeft: false, rect: right }
+}
+
+/** The first spot whose star and label touch no one, or the least crowded one tried. */
+function place(
+  hash: number,
+  placed: readonly Rect[],
+  spike: number,
+  label: string,
+  state: StarState,
+): Placement {
+  let best: Placement | null = null
+  let bestCost = Infinity
+  for (let attempt = 0; attempt < TOTAL_ATTEMPTS && bestCost > 0; attempt += 1) {
+    const choice = fit(candidate(hash, attempt), spike, label, state)
+    const cost =
+      placed.reduce((sum, other) => sum + overlap(choice.rect, other), 0) +
+      outside(choice.rect) * 50
+    if (cost < bestCost) {
+      best = choice
+      bestCost = cost
     }
   }
-  return best
+  return best ?? fit(candidate(hash, 0), spike, label, state)
 }
 
 const newestFirst = (a: SkyProject, b: SkyProject): number =>
@@ -154,37 +215,46 @@ export function layoutSky(
   const shown = brightest(projects)
   const byRecency = [...shown].sort(newestFirst)
   const rankOf = new Map(byRecency.map((p, rank) => [p.id, rank] as const))
-  const placed: Point[] = []
-  const spots = new Map<string, Point>()
+  const placed: Rect[] = []
+  const spots = new Map<string, Placement>()
   const order = [...shown].sort((a, b) => hash(a.id) - hash(b.id) || (a.id < b.id ? -1 : 1))
   for (const item of order) {
-    const spot = place(hash(item.id), placed)
-    placed.push(spot)
+    const spike = spikeFor(rankOf.get(item.id) ?? 0, byRecency.length)
+    const spot = place(hash(item.id), placed, spike, labelOf(item.name), item.state)
+    placed.push(spot.rect)
     spots.set(item.id, spot)
   }
   const stars = byRecency.map((item, rank): SkyStar => {
-    const spot = spots.get(item.id) ?? { x: 0, y: 0 }
-    const spike = spikeFor(rankOf.get(item.id) ?? rank, byRecency.length)
+    const at = spots.get(item.id)
+    const spike = spikeFor(rank, byRecency.length)
     return {
       id: item.id,
       name: item.name,
-      x: Math.round(spot.x),
-      y: Math.round(spot.y),
+      x: Math.round(at?.spot.x ?? 0),
+      y: Math.round(at?.spot.y ?? 0),
       spike,
       core: Math.round(spike * 0.23 * 10) / 10,
       state: item.state,
-      labelLeft: spot.x > SKY_WIDTH * LABEL_LEFT_FROM,
+      label: labelOf(item.name),
+      labelLeft: at?.labelLeft ?? false,
     }
   })
   const lead = byRecency.slice(0, MAX_EDGE_STARS)
   const edges = lead.slice(1).map((star, i) => [lead[i]?.id ?? '', star.id] as const)
-  return { stars, edges, more: projects.length - shown.length }
+  const shownIds = new Set(shown.map((p) => p.id))
+  const rest = projects.filter((p) => !shownIds.has(p.id)).sort(newestFirst)
+  return { stars, edges, more: rest.length, rest }
 }
 
-/** The id one step left (-1) or right (1) of a star, in visual order; the ends stay put. */
-export function neighbour(stars: readonly SkyStar[], from: string, step: 1 | -1): string | null {
+/** The id one step left (-1) or right (1) of a star, or the first or last; the ends stay put. */
+export function neighbour(
+  stars: readonly SkyStar[],
+  from: string,
+  step: 1 | -1 | 'first' | 'last',
+): string | null {
   const ordered = [...stars].sort((a, b) => a.x - b.x || a.y - b.y)
-  if (ordered.length === 0) return null
+  if (step === 'first') return ordered[0]?.id ?? null
+  if (step === 'last') return ordered[ordered.length - 1]?.id ?? null
   const at = ordered.findIndex((star) => star.id === from)
   if (at === -1) return ordered[0]?.id ?? null
   return ordered[clamp(at + step, 0, ordered.length - 1)]?.id ?? null
