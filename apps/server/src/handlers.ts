@@ -136,8 +136,8 @@ export function createHandlers(deps: HandlerDeps): Record<RouteName, Handler> {
     health: async () => toApiHealth(await core.health(), version),
     models: async () => toApiModels(await core.models()),
     unloadModel: async (input) => {
-      const { model } = input.body as { model: string }
-      await core.unloadModel(model)
+      const { model, confirmed } = input.body as { model: string; confirmed?: boolean }
+      await core.unloadModel(model, confirmed === true ? { confirmed } : undefined)
       return { unloaded: true, model }
     },
     systemMemory: () => core.memoryStatus(),

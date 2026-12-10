@@ -151,6 +151,53 @@ describe('unloadModel', () => {
     expect(t.unload).not.toHaveBeenCalled()
   })
 
+  it("unloads another app's model only when the user confirmed it", async () => {
+    const t = await setup({ loaded: [loadedModel('theirs:70b', 8192), loadedModel('x:1b', 4096)] })
+    await t.core.models()
+    await t.core.unloadModel('theirs:70b', { confirmed: true })
+    expect(t.unload.mock.calls).toEqual([['theirs:70b']])
+    expect(t.state.loaded.map((model) => model.name)).toEqual(['x:1b'])
+  })
+
+  it('still refuses a confirmed unload while a turn is running', async () => {
+    const t = await setup({
+      loaded: [loadedModel('theirs:70b', 8192)],
+      allowColdLoad: true,
+      script: ['hang'],
+    })
+    const session = await t.core.sessions.create()
+    const turn = await t.core.startTurn(session.id, { text: 'hi', model: 'm:4b' })
+    await expect(t.core.unloadModel('theirs:70b', { confirmed: true })).rejects.toThrow(
+      /still running/,
+    )
+    expect(t.unload).not.toHaveBeenCalled()
+    t.core.cancel(turn.turnId)
+    await collect(turn.events)
+    await turn.done
+  })
+
+  it('refuses a confirmed unload of a model that is not loaded', async () => {
+    const t = await setup({ loaded: [] })
+    await expect(t.core.unloadModel('m:4b', { confirmed: true })).rejects.toThrow(/not loaded/)
+    expect(t.unload).not.toHaveBeenCalled()
+  })
+
+  it("never unloads another app's model on its own: a turn, a load, a warm-up or models()", async () => {
+    const t = await setup({
+      loaded: [loadedModel('theirs:70b', 8192), loadedModel('theirs:9b', 8192)],
+      allowColdLoad: true,
+    })
+    await t.core.models()
+    await runTurn(t.core)
+    await t.core.loadModel('m:4b').catch(() => undefined)
+    await t.core.memoryStatus()
+    await t.core.models()
+    expect(t.unload).not.toHaveBeenCalled()
+    expect(t.state.loaded.map((model) => model.name)).toEqual(
+      expect.arrayContaining(['theirs:70b', 'theirs:9b']),
+    )
+  })
+
   it('refuses a model that is not loaded', async () => {
     const t = await setup({ loaded: [] })
     await expect(t.core.unloadModel('m:4b')).rejects.toThrow(/not loaded/)
