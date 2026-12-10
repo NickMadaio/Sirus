@@ -55,11 +55,12 @@ export function SettingsNav({ current, inShell, onSelect, onHome }: Props) {
                 type="button"
                 class={page.id === current ? 's-nav-row is-on' : 's-nav-row'}
                 aria-current={page.id === current ? 'page' : undefined}
+                style={{ '--page-rgb': pageTint(page.id) }}
                 onClick={() => {
                   onSelect(page.id)
                 }}
               >
-                <span class="s-nav-icon" style={{ '--page-rgb': pageTint(page.id) }}>
+                <span class="s-nav-icon" aria-hidden="true">
                   {ICONS[page.id]}
                 </span>
                 {page.label}

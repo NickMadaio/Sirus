@@ -32,7 +32,11 @@ interface ChoiceProps {
 /** A large pill card for a choice: icon, name, a dim line, and a tick when it is on. */
 export function ChoiceCard({ kind, name, checked, onChange, icon, title, sub }: ChoiceProps) {
   return (
-    <label class={checked ? 'pill-card is-on' : 'pill-card'}>
+    <label
+      class={['pill-card', checked ? 'is-on' : '', kind === 'checkbox' ? 'is-check' : '']
+        .filter((name) => name !== '')
+        .join(' ')}
+    >
       <input
         class="pill-card-input"
         type={kind}
@@ -48,7 +52,13 @@ export function ChoiceCard({ kind, name, checked, onChange, icon, title, sub }: 
         {sub !== undefined && <span class="pill-card-sub">{sub}</span>}
       </span>
       <span class="pill-card-mark" aria-hidden="true">
-        {checked ? <CheckIcon size={14} /> : <PlusIcon size={14} />}
+        {kind === 'checkbox' ? (
+          <span class="mini-switch" />
+        ) : checked ? (
+          <CheckIcon size={14} />
+        ) : (
+          <PlusIcon size={14} />
+        )}
       </span>
     </label>
   )
