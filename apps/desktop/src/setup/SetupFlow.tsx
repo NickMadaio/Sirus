@@ -176,6 +176,7 @@ export function SetupFlow({ client, status, rerun, startAt, onExit, onTryIt }: P
           )}
         </footer>
       </section>
+      <p class="private-line">Private by design. On-device at the core.</p>
     </div>
   )
 }

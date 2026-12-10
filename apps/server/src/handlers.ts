@@ -2,6 +2,7 @@ import type {
   AnswerBody,
   CreateProjectBody,
   CreateSkillBody,
+  PermissionRequestBody,
   RenameProjectBody,
   RouteName,
   Settings,
@@ -118,6 +119,9 @@ export function createHandlers(deps: HandlerDeps): Record<RouteName, Handler> {
     searchToolsRemove: () => deps.searchTools.remove(),
     screenAccess: () => core.screenAccess(),
     screenAccessRequest: () => core.requestScreenAccess(),
+    computerPermissions: () => core.computerPermissions(),
+    computerPermissionRequest: (input) =>
+      core.requestComputerPermission((input.body as PermissionRequestBody).kind),
     health: async () => toApiHealth(await core.health(), version),
     models: async () => toApiModels(await core.models()),
     unloadModel: async (input) => {

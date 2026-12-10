@@ -23,6 +23,7 @@ import { researchScript } from './research-script.js'
 import { GENERAL_ID, SEED_MODELS, SEED_SETTINGS } from './seed.js'
 import { createMockProjects } from './mock-projects.js'
 import { createMockBrain } from './mock-brain.js'
+import { createMockPermissions } from './mock-permissions.js'
 import { createMockBrowser } from './mock-browser.js'
 import { createMockModels } from './mock-models.js'
 import { createMockSearchTools } from './mock-search-tools.js'
@@ -317,6 +318,7 @@ export function createMockCore(options: MockOptions = {}): AppClient {
         })
       : seed()
 
+  const mockPermissions = createMockPermissions()
   const run = async <T>(work: () => T): Promise<T> => {
     await ready
     return work()
@@ -329,6 +331,8 @@ export function createMockCore(options: MockOptions = {}): AppClient {
   return {
     screenAccess: () => run(() => ({ status: 'allowed' as const })),
     requestScreenAccess: () => run(() => ({ status: 'allowed' as const })),
+    computerPermissions: () => ready.then(() => mockPermissions.check()),
+    requestComputerPermission: (kind) => ready.then(() => mockPermissions.request(kind)),
     health: () =>
       run(() => ({
         ok: true,

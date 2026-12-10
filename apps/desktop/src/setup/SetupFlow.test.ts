@@ -132,7 +132,8 @@ describe('SetupFlow', () => {
   it('searches without being asked, and explains the Documents prompt', async () => {
     await draw()
     next()
-    expect(await screen.findByText('No brain found')).toBeTruthy()
+    expect(await screen.findByText('Found 2 possible brains')).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Use Atlas's brain at/ })).toBeTruthy()
     expect(screen.getByText(/macOS may ask SIRUS for access to your Documents folder/)).toBeTruthy()
   })
 
@@ -155,7 +156,7 @@ describe('SetupFlow', () => {
     })
   })
 
-  it('keeps accounts off and turns X on with its switch', async () => {
+  it('keeps accounts off and turns X on and back off with its tile', async () => {
     const { client } = await draw()
     next()
     await screen.findByRole('heading', { level: 2, name: 'Brain' })
@@ -164,26 +165,73 @@ describe('SetupFlow', () => {
     next('Skip')
     expect(await screen.findByRole('heading', { level: 2, name: 'Accounts' })).toBeTruthy()
     expect(screen.getAllByText('Later')).toHaveLength(2)
-    const toggle = await screen.findByRole('switch', { name: 'Include X in social search' })
-    expect((toggle as HTMLInputElement).checked).toBe(false)
+    const toggle = await screen.findByRole<HTMLInputElement>('checkbox', {
+      name: 'Include X in social search',
+    })
+    expect(toggle.checked).toBe(false)
     fireEvent.click(toggle)
     await waitFor(async () => {
       expect((await client.setup.accounts()).x.enabled).toBe(true)
     })
+    expect(toggle.checked).toBe(true)
+    expect(toggle.closest('.pill-card')?.classList.contains('is-on')).toBe(true)
+    fireEvent.click(toggle)
+    await waitFor(async () => {
+      expect((await client.setup.accounts()).x.enabled).toBe(false)
+    })
+    expect(toggle.closest('.pill-card')?.classList.contains('is-on')).toBe(false)
   })
 
-  it('explains permissions, lists blocked apps, and cannot check while computer use is off', async () => {
-    await draw()
+  it('puts the X tile back when saving fails, and says why', async () => {
+    const client = createMockCore({ speed: Infinity, setup: 'fresh' })
+    const failing: AppClient = {
+      ...client,
+      setup: {
+        ...client.setup,
+        applyAccounts: () => Promise.reject(new Error('Could not save.')),
+      },
+    }
+    const status = await client.setup.status()
+    render(
+      h(SetupFlow, {
+        client: failing,
+        status,
+        rerun: false,
+        startAt: 'accounts',
+        onExit: vi.fn(),
+        onTryIt: vi.fn(),
+      }),
+    )
+    const toggle = await screen.findByRole<HTMLInputElement>('checkbox', {
+      name: 'Include X in social search',
+    })
+    fireEvent.click(toggle)
+    expect((await screen.findByRole('alert')).textContent).toContain('Could not save.')
+    await waitFor(() => {
+      expect(toggle.checked).toBe(false)
+    })
+  })
+
+  it('lists each permission with a Grant button, and asks nothing until it is pressed', async () => {
+    const { client } = await draw()
+    const asked = vi.spyOn(client, 'requestComputerPermission')
     for (let i = 0; i < 4; i += 1) {
       next('Skip')
       await screen.findByRole('list', { name: 'Progress' })
     }
     expect(await screen.findByRole('heading', { level: 2, name: 'Permissions' })).toBeTruthy()
-    expect(await screen.findByText('Accessibility')).toBeTruthy()
-    expect(screen.getByText('Screen Recording')).toBeTruthy()
+    expect(await screen.findByRole('listitem', { name: 'Accessibility' })).toBeTruthy()
+    expect(screen.getByRole('listitem', { name: 'Screen Recording' })).toBeTruthy()
     expect(screen.getByText(/Apps SIRUS never touches/)).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Check status' }).hasAttribute('disabled')).toBe(true)
-    expect(screen.getByText(/Computer use is off/)).toBeTruthy()
+    expect(screen.queryByText(/never asks for them during setup/)).toBeNull()
+    expect(asked).not.toHaveBeenCalled()
+    fireEvent.click(await screen.findByRole('button', { name: 'Grant Accessibility' }))
+    expect(asked).toHaveBeenCalledExactlyOnceWith('accessibility')
+    await waitFor(() => {
+      expect(
+        within(screen.getByRole('listitem', { name: 'Accessibility' })).getByText('Granted'),
+      ).toBeTruthy()
+    })
   })
 
   it('shows a core error with a way to retry', async () => {

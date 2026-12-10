@@ -17,6 +17,7 @@ import type {
 import type { BrainNotesQuery } from './brain-schemas.js'
 import type { BrowserInfo } from './browser-schemas.js'
 import type { LoadModelBody, PullInfo } from './model-schemas.js'
+import type { PermissionKind } from './screen-schemas.js'
 import type { SearchKeyProvider } from './search-keys-schemas.js'
 import type { SearchToolsInfo } from './search-tools-schemas.js'
 import type {
@@ -123,6 +124,10 @@ export interface AppClient {
   screenAccess(): Promise<Out<'screenAccess'>>
   /** Raises the macOS Screen Recording prompt (only for the moment screen viewing is turned on). */
   requestScreenAccess(): Promise<Out<'screenAccessRequest'>>
+  /** Accessibility and Screen Recording as the helper sees them (a check; never a dialog). */
+  computerPermissions(): Promise<Out<'computerPermissions'>>
+  /** Raises the macOS dialog for one permission (what the Grant button does). */
+  requestComputerPermission(kind: PermissionKind): Promise<Out<'computerPermissionRequest'>>
   models(): Promise<Out<'models'>>
   unloadModel(model: string): Promise<Out<'unloadModel'>>
   /** Memory, the GPU budget, and every loaded model with who loaded it. */
@@ -247,6 +252,8 @@ export function createAppClient(options: AppClientOptions): AppClient {
     health: () => call('health'),
     screenAccess: () => call('screenAccess'),
     requestScreenAccess: () => call('screenAccessRequest'),
+    computerPermissions: () => call('computerPermissions'),
+    requestComputerPermission: (kind) => call('computerPermissionRequest', { body: { kind } }),
     models: () => call('models'),
     unloadModel: (model) => call('unloadModel', { body: { model } }),
     systemMemory: () => call('systemMemory'),

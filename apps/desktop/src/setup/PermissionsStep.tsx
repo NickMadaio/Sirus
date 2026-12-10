@@ -1,7 +1,7 @@
-import type { AppClient, PermissionsCheck, SetupPermissions } from '@sirus/app-api'
-import { useState } from 'preact/hooks'
+import type { AppClient, SetupPermissions } from '@sirus/app-api'
+import { PermissionsPanel } from '../permissions/PermissionsPanel.js'
 import { Async } from './Async.js'
-import { messageOf, useAsync } from './use-async.js'
+import { useAsync } from './use-async.js'
 
 function BlockedApps({ list }: { readonly list: SetupPermissions['blockedApps'] }) {
   return (
@@ -24,57 +24,27 @@ function BlockedApps({ list }: { readonly list: SetupPermissions['blockedApps'] 
 }
 
 function Body({ client, info }: { readonly client: AppClient; readonly info: SetupPermissions }) {
-  const [result, setResult] = useState<PermissionsCheck | null>(null)
-  const [problem, setProblem] = useState<string | null>(null)
-  const check = (): void => {
-    setProblem(null)
-    client.setup.checkPermissions().then(setResult, (error: unknown) => {
-      setProblem(messageOf(error))
-    })
-  }
   return (
     <>
       <p>{info.explanation}</p>
-      {info.items.length > 0 && (
-        <ul class="setup-list">
-          {info.items.map((item) => (
-            <li key={item.id} class="setup-row">
-              <span class="setup-row-main">
-                <strong>{item.name}</strong>
-                <small>{item.why}</small>
-              </span>
-            </li>
-          ))}
-        </ul>
+      {info.osPrompts && (
+        <PermissionsPanel
+          api={{
+            check: () => client.computerPermissions(),
+            request: (kind) => client.requestComputerPermission(kind),
+          }}
+        />
       )}
       <BlockedApps list={info.blockedApps} />
       <p class="setup-note">
         Using apps is {info.computerUse.enabled ? 'on' : 'off'}. You can change it in Settings. The
         helper is {info.computerUse.helperInstalled ? 'installed' : 'not installed'}.
       </p>
-      <div class="setup-actions">
-        <button type="button" class="pill pill-quiet" disabled={!info.canCheck} onClick={check}>
-          Check status
-        </button>
-        {!info.canCheck && <small class="setup-note">{info.checkNote}</small>}
-      </div>
-      {result?.status === 'checked' && (
-        <p class="setup-ok" role="status">
-          Accessibility: {result.accessibility ? 'granted' : 'not granted'}. Screen Recording:{' '}
-          {result.screenRecording ? 'granted' : 'not granted'}. {result.note}
-        </p>
-      )}
-      {result?.status === 'unavailable' && <p class="setup-note">{result.reason}</p>}
-      {problem !== null && (
-        <p class="setup-problem" role="alert">
-          {problem}
-        </p>
-      )}
     </>
   )
 }
 
-/** Step 5: what the permissions are for, and the blocked apps. It never opens an OS prompt. */
+/** Step 5: ask for each macOS permission (only when the user presses Grant), and the blocked apps. */
 export function PermissionsStep({ client }: { readonly client: AppClient }) {
   const { state, reload } = useAsync(() => client.setup.permissions())
   return (

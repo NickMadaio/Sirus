@@ -1,4 +1,5 @@
 import type { SetupBrainBody, SetupBrainFind } from '@sirus/app-api'
+import { BookIcon, CheckIcon, FolderIcon, PlusIcon } from '../ui/icons.js'
 
 type Candidate = SetupBrainFind['candidates'][number]
 
@@ -8,6 +9,7 @@ export function bodyFor(candidate: Candidate): SetupBrainBody {
 }
 
 function detail(candidate: Candidate): string {
+  if (candidate.noteCount === 0 && candidate.lastModifiedMs === 0) return candidate.path
   const notes = `${String(candidate.noteCount)} ${candidate.noteCount === 1 ? 'note' : 'notes'}`
   const changed = new Date(candidate.lastModifiedMs).toLocaleDateString()
   return candidate.kind === 'folder'
@@ -15,38 +17,53 @@ function detail(candidate: Candidate): string {
     : `${notes} · changed ${changed}`
 }
 
-/** Every brain and notes folder the search found, one click each. */
+/**
+ * Every brain and notes folder the search found, as tiles: the one in use is ticked, the rest
+ * connect with one click. A brain another app made is listed the same way as SIRUS's own.
+ */
 export function BrainCandidates({
   candidates,
+  currentPath,
   busy,
   onUse,
 }: {
   readonly candidates: readonly Candidate[]
+  /** The brain in use, ticked when it is among the candidates. */
+  readonly currentPath?: string | undefined
   readonly busy: boolean
   readonly onUse: (body: SetupBrainBody) => void
 }) {
   return (
-    <ul class="setup-list" aria-label="Brains found">
-      {candidates.map((candidate) => (
-        <li key={candidate.path} class="setup-row">
-          <span class="setup-row-main">
-            <strong>{candidate.name}</strong>
-            <code>{candidate.path}</code>
-            <small>{detail(candidate)}</small>
-          </span>
-          <button
-            type="button"
-            class="pill pill-quiet"
-            disabled={busy}
-            aria-label={`Use ${candidate.name} at ${candidate.path}`}
-            onClick={() => {
-              onUse(bodyFor(candidate))
-            }}
-          >
-            Use
-          </button>
-        </li>
-      ))}
+    <ul class="tile-grid" aria-label="Brains found">
+      {candidates.map((candidate) => {
+        const on = candidate.path === currentPath
+        return (
+          <li key={candidate.path} class="tile-cell">
+            <button
+              type="button"
+              class={on ? 'tile is-on' : 'tile'}
+              disabled={busy || on}
+              aria-pressed={on}
+              aria-label={`${on ? 'In use: ' : 'Use '}${candidate.name} at ${candidate.path}`}
+              onClick={() => {
+                onUse(bodyFor(candidate))
+              }}
+            >
+              <span class="tile-icon" aria-hidden="true">
+                {candidate.kind === 'folder' ? <FolderIcon size={20} /> : <BookIcon size={20} />}
+              </span>
+              <span class="tile-text">
+                <span class="tile-title">{candidate.name}</span>
+                <span class="tile-sub">{detail(candidate)}</span>
+                <code class="tile-path">{candidate.path}</code>
+              </span>
+              <span class="tile-mark" aria-hidden="true">
+                {on ? <CheckIcon size={16} /> : <PlusIcon size={16} />}
+              </span>
+            </button>
+          </li>
+        )
+      })}
     </ul>
   )
 }

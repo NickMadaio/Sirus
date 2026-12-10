@@ -418,6 +418,9 @@ export function createScriptedCore(options: ScriptedCoreOptions = {}): ScriptedC
     },
     screenAccess: () => Promise.resolve({ status: 'unavailable' as const }),
     requestScreenAccess: () => Promise.resolve({ status: 'unavailable' as const }),
+    computerPermissions: () => Promise.resolve({ status: 'unavailable' as const, reason: 'off' }),
+    requestComputerPermission: () =>
+      Promise.resolve({ status: 'unavailable' as const, reason: 'off' }),
     health: () =>
       Promise.resolve({
         ok: true,

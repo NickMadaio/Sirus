@@ -27,6 +27,24 @@ export interface ScreenAccessReport {
   readonly detail?: string
 }
 
+/** The macOS permissions the page can look at and ask for. */
+export type PermissionKind = 'accessibility' | 'screenRecording'
+
+/** Where the two permissions stand, or why they cannot be looked at. */
+export type ComputerPermissionsReport =
+  | {
+      readonly status: 'checked'
+      readonly accessibility: boolean
+      readonly screenRecording: boolean
+    }
+  | { readonly status: 'unavailable'; readonly reason: string }
+
+/** What `permissions` is called with to raise the dialog for one permission. */
+const PROMPT_FOR: Readonly<Record<PermissionKind, { accessibility: true } | { screen: true }>> = {
+  accessibility: { accessibility: true },
+  screenRecording: { screen: true },
+}
+
 /** What a turn takes from the computer package: tools wired to this core's helper and grants. */
 export interface ComputerKit {
   readonly availability: ComputerAvailability
@@ -62,6 +80,14 @@ export interface ComputerKit {
    * missing and it has not been answered). Only for the moment the user turns screen viewing on.
    */
   requestScreenAccess(signal?: AbortSignal): Promise<ScreenAccessReport>
+  /**
+   * Where Accessibility and Screen Recording stand, asked of the helper without a dialog. It does
+   * not depend on the computer-use or screen switches: looking is harmless, and the page that
+   * turns those on needs to show what is missing first.
+   */
+  permissions(signal?: AbortSignal): Promise<ComputerPermissionsReport>
+  /** Raises the macOS dialog for one permission, then reports where both stand. */
+  requestPermission(kind: PermissionKind, signal?: AbortSignal): Promise<ComputerPermissionsReport>
   /** Stop the helper, if one was started. */
   close(): void
   /** Whether a helper process is up (for tests and status). */
@@ -119,6 +145,33 @@ async function askScreenAccess(
       status: 'unavailable',
       detail: error instanceof Error ? error.message : 'The SIRUS helper did not answer.',
     }
+  }
+}
+
+/** Asks the helper about both permissions. `params` decides whether macOS may show a dialog. */
+async function askPermissions(
+  platform: NodeJS.Platform,
+  helper: () => HelperClient,
+  params: { readonly accessibility?: true; readonly screen?: true },
+  signal: AbortSignal | undefined,
+): Promise<ComputerPermissionsReport> {
+  if (platform !== 'darwin') {
+    return { status: 'unavailable', reason: 'These permissions are only needed on macOS.' }
+  }
+  try {
+    const answer = await helper().call(
+      'permissions',
+      params,
+      signal === undefined ? {} : { signal },
+    )
+    return {
+      status: 'checked',
+      accessibility: answer.accessibility,
+      screenRecording: answer.screenRecording,
+    }
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : 'The SIRUS helper did not answer.'
+    return { status: 'unavailable', reason }
   }
 }
 
@@ -193,6 +246,9 @@ export function createComputerKit(options: ComputerKitOptions): ComputerKit {
     screenAccess: (signal) => askScreenAccess(screenAvailability, lazyHelper, {}, signal),
     requestScreenAccess: (signal) =>
       askScreenAccess(screenAvailability, lazyHelper, { screen: true }, signal),
+    permissions: (signal) => askPermissions(options.platform, lazyHelper, {}, signal),
+    requestPermission: (kind, signal) =>
+      askPermissions(options.platform, lazyHelper, PROMPT_FOR[kind], signal),
     get helperRunning() {
       return helper?.running === true
     },

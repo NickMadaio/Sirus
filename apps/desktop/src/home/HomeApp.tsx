@@ -16,7 +16,13 @@ import { FolderChip } from './folder-chip.js'
 import { NeedsView } from './NeedsView.js'
 import { originOf, type SettingsOrigin } from './settings-motion.js'
 import { SettingsPage } from './settings-page.js'
-import type { ModelsApi, ScreenApi, SkillsApi, WebApi } from './settings-sections/types.js'
+import type {
+  ModelsApi,
+  PermissionsApi,
+  ScreenApi,
+  SkillsApi,
+  WebApi,
+} from './settings-sections/types.js'
 import { Sidebar, type SidebarView } from './Sidebar.js'
 import { Thread } from './Thread.js'
 
@@ -78,6 +84,10 @@ export function HomeApp({
   const screenApi: ScreenApi = {
     access: () => store.client.screenAccess(),
     request: () => store.client.requestScreenAccess(),
+  }
+  const permissionsApi: PermissionsApi = {
+    check: () => store.client.computerPermissions(),
+    request: (kind) => store.client.requestComputerPermission(kind),
   }
   const mode = store.currentMode()
   const planFor = planAwaitsStart(last, mode) ? selectedId : null
@@ -262,6 +272,7 @@ export function HomeApp({
           web={webApi}
           modelsApi={modelsApi}
           screenApi={screenApi}
+          permissionsApi={permissionsApi}
           onRunSetup={() => {
             setSheet(false)
             setRerunSetup(true)

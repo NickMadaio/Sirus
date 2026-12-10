@@ -95,7 +95,7 @@ describe('BrainView', () => {
     }
     render(h(BrainView, { client, setup }))
     expect(await screen.findByText('No brain is set up yet.')).toBeTruthy()
-    expect(await screen.findByText('No brain found')).toBeTruthy()
+    expect(await screen.findByText('Found 2 possible brains')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Create a new brain' })).toBeTruthy()
   })
 

@@ -8,6 +8,7 @@
     "allow-pick-folder",
     "allow-reveal-folder",
     "allow-open-screen-settings",
+    "allow-open-privacy-settings",
     "allow-notify-permission",
     "allow-notify-request-permission",
     "allow-notify-show",

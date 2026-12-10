@@ -1,5 +1,7 @@
 import type { AppClient, SetupSearch } from '@sirus/app-api'
 import { useState } from 'preact/hooks'
+import { ChoiceCard, ChoiceGrid } from '../home/settings-parts.js'
+import { Monogram } from '../ui/Monogram.js'
 import { Async } from './Async.js'
 import { messageOf, useAsync } from './use-async.js'
 
@@ -53,17 +55,18 @@ function Body({ client, initial }: { readonly client: AppClient; readonly initia
         <small>Leave it blank and SIRUS looks on the usual local ports each time.</small>
       </label>
       <h3 class="setup-h">Keyless fallback</h3>
-      <label class="check">
-        <input
-          type="checkbox"
+      <ChoiceGrid>
+        <ChoiceCard
+          kind="checkbox"
           checked={ddgs}
-          onChange={(e) => {
-            setDdgs(e.currentTarget.checked)
+          onChange={(on) => {
+            setDdgs(on)
             setSaved(false)
           }}
+          icon={<Monogram letter="D" rgb="159 224 180" />}
+          title="Use the local DuckDuckGo search tools once they are installed"
         />
-        <span>Use the local DuckDuckGo search tools once they are installed</span>
-      </label>
+      </ChoiceGrid>
       <p class="setup-note">
         {result.fallback.note}{' '}
         {result.fallback.ready === true

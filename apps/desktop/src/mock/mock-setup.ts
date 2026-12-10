@@ -2,6 +2,7 @@ import type {
   ModelSummary,
   PermissionsCheck,
   SetupAccounts,
+  SetupBrainFind,
   SetupClient,
   SetupModel,
   SetupModels,
@@ -56,6 +57,25 @@ const STARTER: SetupModels['starterSet'] = {
     },
   ],
 }
+
+/** What the mock's brain search finds: a brain another app made, and a plain notes folder. */
+const SAMPLE_BRAINS: SetupBrainFind['candidates'] = [
+  {
+    path: '~/Desktop/Atlas',
+    id: 'mock-atlas',
+    kind: 'brain',
+    name: "Atlas's brain",
+    noteCount: 212,
+    lastModifiedMs: Date.UTC(2026, 10, 30),
+  },
+  {
+    path: '~/Documents/Notes',
+    kind: 'folder',
+    name: 'Notes',
+    noteCount: 48,
+    lastModifiedMs: Date.UTC(2026, 10, 2),
+  },
+]
 
 function modelRow(model: ModelSummary, probed: readonly string[]): SetupModel {
   const done = probed.includes(model.name)
@@ -243,10 +263,10 @@ export function createMockSetup(
     },
     brain: () =>
       Promise.resolve({
-        status: state.brain === null ? ('none' as const) : ('found' as const),
+        status: state.brain === null ? ('choose' as const) : ('found' as const),
         reason:
           state.brain === null
-            ? 'No brain found in settings, the locator or the scan.'
+            ? 'The scan found brains and note folders; let the user pick.'
             : 'Found through settings.',
         ...(state.brain === null
           ? {}
@@ -260,7 +280,7 @@ export function createMockSetup(
               },
               source: 'settings' as const,
             }),
-        candidates: [],
+        candidates: SAMPLE_BRAINS,
         defaultPath: '~/Documents/Brain',
         scanned: true,
       }),
@@ -296,7 +316,7 @@ export function createMockSetup(
         platform: 'darwin',
         osPrompts: true,
         explanation:
-          'To use apps on your Mac, SIRUS needs two permissions that macOS controls. SIRUS never asks for them during setup: macOS asks the first time an app is actually used, and you can say no.',
+          'To use apps on your Mac, SIRUS needs a few permissions that macOS controls. Press Grant on each one you want: macOS asks you then, you can say no, and you can change it later in System Settings.',
         items: [
           {
             id: 'accessibility',
