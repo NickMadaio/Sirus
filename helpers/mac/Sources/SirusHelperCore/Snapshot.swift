@@ -29,7 +29,7 @@ public enum Snapshot {
         let maxNodes = try reader.int("maxNodes", min: 1, max: 2000) ?? defaultMaxNodes
         let requestedPid = try reader.int("pid")
         try AX.requireTrusted()
-        let pid = try requestedPid.map { pid_t($0) } ?? Frontmost.app().processIdentifier
+        let pid = try requestedPid.map { pid_t($0) } ?? Frontmost.target().processIdentifier
         let result = try take(pid: pid, maxNodes: maxNodes)
         return [
             "pid": Int(pid), "nodes": result.nodes.map(\.json), "nodeCount": result.nodes.count,
