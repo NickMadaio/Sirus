@@ -1,0 +1,207 @@
+/* Settings > Models: the memory bar, Loaded now, and download progress. */
+.mem {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.mem-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 0;
+}
+.mem-head strong {
+  font: 550 var(--ts-section) var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.mem-head span,
+.mem-text {
+  color: var(--text-dim);
+  font-size: var(--ts-help);
+}
+.mem-bar {
+  display: flex;
+  gap: 2px;
+  height: 10px;
+  overflow: hidden;
+  border-radius: 5px;
+}
+.mem-seg {
+  display: block;
+  min-width: 0;
+  height: 100%;
+  transition: width var(--t-med) var(--ease);
+  transform-origin: left;
+  animation: mem-grow 900ms var(--ease-out-expo) both;
+}
+@keyframes mem-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+.mem-sirus {
+  background: var(--sirius);
+  box-shadow: 0 0 10px rgb(var(--sirius-rgb) / 0.35);
+}
+.mem-other {
+  background: var(--nebula);
+}
+.mem-seg.mem-free {
+  background: rgb(var(--sirius-rgb) / 0.07);
+}
+.mem-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--text-soft);
+  font-size: var(--ts-help);
+}
+.mem-legend li {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.mem-dot {
+  width: 8px;
+  height: 8px;
+  border: 0;
+  border-radius: 2px;
+}
+.mem-dot.mem-sirus {
+  background: var(--sirius);
+  box-shadow: none;
+}
+.mem-dot.mem-other {
+  background: var(--nebula);
+}
+.mem-dot.mem-free {
+  background: rgb(var(--sirius-rgb) / 0.2);
+}
+.mem-name {
+  color: var(--text-soft);
+}
+.mem-val {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  font-weight: 550;
+}
+
+/* Loaded now: ruled rows, a lit star for what is in memory, owners as mono labels. */
+.ld-heading {
+  margin: var(--sp-4) 0 0;
+  color: var(--text-dim);
+  font: 10.5px var(--font-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.ld-list {
+  display: flex;
+  flex-direction: column;
+  margin: var(--sp-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.ld-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin: 0 calc(var(--sp-3) * -1);
+  padding: var(--sp-3);
+  border-bottom: 1px solid var(--rule);
+  transition:
+    background-color var(--t-fast) var(--ease),
+    border-radius var(--t-fast) var(--ease);
+}
+.ld-row:hover {
+  background: var(--surface);
+  border-radius: var(--r-s);
+}
+.ld-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+.ld-main strong {
+  font-size: var(--ts-row);
+  font-weight: 550;
+}
+.ld-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+}
+.ld-chip,
+.ld-owner {
+  font: 10.5px var(--font-mono);
+  letter-spacing: 0.06em;
+  font-variant-numeric: tabular-nums;
+}
+.ld-chip {
+  color: var(--text-soft);
+}
+.ld-owner {
+  text-transform: uppercase;
+}
+.ld-owner-sirus {
+  color: var(--sirius);
+}
+.ld-owner-other {
+  color: var(--nebula);
+}
+.ld-main small,
+.ld-note {
+  color: var(--text-dim);
+  font-size: var(--ts-help);
+}
+.ld-wont,
+.ld-problem,
+.opt-meta-wont {
+  color: var(--dwarf);
+}
+.ld-problem {
+  margin: var(--sp-2) 0 0;
+  font-size: var(--ts-help);
+}
+.ld-row .led {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-dim);
+}
+.ld-row .led-on {
+  background: var(--sirius-hot);
+  box-shadow: 0 0 8px rgb(var(--sirius-rgb) / 0.7);
+}
+
+/* Downloads and progress bars share one look: a hairline track, a Sirius fill. */
+.dl-bar {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: rgb(var(--sirius-rgb) / 0.1);
+}
+.dl-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--sirius);
+  box-shadow: 0 0 10px rgb(var(--sirius-rgb) / 0.45);
+  transition: width var(--t-med) var(--ease);
+}
+.dl-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+.dl-pct {
+  font: 10.5px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}

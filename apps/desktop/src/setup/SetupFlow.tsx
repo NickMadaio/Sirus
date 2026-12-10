@@ -102,7 +102,7 @@ export function SetupFlow({ client, status, rerun, startAt, onExit, onTryIt }: P
       <section class="setup-card card" aria-labelledby="setup-title">
         <header class="setup-head">
           <BinaryMark size={24} />
-          <span class="caption">Set up SIRUS</span>
+          <span class="setup-lockup">FIRST LIGHT</span>
           {rerun && (
             <button type="button" class="pill pill-quiet setup-close" onClick={onExit}>
               Close

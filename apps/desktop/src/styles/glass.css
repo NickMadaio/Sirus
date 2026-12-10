@@ -93,25 +93,21 @@
   color: var(--text-soft);
 }
 
-/* Status capsule: tint at 7%, border at 45%, glowing dot. */
+/* Status: a mono label and a 6px dot in the state's colour, no capsule. */
 .chip {
   --tint: var(--text-dim);
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 2px 7px;
-  border-radius: var(--r-pill);
-  font: 600 8.5px/1.4 var(--font-mono);
-  letter-spacing: 0.16em;
+  gap: 6px;
+  font: 500 10px/1.4 var(--font-mono);
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--tint);
-  background: color-mix(in srgb, var(--tint) 8%, transparent);
-  border: 1px solid color-mix(in srgb, var(--tint) 45%, transparent);
   white-space: nowrap;
 }
 .chip-dot {
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: var(--tint);
   box-shadow: 0 0 6px var(--tint);
@@ -123,7 +119,7 @@
   animation: pulse 1.4s ease-in-out infinite;
 }
 .chip-needs-you {
-  --tint: var(--orange);
+  --tint: var(--dwarf);
 }
 .chip-done {
   --tint: var(--green);

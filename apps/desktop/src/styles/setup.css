@@ -1,200 +1,257 @@
-/* First-run setup: one glass plate, centred, one step at a time. */
+/* First light: the setup flow. One quiet card on the sky, a constellation for a stepper, ruled
+   rows for choices, a serif heading and one filled action. Stepper: setup-stepper.css. */
 .setup {
+  --page-rgb: var(--skill-chat-rgb);
   height: 100%;
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-4);
   padding: 28px;
+  background: radial-gradient(
+    760px circle at 50% -10%,
+    rgb(var(--sirius-rgb) / 0.06),
+    transparent 65%
+  );
+}
+.setup :is(button, a, input, select, summary):focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 .setup-card {
-  width: min(680px, 100%);
+  width: min(760px, 100%);
   max-height: 100%;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  border-radius: var(--r-palette);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-xl);
+  background: var(--plate-solid);
+  box-shadow: var(--shadow-float);
   animation: rise var(--t-med) var(--ease);
 }
 .setup-head {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 18px 26px 6px;
+  padding: var(--sp-5) var(--sp-6) var(--sp-2);
+}
+.setup-lockup {
+  color: var(--text-soft);
+  font: 11px var(--font-mono);
+  letter-spacing: 0.24em;
 }
 .setup-close {
-  margin-left: 12px;
+  margin-left: auto;
 }
-.setup-dots {
-  display: flex;
-  gap: 7px;
-  margin: 0 0 0 auto;
-  padding: 0;
-  list-style: none;
-}
-.setup-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.14);
-  transition: all var(--t-med) var(--ease);
-}
-.setup-dot-done {
-  background: rgb(var(--accent-rgb) / 0.55);
-}
-.setup-dot-current {
-  background: var(--accent);
-  box-shadow: 0 0 10px rgb(var(--accent-rgb) / 0.85);
-  transform: scale(1.25);
-}
+
 .setup-body {
   display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 10px 26px 22px;
   flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--sp-4);
   min-height: 0;
+  padding: var(--sp-2) var(--sp-6) var(--sp-5);
   overflow-y: auto;
 }
+.setup-eyebrow {
+  margin: var(--sp-2) 0 calc(var(--sp-2) * -1);
+  color: var(--text-dim);
+  font: 10.5px var(--font-mono);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
 .setup-body h2 {
-  margin: 4px 0 0;
-  font: 500 22px var(--font-display);
+  margin: 0;
+  font: 400 34px/1.15 var(--font-display);
+  letter-spacing: -0.01em;
 }
 .setup-blurb {
+  max-width: 56ch;
   margin: 0;
   color: var(--text-soft);
+  font-size: var(--fs-prose);
+  line-height: 1.55;
 }
 .setup-h {
-  margin: 6px 0 0;
-  font: 600 9px var(--font-mono);
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
+  margin: var(--sp-3) 0 0;
   color: var(--text-dim);
-}
-.setup-foot {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 16px 26px;
-  border-top: 0.6px solid var(--w06);
-}
-.setup-spacer {
-  flex: 1;
+  font: 10.5px var(--font-mono);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
 }
 .setup-note {
   margin: 0;
   color: var(--text-dim);
-  font-size: var(--fs-small);
+  font-size: var(--ts-help);
+  line-height: 1.5;
 }
+.setup-lit {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin: 0;
+  color: var(--sirius-hot);
+  font: 400 22px var(--font-display);
+}
+.setup-belt {
+  color: var(--dwarf);
+  overflow: visible;
+}
+.setup-belt circle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: spike-in 360ms var(--ease-pop) both;
+}
+.setup-belt circle:nth-child(2) {
+  animation-delay: 150ms;
+}
+.setup-belt circle:nth-child(3) {
+  animation-delay: 300ms;
+}
+.setup-lit span {
+  animation: rise 500ms var(--ease-out-expo) 600ms both;
+}
+
+.setup-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-4) var(--sp-6);
+  border-top: 1px solid var(--rule);
+  border-radius: 0 0 var(--r-xl) var(--r-xl);
+}
+.setup-foot .pill {
+  min-height: 34px;
+  padding: 8px 16px;
+  font-size: var(--ts-row);
+}
+.setup-foot .pill-accent {
+  padding-inline: 22px;
+}
+.setup-spacer {
+  flex: 1;
+}
+
+/* Rows: ruled, like Settings. */
 .setup-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
+  counter-reset: ix;
 }
 .setup-row {
+  gap: var(--sp-3);
+}
+.setup .setup-row-stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+.setup-row-line {
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin: 0;
-  padding: 10px 12px;
-  border-radius: var(--r-approval);
-  background: rgba(255, 255, 255, 0.025);
-  border: 1px solid var(--hairline);
+  gap: var(--sp-3);
 }
 .setup-row-main {
-  flex: 1;
-  min-width: 0;
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
+}
+.setup-row-main strong {
+  font-size: var(--ts-row);
+  font-weight: 550;
 }
 .setup-row-main small {
   color: var(--text-dim);
-  font-size: 11.5px;
+  font-size: var(--ts-help);
+  line-height: 1.45;
 }
 .setup-row code,
 .setup-ask code,
 .setup-ok code {
+  color: var(--sirius);
   font: 11.5px var(--font-mono);
-  color: var(--accent);
   word-break: break-all;
 }
 .setup-tag {
-  font: 600 9px var(--font-mono);
+  color: var(--text-dim);
+  font: 10px var(--font-mono);
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--text-dim);
-  padding: 3px 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-pill);
 }
 .dot-ok {
-  background: var(--green);
-  box-shadow: 0 0 8px rgb(var(--green-rgb) / 0.8);
+  background: var(--ok);
+  box-shadow: 0 0 6px rgb(var(--ok-rgb) / 0.7);
 }
 .dot-off {
   background: var(--w20);
 }
+
+/* Ask, ok and error: a hairline and a 2px rule, not a filled panel. */
 .setup-ask,
-.setup-ok {
+.setup-ok,
+.setup-problem,
+.setup-error {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 14px;
-  border-radius: var(--r-approval);
-  background: rgb(var(--accent-rgb) / 0.05);
-  border: 1px solid rgb(var(--accent-rgb) / 0.3);
-}
-.setup-ask p,
-.setup-ok p {
   margin: 0;
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--rule);
+  border-left-width: 2px;
+  border-radius: var(--r-m);
+  background: var(--surface);
+  line-height: 1.5;
+}
+.setup-ask {
+  border-left-color: var(--dwarf);
 }
 .setup-ok {
-  background: rgb(var(--green-rgb) / 0.05);
-  border-color: rgb(var(--green-rgb) / 0.3);
+  border-left-color: var(--ok);
 }
 .setup-problem,
 .setup-error {
-  margin: 0;
-  padding: 10px 12px;
-  border-radius: var(--r-approval);
-  color: var(--red);
-  background: rgb(var(--red-rgb) / 0.06);
-  border: 1px solid rgb(var(--red-rgb) / 0.4);
-  font-size: 12.5px;
+  border-left-color: var(--bad);
+  color: var(--bad);
+  font-size: var(--ts-row);
 }
+.setup-ask p,
+.setup-ok p,
 .setup-error p {
-  margin: 0 0 8px;
+  margin: 0;
 }
 .setup-actions {
   display: flex;
-  align-items: center;
   flex-wrap: wrap;
+  align-items: center;
   gap: 10px;
 }
 .setup-form,
 .setup-choices {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-}
-.setup-choices {
-  gap: 8px;
+  gap: var(--sp-3);
 }
 .setup-steps {
   margin: 0;
   padding-left: 20px;
   color: var(--text-soft);
 }
+.setup-steps li + li {
+  margin-top: var(--sp-1);
+}
 .setup-quote {
   margin: 0;
-  padding: 12px 16px;
-  border-left: 2px solid var(--accent);
-  background: var(--w03);
-  border-radius: 0 var(--r-approval) var(--r-approval) 0;
-  font: 400 14px/1.55 var(--font-serif);
+  padding: var(--sp-3) var(--sp-4);
+  border-left: 2px solid var(--rule-hi);
+  font: 400 15px/1.55 var(--font-display);
 }
 .setup-details summary {
   cursor: pointer;
@@ -210,18 +267,36 @@
 }
 .setup-chips li {
   padding: 3px 9px;
-  border-radius: var(--r-pill);
-  border: 1px solid var(--line);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-xs);
+  color: var(--text-soft);
   font-size: 11.5px;
-  color: var(--text-soft);
 }
-.switch {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--text-soft);
+.setup .field input,
+.setup .field select {
+  border-radius: var(--r-s);
 }
 a.pill {
-  text-decoration: none;
   align-self: flex-start;
+  text-decoration: none;
+}
+.brain-finder {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.setup .brain-finder {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+@media (max-width: 560px) {
+  .setup-dot-name {
+    display: none;
+  }
 }

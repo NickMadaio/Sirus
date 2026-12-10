@@ -3,6 +3,7 @@ import type { RefObject } from 'preact'
 import { PlusMenu } from '../home/plus-menu.js'
 import { SKILL_META, SkillIcon } from '../home/skill-meta.js'
 import { ArrowUpIcon, CrossIcon, StopIcon } from '../ui/icons.js'
+import { BinaryMark } from '../ui/icons-brand.js'
 import { keyIntent } from '../ui/keys.js'
 
 interface Props {
@@ -38,7 +39,7 @@ export function BarField(props: Props) {
   return (
     <div class="bar-input">
       <span class="bar-star" aria-hidden="true">
-        ✦
+        <BinaryMark size={18} />
       </span>
       <PlusMenu
         skill={skill}

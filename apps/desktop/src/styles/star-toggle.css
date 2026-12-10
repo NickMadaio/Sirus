@@ -1,0 +1,70 @@
+/* Switches: a 30x16 track whose thumb is a 10px four-point star. Off, the star is a dim outline
+   at the left; on, it is lit, slides right and its spikes grow in. */
+.switch {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  width: 30px;
+  height: 16px;
+  border: 1px solid var(--rule-hi);
+  border-radius: var(--r-pill);
+  background: var(--ink);
+  cursor: pointer;
+  transition:
+    background-color var(--t-fast) var(--ease),
+    border-color var(--t-fast) var(--ease);
+}
+.switch::after {
+  --star-shape: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 10px;
+  height: 10px;
+  background: var(--text-dim);
+  clip-path: var(--star-shape);
+  transition:
+    transform var(--t-fast) var(--ease),
+    background-color var(--t-fast) var(--ease);
+}
+.switch:hover:not(:disabled) {
+  border-color: var(--sirius);
+}
+.switch:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+.switch-on {
+  border-color: rgb(var(--sirius-rgb) / 0.55);
+  background: rgb(var(--sirius-rgb) / 0.12);
+  box-shadow: 0 0 10px rgb(var(--sirius-rgb) / 0.25);
+}
+.switch-on::after {
+  background: var(--sirius-hot);
+  transform: translateX(14px);
+  animation: switch-spike 260ms var(--ease-pop);
+}
+@keyframes switch-spike {
+  from {
+    transform: translateX(8px) scale(0.5);
+  }
+  to {
+    transform: translateX(14px) scale(1);
+  }
+}
+
+/* Where a switch is a whole row's control, the row is the target. */
+.s-toggle,
+.sk-row-toggle {
+  cursor: pointer;
+}
+.s-toggle.is-disabled {
+  cursor: not-allowed;
+}
+.s-toggle-switch:focus-visible,
+.sk-switch:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}

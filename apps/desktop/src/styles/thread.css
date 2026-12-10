@@ -59,27 +59,33 @@
 }
 /* Local starlight values, so this file does not depend on token tuning. */
 .turn {
-  --turn-bubble: rgba(235, 240, 255, 0.07);
-  --turn-bubble-line: rgba(235, 240, 255, 0.12);
   --star: rgb(var(--accent-rgb, 243 231 196));
   margin-bottom: 44px;
 }
 .prompt-row {
   display: flex;
   justify-content: flex-end;
-  margin: 22px 0 22px;
+  margin: 22px 0 30px;
+  animation: rise var(--t-med) var(--ease);
 }
+/* Your words: a right-aligned quote with a mono label and a 2px rule, no bubble. */
 .prompt {
-  max-width: 80%;
+  max-width: 100%;
   margin: 0;
-  padding: 10px 16px;
-  border-radius: 14px 14px 4px 14px;
+  padding: 2px 0 2px 16px;
+  border-left: 2px solid var(--rule-hi);
   font: 400 14px/1.55 var(--font-sans);
-  color: var(--text, #eef1f8);
+  color: var(--text);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  background: var(--turn-bubble);
-  border: 1px solid var(--turn-bubble-line);
+}
+.prompt::before {
+  content: 'YOU';
+  display: block;
+  margin-bottom: 6px;
+  color: var(--text-dim);
+  font: 10px/1 var(--font-mono);
+  letter-spacing: 0.16em;
 }
 .reply {
   position: relative;
@@ -95,13 +101,29 @@
 
 /* Who routed the turn and where it went: a small chip above the work. */
 .route-chip {
-  display: inline-block;
-  margin: 0 0 10px;
-  padding: 2px 8px;
-  border-radius: var(--r-m);
-  font: 500 11px/1.4 var(--font-mono);
-  color: var(--text-dim);
-  border: 1px solid var(--line);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 24px;
+  margin: 0 0 14px;
+  padding: 0 10px;
+  border-radius: var(--r-xs);
+  background: var(--surface);
+  font: 11px var(--font-mono);
+  letter-spacing: 0.04em;
+  color: var(--text-soft);
+}
+/* A small diamond: gold when the orchestrator chose, dim when plain rules did. */
+.route-chip::before {
+  content: '';
+  flex: none;
+  width: 5px;
+  height: 5px;
+  background: var(--text-dim);
+  transform: rotate(45deg);
+}
+.route-chip-orchestrator::before {
+  background: var(--dwarf);
 }
 
 /* Plan strip */
@@ -236,23 +258,38 @@
   width: 100%;
   padding: 6px 8px;
 }
+/* The header glyph is a quiet icon with a 4px bearing dot; a running tool's dot orbits it. */
 .tool-icon {
+  position: relative;
   display: grid;
   place-items: center;
   width: 22px;
   height: 22px;
   flex: none;
-  border-radius: 7px;
-  color: var(--accent);
-  background: rgb(var(--accent-rgb) / 0.08);
+  color: var(--sirius);
+}
+.tool-icon::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--text-dim);
 }
 .tool-error .tool-icon,
 .tool-denied .tool-icon {
-  color: var(--red);
-  background: rgb(var(--red-rgb) / 0.08);
+  color: var(--bad);
 }
-.tool-running .tool-icon {
-  box-shadow: 0 0 10px rgb(var(--accent-rgb) / 0.35);
+.tool-error .tool-icon::after,
+.tool-denied .tool-icon::after {
+  background: var(--bad);
+}
+.tool-running .tool-icon::after {
+  background: var(--dwarf);
+  box-shadow: 0 0 6px rgb(var(--dwarf-rgb) / 0.8);
+  animation: ring-pulse 2.4s ease-out infinite;
 }
 .tool-name {
   flex: none;
@@ -377,7 +414,7 @@
   width: 4px;
   height: 4px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--nebula);
   animation: dot-breathe 1.2s var(--ease) infinite;
 }
 .thinking-dots i:nth-child(2) {
@@ -426,8 +463,8 @@
     border-color var(--t-med);
 }
 .progress-done .progress-dot {
-  background: var(--green);
-  border-color: var(--green);
+  background: var(--ok);
+  border-color: var(--ok);
 }
 .progress-running {
   color: var(--text);
