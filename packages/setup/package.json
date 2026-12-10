@@ -29,6 +29,7 @@
     "@sirus/app-api": "workspace:*",
     "@sirus/computer": "workspace:*",
     "@sirus/contracts": "workspace:*",
+    "@sirus/decision": "workspace:*",
     "@sirus/memory": "workspace:*",
     "@sirus/models": "workspace:*",
     "@sirus/platform": "workspace:*",

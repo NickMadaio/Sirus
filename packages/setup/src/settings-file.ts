@@ -86,7 +86,6 @@ export function defaultSettings(env: Env): Settings {
   const searxngUrl = present(env.SIRUS_SEARXNG_URL)
   return {
     runtime: { kind: 'ollama', baseUrl: ollamaUrlFromEnv(env) },
-    orchestrator: false,
     search: {
       ...(searxngUrl === undefined ? {} : { searxngUrl }),
       ddgs: true,

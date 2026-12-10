@@ -118,7 +118,13 @@ export const SettingsSchema = z.object({
     baseUrl: z.string(),
   }),
   defaultModel: z.string().optional(),
-  orchestrator: z.boolean(),
+  /**
+   * Orchestrator mode: a decision model picks the skill and model for each turn. Not set: on when
+   * the decision model is installed.
+   */
+  orchestrator: z.boolean().optional(),
+  /** The decision model, when the user wants one other than SIRUS's own pick. */
+  decisionModel: z.string().min(1).max(256).optional(),
   /**
    * The small model for the chat bar and routing, when the user wants one other than SIRUS's
    * built-in model. Used only when it is installed.

@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { totalmem } from 'node:os'
 import { STREAM_PATH } from '@sirus/app-api'
 import type { ProjectWithCount, SirusCore } from '@sirus/runtime'
 import type { SecretStore } from '@sirus/platform'
@@ -11,6 +12,7 @@ import { HttpError, toHttpError } from './errors.js'
 import { toApiProject, toApiSession } from './mappers.js'
 import { createHandlers, type Handler } from './handlers.js'
 import { freeModelDiskBytes } from './disk-space.js'
+import { createOrchestratorService, type OrchestratorService } from './orchestrator-service.js'
 import { createPullService, type PullService } from './pull-service.js'
 import { parseJson, readBody, requireJsonBody, sendError, sendJson } from './http.js'
 import { compileRoutes, resolveRoute, type RouteMatch } from './router.js'
@@ -40,6 +42,8 @@ export interface AppServerOptions {
   readonly searchTools: SearchToolsService
   /** The model download; made from the core when not given. */
   readonly pull?: PullService
+  /** Replace the orchestrator's decision-model status (tests). */
+  readonly orchestrator?: OrchestratorService
   readonly secrets: SecretStore
   readonly version: string
   /** Origins that may call the API besides callers that send none. */
@@ -98,7 +102,14 @@ export function createAppServer(options: AppServerOptions): AppServer {
   const pull =
     options.pull ??
     createPullService(options.core, Date.now, { freeDiskBytes: () => freeModelDiskBytes() })
-  const handlers = createHandlers({ ...options, pull })
+  const orchestrator =
+    options.orchestrator ??
+    createOrchestratorService({
+      core: options.core,
+      settingsStore: options.settingsStore,
+      totalMemBytes: totalmem(),
+    })
+  const handlers = createHandlers({ ...options, pull, orchestrator })
   let streams: ReadonlySet<SseConnection> = new Set()
   let http: Server | undefined
 

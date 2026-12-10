@@ -39,6 +39,8 @@ export function toCoreConfig(
   home: string,
   /** SIRUS's built-in model: the small role's pick unless the user assigned one. */
   builtinModel?: string,
+  /** The decision model that routes in orchestrator mode (Ollama only). */
+  decisionModel?: string,
 ): SirusCoreConfigInput {
   const brave = present(env.SIRUS_BRAVE_API_KEY)
   const tavily = present(env.SIRUS_TAVILY_API_KEY)
@@ -75,6 +77,9 @@ export function toCoreConfig(
       disabled: settings.skills?.disabled ?? [],
       trustedProjects: settings.skills?.trustedProjects ?? [],
     },
+    ...(decisionModel === undefined || settings.runtime.kind !== 'ollama'
+      ? {}
+      : { decision: { model: decisionModel } }),
     ...withBuiltinRole(settings.roles, builtinModel),
     ...(settings.routerPolicy === undefined ? {} : { routerPolicy: settings.routerPolicy }),
   }

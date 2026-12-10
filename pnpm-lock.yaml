@@ -324,6 +324,9 @@ importers:
       '@sirus/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@sirus/decision':
+        specifier: workspace:*
+        version: link:../../packages/decision
       '@sirus/memory':
         specifier: workspace:*
         version: link:../../packages/memory
@@ -534,6 +537,9 @@ importers:
       '@sirus/contracts':
         specifier: workspace:*
         version: link:../contracts
+      '@sirus/decision':
+        specifier: workspace:*
+        version: link:../decision
       '@sirus/memory':
         specifier: workspace:*
         version: link:../memory

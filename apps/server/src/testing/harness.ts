@@ -27,7 +27,6 @@ export const DEV_ORIGIN = 'http://localhost:5173'
 
 export const DEFAULT_SETTINGS: Settings = {
   runtime: { kind: 'ollama', baseUrl: 'http://127.0.0.1:11434' },
-  orchestrator: false,
   search: { ddgs: true },
   shortcut: DEFAULT_SHORTCUT,
   workspaceRoots: [],

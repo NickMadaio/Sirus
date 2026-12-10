@@ -1,4 +1,5 @@
 import type { Settings, SetupModel, SetupModels } from '@sirus/app-api'
+import { decisionModelFor } from '@sirus/decision'
 import { createProfileStore } from '@sirus/models'
 import { dataDirs, summarizeModels, type ModelsReport } from '@sirus/runtime'
 import { createRuntimeProvider } from './provider.js'
@@ -60,6 +61,7 @@ export async function buildSetupModels(
   const models = report.models.map((model) => toSetupModel(model, jobs))
   const builtin = builtinModelFor(deps.totalMemBytes, settings.orchestratorModel)
   const found = report.models.find((model) => model.name === builtin.name)
+  const decision = decisionModelFor(deps.totalMemBytes, settings.decisionModel)
   return {
     runtimes: [...runtimes],
     models,
@@ -69,6 +71,14 @@ export async function buildSetupModels(
       installed: found !== undefined,
       loaded: found?.loaded !== null && found?.loaded !== undefined,
     },
+    ...(anyReachable && settings.runtime.kind === 'ollama'
+      ? {
+          orchestrator: {
+            ...decision,
+            installed: report.models.some((model) => model.name === decision.name),
+          },
+        }
+      : {}),
     ...(anyReachable ? {} : { install: { ...OLLAMA_INSTALL, steps: [...OLLAMA_INSTALL.steps] } }),
     ...(anyReachable && models.length === 0
       ? { starterSet: starterSetFor(deps.totalMemBytes) }

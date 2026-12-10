@@ -95,11 +95,22 @@ export const BuiltinModelInfoSchema = z.object({
 })
 export type BuiltinModelInfo = z.infer<typeof BuiltinModelInfoSchema>
 
+/** SIRUS's orchestrator: the small decision model that routes each request. Downloaded only on a click. */
+export const OrchestratorOfferSchema = z.object({
+  name: z.string().min(1),
+  /** About how many MB the download is; 0 when unknown. */
+  approxMb: z.number().nonnegative(),
+  installed: z.boolean(),
+})
+export type OrchestratorOffer = z.infer<typeof OrchestratorOfferSchema>
+
 export const SetupModelsSchema = z.object({
   runtimes: z.array(DetectedRuntimeSchema),
   models: z.array(SetupModelSchema),
   /** The model SIRUS runs itself; offered as "Get it" until installed. */
   builtin: BuiltinModelInfoSchema.optional(),
+  /** The decision model that routes requests; offered as "Get it" until installed. */
+  orchestrator: OrchestratorOfferSchema.optional(),
   /** Present when no runtime answered. */
   install: InstallHelpSchema.optional(),
   /** Present when a runtime answered but has no models yet. */

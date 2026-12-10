@@ -10,6 +10,7 @@ import { createOwnership, probeModel } from '@sirus/models'
 import { cacheSecrets, createSecretStore, nodeExec } from '@sirus/platform'
 import { createBrainSource, createSirusCore, resolveSirusHome } from '@sirus/runtime'
 import { createSearchToolsManager } from '@sirus/search-tools'
+import { decisionModelFor } from '@sirus/decision'
 import { builtinModelFor, createSetupService, type SetupDeps } from '@sirus/setup'
 import { checkHost, createSearchLimits } from '@sirus/web'
 import { APP_ORIGINS, type ServerArgs } from './args.js'
@@ -103,7 +104,14 @@ export async function startServer(options: RunOptions): Promise<RunningServer> {
   const builtinFor = (settings: Parameters<typeof toCoreConfig>[0]): string =>
     builtinModelFor(totalmem(), settings.orchestratorModel).name
   const build = (settings: Parameters<typeof toCoreConfig>[0]) => {
-    const config = toCoreConfig(settings, dataDir, env, home, builtinFor(settings))
+    const config = toCoreConfig(
+      settings,
+      dataDir,
+      env,
+      home,
+      builtinFor(settings),
+      decisionModelFor(totalmem(), settings.decisionModel).name,
+    )
     // The default workspace is made the first time a core needs it.
     if (settings.workspaceRoots.every((root) => root === '')) {
       mkdirSync(defaultWorkspace(home), { recursive: true })

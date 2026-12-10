@@ -11,6 +11,7 @@ import type {
 import type { PermissionMode } from '@sirus/contracts'
 import type { AnswerPayload, SirusCore, StartTurnOptions } from '@sirus/runtime'
 import type { SecretStore } from '@sirus/platform'
+import type { OrchestratorService } from './orchestrator-service.js'
 import type { PullService } from './pull-service.js'
 import type { SetupService } from '@sirus/setup'
 import { HttpError } from './errors.js'
@@ -50,6 +51,8 @@ export interface HandlerDeps {
   readonly browser: BrowserService
   /** The model download: one at a time, with progress. */
   readonly pull: PullService
+  /** The orchestrator's decision model: status and a sample decision. */
+  readonly orchestrator: OrchestratorService
   /** The optional local search tools: status, download and removal. */
   readonly searchTools: SearchToolsService
   /** Where the user's search keys are kept (the OS keychain). */
@@ -62,10 +65,13 @@ const param = (input: RouteInput, name: string): string => input.params[name] ??
  * What the core takes for a turn: only the fields the caller set, and the orchestrator checkbox
  * (the turn's own value, else the app's setting).
  */
-export function toTurnOptions(body: StartTurnBody, orchestrator: boolean): StartTurnOptions {
+export function toTurnOptions(
+  body: StartTurnBody,
+  orchestrator: boolean | undefined,
+): StartTurnOptions {
   return {
     text: body.text,
-    orchestrator,
+    ...(orchestrator === undefined ? {} : { orchestrator }),
     ...(body.model === undefined ? {} : { model: body.model }),
     ...(body.numCtx === undefined ? {} : { numCtx: body.numCtx }),
     ...(body.callMode === undefined ? {} : { callMode: body.callMode }),
@@ -111,6 +117,8 @@ export function createHandlers(deps: HandlerDeps): Record<RouteName, Handler> {
     ...createSetupHandlers(deps.setup),
     ...createBrainHandlers(deps.brain),
     ...createSearchKeysHandlers(deps.secrets),
+    orchestrator: () => deps.orchestrator.info(),
+    orchestratorTest: () => deps.orchestrator.test(),
     browser: () => deps.browser.info(),
     browserInstall: () => deps.browser.install(),
     browserRemove: () => deps.browser.remove(),

@@ -270,6 +270,24 @@ describe('settings to core config', () => {
     expect(toCoreConfig(DEFAULT_SETTINGS, '/data', {}, '/h').roles).toBeUndefined()
   })
 
+  it('hands the core the decision model, on Ollama only', () => {
+    const config = toCoreConfig(DEFAULT_SETTINGS, '/data', {}, '/h', undefined, 'tev1:0.8b')
+    expect(config.decision).toEqual({ model: 'tev1:0.8b' })
+    const other = toCoreConfig(
+      {
+        ...DEFAULT_SETTINGS,
+        runtime: { kind: 'openai-compatible', baseUrl: 'http://127.0.0.1:1234' },
+      },
+      '/data',
+      {},
+      '/h',
+      undefined,
+      'tev1:0.8b',
+    )
+    expect(other.decision).toBeUndefined()
+    expect(toCoreConfig(DEFAULT_SETTINGS, '/data', {}, '/h').decision).toBeUndefined()
+  })
+
   it('passes the search switches to the core, on unless false', () => {
     const off = toCoreConfig(
       { ...DEFAULT_SETTINGS, search: { ddgs: true, cloudKeyless: false, browserFallback: false } },

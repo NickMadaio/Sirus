@@ -120,6 +120,10 @@ export interface SearchKeysClient {
 /** One method per endpoint; the UI codes against this, so a mock can stand in. */
 export interface AppClient {
   health(): Promise<Out<'health'>>
+  /** The decision model behind the orchestrator: which, installed or not, on or off. */
+  orchestrator(): Promise<Out<'orchestrator'>>
+  /** One sample decision (may load the model; only on the user's click). */
+  testOrchestrator(): Promise<Out<'orchestratorTest'>>
   /** Whether Screen Recording is allowed for SIRUS's helper (a check; no dialog). */
   screenAccess(): Promise<Out<'screenAccess'>>
   /** Raises the macOS Screen Recording prompt (only for the moment screen viewing is turned on). */
@@ -250,6 +254,8 @@ export function createAppClient(options: AppClientOptions): AppClient {
 
   return {
     health: () => call('health'),
+    orchestrator: () => call('orchestrator'),
+    testOrchestrator: () => call('orchestratorTest'),
     screenAccess: () => call('screenAccess'),
     requestScreenAccess: () => call('screenAccessRequest'),
     computerPermissions: () => call('computerPermissions'),

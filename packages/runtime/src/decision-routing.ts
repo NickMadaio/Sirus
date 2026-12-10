@@ -90,7 +90,7 @@ export function stateFor(context: DecisionContext): string {
   ].join('\n')
 }
 
-function questionsFor(context: DecisionContext): Record<string, DecisionQuestion> {
+export function questionsFor(context: DecisionContext): Record<string, DecisionQuestion> {
   const skills = SKILL_NAMES.filter((name) => name !== 'computer' || context.computerOn)
   const asked: Record<string, DecisionQuestion> = {}
   if (context.explicitSkill === undefined) {
