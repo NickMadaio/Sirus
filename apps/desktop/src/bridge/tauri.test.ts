@@ -63,6 +63,12 @@ describe('tauri bridge', () => {
     expect(deps.invoke).toHaveBeenCalledWith('open_screen_settings')
   })
 
+  it('opens a named privacy pane, passing only its name', async () => {
+    const deps = fakeDeps()
+    await buildBridge(deps, undefined).openPrivacySettings?.('accessibility')
+    expect(deps.invoke).toHaveBeenCalledWith('open_privacy_settings', { pane: 'accessibility' })
+  })
+
   it('asks the shell who owns the chat bar, and treats a refusal as nobody', async () => {
     const owned = fakeDeps({ invoke: vi.fn(() => Promise.resolve('Companion')) as never })
     await expect(buildBridge(owned, undefined).chatbarClaim?.()).resolves.toBe('Companion')

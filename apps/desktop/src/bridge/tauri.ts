@@ -108,6 +108,7 @@ export function buildBridge(deps: TauriDeps, core: CoreInfo | undefined): SirusB
     pickFolder: () => askForFolder(deps),
     revealFolder: (path) => deps.invoke<undefined>('reveal_folder', { path }),
     openScreenSettings: () => deps.invoke<undefined>('open_screen_settings'),
+    openPrivacySettings: (pane) => deps.invoke<undefined>('open_privacy_settings', { pane }),
     notify: buildNotify(deps),
   }
 }

@@ -16,7 +16,11 @@ import { SirusCoreConfigSchema, type SirusCoreConfig, type SirusCoreConfigInput 
 import { memoryStatus } from './memory-status.js'
 import { createModelLoader, type LoadResult } from './model-loader.js'
 import { summarizeModels, type ModelsReport } from './models-summary.js'
-import type { ScreenAccessReport } from './computer-kit.js'
+import type {
+  ComputerPermissionsReport,
+  PermissionKind,
+  ScreenAccessReport,
+} from './computer-kit.js'
 import { createPendingAsks } from './pending-asks.js'
 import { createCoreSkills, type SirusCoreSkills } from './user-skills/core-skills.js'
 import { createCoreProjects, listProjectsWithCounts, requireProject } from './core-projects.js'
@@ -123,6 +127,10 @@ export interface SirusCore {
   screenAccess(): Promise<ScreenAccessReport>
   /** Asks macOS to show its Screen Recording prompt; the answer is the status afterwards. */
   requestScreenAccess(): Promise<ScreenAccessReport>
+  /** Accessibility and Screen Recording as the helper sees them (a check; no dialog). */
+  computerPermissions(): Promise<ComputerPermissionsReport>
+  /** Raises the macOS dialog for one permission; the answer is where both stand afterwards. */
+  requestComputerPermission(kind: PermissionKind): Promise<ComputerPermissionsReport>
   /** Hear every turn event and session change as it happens. Returns the unsubscribe. */
   subscribe(listener: (event: CoreEvent) => void): () => void
   /** Cancel running turns and flush the trace. */
@@ -366,6 +374,8 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
     health: () => checkHealth(assembly, config),
     screenAccess: () => assembly.kit.computer.screenAccess(),
     requestScreenAccess: () => assembly.kit.computer.requestScreenAccess(),
+    computerPermissions: () => assembly.kit.computer.permissions(),
+    requestComputerPermission: (kind) => assembly.kit.computer.requestPermission(kind),
     subscribe(listener) {
       listeners = [...listeners, listener]
       return () => {

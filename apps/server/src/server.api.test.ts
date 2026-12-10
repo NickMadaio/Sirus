@@ -43,6 +43,28 @@ describe('read routes', () => {
     expect(t.core.screenRequestCount()).toBe(1)
   })
 
+  it('reports the permissions without asking, and asks for one only through the request route', async () => {
+    t.core.setPermissionGrants({ accessibility: true, screenRecording: false })
+    expect(await t.client.computerPermissions()).toEqual({
+      status: 'checked',
+      accessibility: true,
+      screenRecording: false,
+    })
+    expect(t.core.permissionRequests()).toEqual([])
+    await t.client.requestComputerPermission('screenRecording')
+    expect(t.core.permissionRequests()).toEqual(['screenRecording'])
+  })
+
+  it('refuses a permission it does not know', async () => {
+    const response = await t.request('/api/computer/permissions/request', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind: 'camera' }),
+    })
+    expect(response.status).toBe(400)
+    expect(t.core.permissionRequests()).toEqual([])
+  })
+
   it('maps models to the app shape', async () => {
     t.core.setModels({
       errors: [],

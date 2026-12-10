@@ -19,31 +19,39 @@ public enum Clipboard {
 }
 
 public enum Permissions {
-    /// Checks only, unless `prompt: true` (both permissions) or `screen: true` (Screen Recording
-    /// only) is passed. Asking is what makes macOS show its dialog and list "SIRUS Helper" in
-    /// System Settings: a bare check never does, so the user would have nothing to turn on.
+    /// Checks only, unless a flag asks: `prompt: true` (both permissions), `screen: true` (Screen
+    /// Recording only) or `accessibility: true` (Accessibility only). Asking is what makes macOS
+    /// show its dialog and list "SIRUS Helper" in System Settings: a bare check never does, so the
+    /// user would have nothing to turn on.
     public static func run(_ params: JSON) throws -> JSON {
-        let reader = try ParamReader(params, allowed: ["prompt", "screen"])
-        let prompt = try reader.bool("prompt") ?? false
-        let askScreen = try reader.bool("screen") ?? false
-        let accessibility: Bool
-        let screen: Bool
-        if askScreen && !prompt {
-            accessibility = AXIsProcessTrusted()
-            screen = CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess()
-        } else if prompt {
-            let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
-            accessibility = AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
-            screen = CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess()
-        } else {
-            accessibility = AXIsProcessTrusted()
-            screen = CGPreflightScreenCaptureAccess()
-        }
+        let ask = try asked(params)
+        let accessibility = ask.accessibility ? requestAccessibility() : AXIsProcessTrusted()
+        let screen = ask.screen ? (CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess()) : CGPreflightScreenCaptureAccess()
         var out: JSON = [
             "accessibility": accessibility, "screenRecording": screen,
             "pid": Int(getpid()), "ppid": Int(getppid()),
         ]
         if let responsible = Disclaim.responsiblePid(for: getpid()) { out["responsiblePid"] = responsible }
         return out
+    }
+
+    /// Which permissions a request may raise a dialog for.
+    struct Ask: Equatable {
+        let accessibility: Bool
+        let screen: Bool
+    }
+
+    /// The flags of a request, without touching the system (the part tests can run).
+    static func asked(_ params: JSON) throws -> Ask {
+        let reader = try ParamReader(params, allowed: ["prompt", "screen", "accessibility"])
+        let prompt = try reader.bool("prompt") ?? false
+        let accessibility = try reader.bool("accessibility") ?? false
+        let screen = try reader.bool("screen") ?? false
+        return Ask(accessibility: prompt || accessibility, screen: prompt || screen)
+    }
+
+    private static func requestAccessibility() -> Bool {
+        let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+        return AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
     }
 }

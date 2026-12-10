@@ -51,6 +51,10 @@ export interface FakeCore extends SirusCore {
   subscriberCount(): number
   /** How many times the Screen Recording prompt was asked for. */
   screenRequestCount(): number
+  /** Which permissions the Grant button asked macOS for, in order. */
+  permissionRequests(): readonly string[]
+  /** What the helper reports for each permission (both off until set). */
+  setPermissionGrants(grants: { accessibility: boolean; screenRecording: boolean }): void
   closed(): boolean
 }
 
@@ -73,6 +77,8 @@ const lastSegment = (path: string): string => path.split('/').filter(Boolean).po
 
 export function createFakeCore(): FakeCore {
   let screenRequests = 0
+  let permissionRequests: readonly string[] = []
+  let permissionGrants = { accessibility: false, screenRecording: false }
   let slots: ReadonlyMap<string, Slot> = new Map()
   let turns: ReadonlyMap<string, { sessionId: string; done: () => void }> = new Map()
   let listeners: readonly ((event: CoreEvent) => void)[] = []
@@ -210,6 +216,10 @@ export function createFakeCore(): FakeCore {
 
   return {
     screenRequestCount: () => screenRequests,
+    permissionRequests: () => permissionRequests,
+    setPermissionGrants: (grants) => {
+      permissionGrants = grants
+    },
     projects,
     skills: {
       list: () => Promise.resolve({ globalDir: `${FAKE_HOME}/SIRUS/Skills`, skills }),
@@ -380,6 +390,20 @@ export function createFakeCore(): FakeCore {
     requestScreenAccess: () => {
       screenRequests += 1
       return Promise.resolve({ status: 'not_granted' as const })
+    },
+    computerPermissions: () =>
+      Promise.resolve({
+        status: 'checked' as const,
+        accessibility: permissionGrants.accessibility,
+        screenRecording: permissionGrants.screenRecording,
+      }),
+    requestComputerPermission: (kind) => {
+      permissionRequests = [...permissionRequests, kind]
+      return Promise.resolve({
+        status: 'checked' as const,
+        accessibility: permissionGrants.accessibility,
+        screenRecording: permissionGrants.screenRecording,
+      })
     },
     subscribe: (listener) => {
       listeners = [...listeners, listener]

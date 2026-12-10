@@ -1,5 +1,8 @@
 import type { NotifyHooks } from '../notify/notifier.js'
 
+/** The privacy panes the shell knows how to open. */
+export type PrivacyPane = 'accessibility' | 'screenRecording' | 'automation'
+
 /**
  * The hooks the Tauri shell wires up later. In a plain browser none exist, so
  * every call is optional and quietly does nothing.
@@ -22,6 +25,8 @@ export interface SirusBridge {
   readonly revealFolder?: (path: string) => Promise<void>
   /** Open System Settings at Screen Recording (macOS). Absent where the shell cannot. */
   readonly openScreenSettings?: () => Promise<void>
+  /** Open System Settings at a privacy pane (macOS). Absent where the shell cannot. */
+  readonly openPrivacySettings?: (pane: PrivacyPane) => Promise<void>
   /** Ask the system for a folder (a native dialog). Absent where the shell has none. */
   readonly pickFolder?: () => Promise<string | null>
 }

@@ -84,6 +84,8 @@ export function createCoreSwitch(initial: SirusCore): CoreSwitch {
     health: () => current.health(),
     screenAccess: () => current.screenAccess(),
     requestScreenAccess: () => current.requestScreenAccess(),
+    computerPermissions: () => current.computerPermissions(),
+    requestComputerPermission: (kind) => current.requestComputerPermission(kind),
     subscribe(listener) {
       listeners = [...listeners, listener]
       return () => {
