@@ -151,6 +151,15 @@ describe('read routes', () => {
     const patched = await t.client.patchSession(made.id, { title: 'Renamed', projectId: 'p9' })
     expect(patched).toMatchObject({ title: 'Renamed', projectId: 'p9' })
   })
+
+  it("sets a chat's permission mode, and refuses one that does not exist", async () => {
+    const made = await t.client.createSession({})
+    expect(made.mode).toBeUndefined()
+    const patched = await t.client.patchSession(made.id, { mode: 'plan' })
+    expect(patched.mode).toBe('plan')
+    expect((await t.client.session(made.id)).session.mode).toBe('plan')
+    await expect(t.client.patchSession(made.id, { mode: 'yolo' as never })).rejects.toThrow()
+  })
 })
 
 describe('deleting a session', () => {

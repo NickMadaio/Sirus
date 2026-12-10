@@ -20,6 +20,7 @@ export function toApiSession(session: CoreSession): ApiSession {
     id: session.id,
     title: session.title,
     projectId: session.projectId,
+    ...(session.mode === undefined ? {} : { mode: session.mode }),
     updatedAt: session.updatedAt,
     state: session.state,
   }

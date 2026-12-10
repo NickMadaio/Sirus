@@ -12,6 +12,7 @@ import { createFileTaskStore, createMemoryTaskStore } from './task-store.js'
 import type { TaskEntry } from './task-types.js'
 import { answerFromResponses, inputRequestsFor } from './tasks-extension.js'
 import { pageEvents } from './views.js'
+import { RunTaskArgsSchema, toStartInput } from './tools-task.js'
 
 const dirs: string[] = []
 const tempDir = async (): Promise<string> => {
@@ -467,5 +468,18 @@ describe('stderr logger', () => {
     expect(spyOut).not.toHaveBeenCalled()
     spyOut.mockRestore()
     expect(out).toEqual(['sirus-mcp: hello\n', 'sirus-mcp: error: bad\n'])
+  })
+})
+
+describe('the permission mode of a task', () => {
+  it('is optional and checked against the five modes', () => {
+    expect(RunTaskArgsSchema.safeParse({ prompt: 'x' }).success).toBe(true)
+    expect(RunTaskArgsSchema.safeParse({ prompt: 'x', permissionMode: 'plan' }).success).toBe(true)
+    expect(RunTaskArgsSchema.safeParse({ prompt: 'x', permissionMode: 'yolo' }).success).toBe(false)
+  })
+
+  it('goes into the engine start input', () => {
+    const args = RunTaskArgsSchema.parse({ prompt: 'x', permissionMode: 'edits' })
+    expect(toStartInput(args, 'blocking')).toMatchObject({ permissionMode: 'edits' })
   })
 })

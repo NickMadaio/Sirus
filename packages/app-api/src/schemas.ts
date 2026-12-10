@@ -2,6 +2,7 @@ import {
   CallModeSchema,
   ModelCapabilitiesSchema,
   ModelTierSchema,
+  PermissionModeSchema,
   TurnEventSchema,
   TurnStateSchema,
 } from '@sirus/contracts'
@@ -90,6 +91,8 @@ export const SessionSummarySchema = z.object({
   id: Id,
   title: z.string(),
   projectId: Id,
+  /** This chat's permission mode; absent means the default from settings. */
+  mode: PermissionModeSchema.optional(),
   updatedAt: z.iso.datetime(),
   state: SessionStateSchema,
   lastNote: z.string().optional(),
@@ -148,6 +151,8 @@ export const SettingsSchema = z.object({
       trustedProjects: z.array(z.string().min(1)).max(MAX_SKILL_SETTING_ENTRIES).default([]),
     })
     .optional(),
+  /** How much SIRUS asks first, for a chat that has not chosen its own mode. `smart` unless set. */
+  permissions: z.object({ defaultMode: PermissionModeSchema }).optional(),
   /** Native notifications when a chat needs the user or ends. On unless false. */
   notifications: z.boolean().optional(),
   /** Put the chat's title in a notification. Off unless true: a title can be private. */
@@ -199,6 +204,8 @@ export type RenameProjectBody = z.infer<typeof RenameProjectBodySchema>
 export const PatchSessionBodySchema = z.object({
   title: z.string().optional(),
   projectId: Id.optional(),
+  /** Change how much this chat asks first; takes effect from its next turn. */
+  mode: PermissionModeSchema.optional(),
 })
 export type PatchSessionBody = z.infer<typeof PatchSessionBodySchema>
 

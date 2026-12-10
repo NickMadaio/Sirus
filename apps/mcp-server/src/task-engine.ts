@@ -3,6 +3,7 @@ import {
   isTerminalTurnState,
   toSirusError,
   type AskRequest,
+  type PermissionMode,
   type TurnEvent,
 } from '@sirus/contracts'
 import type { AnswerResult, SirusCore, StartTurnOptions, StartedTurn } from '@sirus/runtime'
@@ -25,6 +26,8 @@ export interface StartInput {
   readonly model?: string | undefined
   readonly numCtx?: number | undefined
   readonly projectId?: string | undefined
+  /** How much the task asks first; absent uses the default from settings. */
+  readonly permissionMode?: PermissionMode | undefined
   readonly mode: TaskMode
 }
 
@@ -115,6 +118,9 @@ async function startTask(ctx: Ctx, input: StartInput): Promise<TaskSnapshot> {
     title: titleOf(input.prompt),
     ...(input.projectId === undefined ? {} : { projectId: input.projectId }),
   })
+  if (input.permissionMode !== undefined) {
+    await core.sessions.update(session.id, { mode: input.permissionMode })
+  }
   const started = await core.startTurn(session.id, {
     text: input.prompt,
     ...(input.skill === undefined ? {} : { skill: input.skill }),

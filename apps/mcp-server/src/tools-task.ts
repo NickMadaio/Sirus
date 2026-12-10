@@ -1,5 +1,6 @@
 import type { McpServer, ServerContext } from '@modelcontextprotocol/server'
 import { z } from 'zod'
+import { PermissionModeSchema } from '@sirus/contracts'
 import { SKILLS } from '@sirus/runtime'
 import { TaskModeSchema, isTerminalState, type TaskMode } from './task-types.js'
 import type { StartInput, TaskEngine, TaskSnapshot } from './task-engine.js'
@@ -18,6 +19,9 @@ export const RunTaskArgsSchema = z.strictObject({
   model: z.string().min(1).optional().describe('An installed model name; see sirus_models.'),
   numCtx: z.number().int().min(512).optional().describe('Context size in tokens.'),
   projectId: z.string().min(1).optional().describe('A project id from sirus_list_projects.'),
+  permissionMode: PermissionModeSchema.optional().describe(
+    "How much SIRUS asks first: ask (everything), smart (changes; the default), edits (also runs file changes in the project), plan (changes nothing, replies with a plan) or auto (asks only about what no mode may lift). Unset uses the owner's default.",
+  ),
   mode: TaskModeSchema.optional().describe(
     'blocking (default): the call waits and streams progress. poll: returns a task id at once. ' +
       'tasks: the MCP tasks extension (only if your client declared it).',
@@ -34,6 +38,7 @@ export function toStartInput(args: RunTaskArgs, mode: TaskMode): StartInput {
     model: args.model,
     numCtx: args.numCtx,
     projectId: args.projectId,
+    permissionMode: args.permissionMode,
     mode,
   }
 }

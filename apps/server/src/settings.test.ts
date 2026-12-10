@@ -272,6 +272,20 @@ describe('settings to core config', () => {
     expect(parsed.skills).toEqual({ disabled: ['a'], trustedProjects: [] })
   })
 
+  it('the default permission mode is left out until chosen, and reaches the core when set', () => {
+    expect(defaultSettings({}).permissions).toBeUndefined()
+    expect(toCoreConfig(DEFAULT_SETTINGS, '/data', {}, '/h')).not.toHaveProperty('permissions')
+    const auto = { ...DEFAULT_SETTINGS, permissions: { defaultMode: 'auto' as const } }
+    expect(toCoreConfig(auto, '/data', {}, '/h')).toMatchObject({
+      permissions: { defaultMode: 'auto' },
+    })
+    expect(() => {
+      assertValidSettings(auto, '/data', {}, '/h')
+    }).not.toThrow()
+    const bad = { ...DEFAULT_SETTINGS, permissions: { defaultMode: 'yolo' } }
+    expect(SettingsSchema.safeParse(bad).success).toBe(false)
+  })
+
   it('screen viewing is off by default, separate from computer use, and the setting reaches the core', async () => {
     expect(defaultSettings({}).screen).toBeUndefined()
     expect(toCoreConfig(DEFAULT_SETTINGS, '/data', {}, '/h')).toMatchObject({
