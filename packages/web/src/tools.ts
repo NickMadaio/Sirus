@@ -88,7 +88,11 @@ function createSearchTool(deps: WebToolDeps): ToolDefinition {
       if (outcome.provider === undefined) return searchFailure(outcome)
       return toolOk(formatSearch(input.query, outcome), {
         untrusted: true,
-        data: { provider: outcome.provider, results: resultData(outcome) },
+        data: {
+          provider: outcome.provider,
+          results: resultData(outcome),
+          links: outcome.results.map(({ url, title }) => ({ url, title })),
+        },
       })
     },
   })

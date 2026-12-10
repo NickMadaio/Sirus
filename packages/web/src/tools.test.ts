@@ -7,7 +7,8 @@ import {
   type TurnEvent,
 } from '@sirus/contracts'
 import { createPageReader } from './page-reader.js'
-import { collectSources, researchSystemPrompt } from './research.js'
+import { researchSystemPrompt } from './research.js'
+import { collectSources } from './sources.js'
 import { createSearchChain } from './search-chain.js'
 import { createWebTools } from './tools.js'
 import { nodeExec } from './exec.js'
@@ -74,6 +75,7 @@ describe('web_search', () => {
     expect(result.data).toMatchObject({
       provider: 'fake',
       results: [{ title: 'Caching', source: 'fake' }, { source: 'fake' }],
+      links: [{ url: 'https://docs.test/docs/caching', title: 'Caching' }, { title: 'Other' }],
     })
   })
 

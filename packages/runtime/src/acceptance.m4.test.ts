@@ -71,6 +71,43 @@ describe('M4: a research turn with no SearXNG and no API key', () => {
     expect(savedFinal?.type === 'final' && savedFinal.result.sources).toHaveLength(2)
   })
 
+  it('lists every source the answer cites, including a search result it did not open', async () => {
+    const t = await createTestCore({
+      script: [
+        call('q1', 'web_search', { query: 'http caching' }),
+        call('p1', 'read_page', { url: PAGE_B, query: 'caching' }),
+        say(
+          [
+            'Guide says X [2]. The snippet adds Y [3]. Basics [1].',
+            'Sources',
+            `[1] Caching - ${PAGE_A}`,
+            `[2] Guide - ${PAGE_B}`,
+            `[3] Snippet - ${SNIPPET_ONLY}`,
+          ].join('\n'),
+        ),
+      ],
+      exec: (command, args) =>
+        Promise.resolve(
+          command.endsWith('/uv') && args[0] === 'run'
+            ? { code: 0, stdout: `${ddgsRows}\n`, stderr: '' }
+            : { code: 1, stdout: '', stderr: '' },
+        ),
+      fetch: (url) =>
+        url.endsWith('/robots.txt')
+          ? new Response('', { status: 404 })
+          : new Response(ARTICLE_HTML, { headers: { 'content-type': 'text/html' } }),
+    })
+    installFakeUv(t.dataDir)
+    const session = await t.core.sessions.create()
+    const turn = await t.core.startTurn(session.id, { text: 'Research caching', skill: 'research' })
+    const result = finalOf(await collect(turn.events))
+    expect(result.sources.map((s) => [s.n, s.location])).toEqual([
+      [1, PAGE_A],
+      [2, PAGE_B],
+      [3, SNIPPET_ONLY],
+    ])
+  })
+
   it('offers web, social and read_document tools only', async () => {
     const t = await createTestCore({ script: [say('ok')] })
     const session = await t.core.sessions.create()

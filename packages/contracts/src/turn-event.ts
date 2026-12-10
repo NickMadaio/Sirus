@@ -72,6 +72,16 @@ export const TurnEventSchema = z.discriminatedUnion('type', [
     summary: z.string(),
     /** Paths a search found, for a compact list on the card (a few dozen at most). */
     paths: z.array(z.string().max(1000)).max(50).optional(),
+    /**
+     * Pages a tool found or opened (a search's results, a page that was read), for the answer's
+     * source list. A few dozen at most; the runtime numbers them, the tool does not.
+     */
+    links: z
+      .array(
+        z.strictObject({ url: z.string().max(2000), title: z.string().max(300).optional() }),
+      )
+      .max(50)
+      .optional(),
     /** Which source answered, for a search (`tavily`, `browser`, `wikipedia`): a small badge on the card. */
     source: z
       .string()

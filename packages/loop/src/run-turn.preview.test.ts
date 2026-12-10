@@ -166,3 +166,37 @@ describe('result source', () => {
     expect(resultsOf(await run({ provider: 'Evil <b>' }))[0]).not.toHaveProperty('source')
   })
 })
+
+describe('result links', () => {
+  const run = (data: unknown) =>
+    createHarness({
+      script: [callNative('s', 'web_search', {}), say('ok')],
+      deps: {
+        tools: createToolRegistry([
+          defineTool({
+            name: 'web_search',
+            description: 'Search.',
+            inputSchema: z.object({}),
+            tier: 'auto',
+            sideEffects: 'none',
+            run: () => Promise.resolve(toolOk('1. A', { data })),
+          }),
+        ]),
+      },
+    }).run()
+
+  it('forwards the pages a tool found, with titles when it has them', async () => {
+    const events = await run({
+      links: [{ url: 'https://a.test/x', title: ' A page ' }, { url: 'https://b.test/y' }],
+    })
+    expect(resultsOf(events)[0]).toMatchObject({
+      links: [{ url: 'https://a.test/x', title: 'A page' }, { url: 'https://b.test/y' }],
+    })
+  })
+
+  it('drops entries that are not a short address, and leaves the key out when none remain', async () => {
+    const events = await run({ links: [{ title: 'no url' }, { url: 42 }, 'text', { url: '' }] })
+    expect(resultsOf(events)[0]).not.toHaveProperty('links')
+    expect(resultsOf(await run({ links: 'nope' }))[0]).not.toHaveProperty('links')
+  })
+})

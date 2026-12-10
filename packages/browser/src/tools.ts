@@ -77,7 +77,7 @@ const outcome = (result: PageResult, page: BrowserPage): ToolResult =>
   result.ok
     ? toolOk(`${result.message}\nCall browser_snapshot to see what is on the page now.`, {
         untrusted: true,
-        data: { url: page.url() },
+        data: { url: page.url(), links: [{ url: page.url() }] },
       })
     : toolError('tool_failed', result.message, { untrusted: true })
 
@@ -207,7 +207,7 @@ function readTool(deps: BrowserToolDeps): ToolDefinition {
         const page = await deps.browser.interactivePage(ctx.turnId)
         return toolOk(await readable(page, input.maxChars), {
           untrusted: true,
-          data: { url: page.url() },
+          data: { url: page.url(), links: [{ url: page.url() }] },
         })
       }),
   })

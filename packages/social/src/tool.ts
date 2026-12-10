@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { defineTool, toolError, toolOk, type ToolDefinition } from '@sirus/contracts'
-import { formatResult } from './format.js'
+import { formatResult, socialLinks } from './format.js'
 import type { SocialSearch } from './search.js'
 import { SOURCE_IDS, systemClock, type SocialClock, type SocialResult } from './types.js'
 
@@ -61,7 +61,10 @@ export function createSocialSearchTool(
           untrusted: true,
         })
       }
-      return toolOk(text, { untrusted: true, data: result })
+      return toolOk(text, {
+        untrusted: true,
+        data: { ...result, links: socialLinks(result, input.limit) },
+      })
     },
   })
 }
