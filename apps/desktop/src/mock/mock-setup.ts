@@ -130,6 +130,7 @@ export function createMockSetup(
           builtin: {
             name: MOCK_BUILTIN,
             approxGb: 2.7,
+            numCtx: 8192,
             installed: isInstalled(MOCK_BUILTIN),
             loaded: false,
           },

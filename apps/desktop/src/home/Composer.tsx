@@ -36,6 +36,8 @@ interface Props {
   readonly projectId?: string
   /** The open chat: a skill picked for one chat is not carried to another. */
   readonly sessionId?: string | null
+  /** Load a model that fits, from the model list. Absent where there is no core to ask. */
+  readonly onLoadModel?: (name: string) => Promise<string | null>
 }
 
 /** Pure: the request body the composer sends. */
@@ -68,6 +70,7 @@ export function Composer({
   loadSkills,
   projectId,
   sessionId,
+  onLoadModel,
 }: Props) {
   const [text, setText] = useState('')
   const [skill, setSkill] = useState<Skill>('auto')
@@ -238,7 +241,12 @@ export function Composer({
       </div>
       <div class="composer-tools">
         {mode !== undefined && onMode !== undefined && <ModePicker mode={mode} onChange={onMode} />}
-        <ModelPicker models={models} value={model ?? defaultModel} onChange={setModel} />
+        <ModelPicker
+          models={models}
+          value={model ?? defaultModel}
+          onChange={setModel}
+          onLoad={onLoadModel}
+        />
       </div>
       <p class="composer-note">Runs on your Mac.</p>
     </div>

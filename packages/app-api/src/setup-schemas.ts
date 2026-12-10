@@ -88,6 +88,8 @@ export const BuiltinModelInfoSchema = z.object({
   name: z.string().min(1),
   /** About how many GB the download is; 0 when unknown (a model the user chose). */
   approxGb: z.number().nonnegative(),
+  /** The context to load it with: a modest window, since it routes and answers short things. */
+  numCtx: z.number().int().positive(),
   installed: z.boolean(),
   loaded: z.boolean(),
 })

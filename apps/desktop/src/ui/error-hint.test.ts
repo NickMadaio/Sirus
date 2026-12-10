@@ -8,6 +8,8 @@ describe('errorTitle', () => {
     expect(errorTitle('memory_insufficient')).toBe('Not enough memory for this model')
     expect(errorTitle('context_overflow')).toBe('This chat is too long for the model')
     expect(errorTitle('timeout')).toBe('The model took too long')
+    expect(errorTitle('load_refused')).toBe("That model isn't loaded")
+    expect(errorTitle('wont_fit')).toBe("That model won't fit in memory")
   })
 
   it('falls back for unknown or missing codes', () => {
@@ -22,6 +24,8 @@ describe('errorHint', () => {
     expect(errorHint('model_not_found', false)).toMatch(/another model/i)
     expect(errorHint('memory_insufficient', false)).toMatch(/smaller model/)
     expect(errorHint('context_overflow', false)).toMatch(/new chat/i)
+    expect(errorHint('load_refused', false)).toMatch(/Load it/)
+    expect(errorHint('wont_fit', false)).toMatch(/smaller model/)
   })
 
   it('falls back on whether the failure is worth retrying', () => {

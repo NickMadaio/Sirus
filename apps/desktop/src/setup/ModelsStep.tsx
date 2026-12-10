@@ -1,6 +1,7 @@
 import type { AppClient, DetectedRuntime, SetupModel, SetupModels } from '@sirus/app-api'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { Async } from './Async.js'
+import { BuiltinRow } from './BuiltinRow.js'
 import { DOWNLOAD_NOTE, PROBE_NOTE } from './copy.js'
 import { StarterSetView } from './StarterSetView.js'
 import { messageOf, useAsync } from './use-async.js'
@@ -193,6 +194,14 @@ function Body({
             Open {data.install.url.replace('https://', '')}
           </a>
         </div>
+      )}
+      {data.install === undefined && data.builtin !== undefined && (
+        <>
+          <h3 class="setup-h">SIRUS's own model</h3>
+          <ul class="setup-list">
+            <BuiltinRow client={client} builtin={data.builtin} reload={reload} />
+          </ul>
+        </>
       )}
       {data.models.length > 0 && (
         <>

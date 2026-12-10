@@ -15,7 +15,7 @@ import { pageInfo, type PageId } from './settings-pages.js'
 import { pageTint } from './settings-tints.js'
 import { SectionFor } from './settings-sections/index.js'
 import { SCREEN_REQUESTED_EVENT } from './screen-access-row.js'
-import type { ScreenApi, SkillsApi, WebApi } from './settings-sections/types.js'
+import type { ModelsApi, ScreenApi, SkillsApi, WebApi } from './settings-sections/types.js'
 import { SettingsSaveBar } from './settings-savebar.js'
 import { useEscape, useInertSiblings } from './settings-shell.js'
 
@@ -38,6 +38,8 @@ interface Props {
   readonly web?: WebApi
   /** Whether the screen may be read, from the core. */
   readonly screenApi?: ScreenApi
+  /** Memory and the loaded models, from the core. */
+  readonly modelsApi?: ModelsApi
 }
 
 /** Screen viewing went from off to on with this save. */
@@ -202,6 +204,7 @@ export function SettingsPage(props: Props) {
               skillsApi={props.skillsApi}
               web={props.web}
               screenApi={props.screenApi}
+              modelsApi={props.modelsApi}
               onOpenBrain={
                 onOpenBrain === undefined
                   ? undefined

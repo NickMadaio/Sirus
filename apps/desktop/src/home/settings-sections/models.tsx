@@ -4,6 +4,7 @@ import { LinkIcon } from '../../ui/icons.js'
 import { ChipIcon } from '../../ui/icons-settings.js'
 import { isLocalUrl, optionalText, ROLE_LABELS, withRole } from '../settings-edit.js'
 import { Field } from '../settings-parts.js'
+import { LoadedNow } from './loaded-now.js'
 import { ModelHero, ModelTabs, type ModelTab } from './model-hero.js'
 import type { SectionProps } from './types.js'
 
@@ -54,7 +55,7 @@ export function withModelFor(settings: Settings, tab: string, model: string): Se
 type Segment = 'models' | 'runtime'
 
 export function ModelsSection(props: SectionProps) {
-  const { draft, onChange, models } = props
+  const { draft, onChange, models, modelsApi } = props
   const [segment, setSegment] = useState<Segment>('models')
   const [tab, setTab] = useState('default')
   const current = modelFor(draft, 'default')
@@ -106,6 +107,7 @@ export function ModelsSection(props: SectionProps) {
               onChange(withModelFor(draft, tab, model))
             }}
           />
+          {modelsApi !== undefined && <LoadedNow api={modelsApi} models={models} />}
           <details class="s-how">
             <summary>How your models work together</summary>
             <p>

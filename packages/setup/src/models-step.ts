@@ -2,7 +2,7 @@ import type { Settings, SetupModel, SetupModels } from '@sirus/app-api'
 import { createProfileStore } from '@sirus/models'
 import { dataDirs, summarizeModels, type ModelsReport } from '@sirus/runtime'
 import { createRuntimeProvider } from './provider.js'
-import { builtinModelFor } from './builtin-model.js'
+import { BUILTIN_NUM_CTX, builtinModelFor } from './builtin-model.js'
 import { OLLAMA_INSTALL, starterSetFor } from './starter-set.js'
 import { detectRuntimes } from './runtime-detect.js'
 import type { ProbeJobs } from './probe-jobs.js'
@@ -65,6 +65,7 @@ export async function buildSetupModels(
     models,
     builtin: {
       ...builtin,
+      numCtx: BUILTIN_NUM_CTX,
       installed: found !== undefined,
       loaded: found?.loaded !== null && found?.loaded !== undefined,
     },

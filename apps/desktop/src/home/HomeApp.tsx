@@ -16,7 +16,7 @@ import { FolderChip } from './folder-chip.js'
 import { NeedsView } from './NeedsView.js'
 import { originOf, type SettingsOrigin } from './settings-motion.js'
 import { SettingsPage } from './settings-page.js'
-import type { ScreenApi, SkillsApi, WebApi } from './settings-sections/types.js'
+import type { ModelsApi, ScreenApi, SkillsApi, WebApi } from './settings-sections/types.js'
 import { Sidebar, type SidebarView } from './Sidebar.js'
 import { Thread } from './Thread.js'
 
@@ -68,6 +68,12 @@ export function HomeApp({
     searchTools: store.searchTools.value,
     client: store.client,
     refresh: () => store.refreshWeb(),
+  }
+  const modelsApi: ModelsApi = {
+    memory: store.memory.value,
+    refresh: () => store.refreshMemory(),
+    load: (model) => store.loadModel(model),
+    unload: (model) => store.unloadModel(model),
   }
   const screenApi: ScreenApi = {
     access: () => store.client.screenAccess(),
@@ -233,6 +239,7 @@ export function HomeApp({
                 onMode={(next) => void store.setMode(next)}
                 onSend={send}
                 loadSkills={loadSkills}
+                onLoadModel={(name) => store.loadModel(name)}
                 projectId={projectId}
                 sessionId={selectedId}
                 onStop={() => last !== null && void store.cancel(last.turnId)}
@@ -253,6 +260,7 @@ export function HomeApp({
           onSave={(next) => store.saveSettings(next)}
           skillsApi={skillsApi}
           web={webApi}
+          modelsApi={modelsApi}
           screenApi={screenApi}
           onRunSetup={() => {
             setSheet(false)
