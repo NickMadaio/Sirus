@@ -27,6 +27,18 @@ export const SEED_MODELS: readonly ModelSummary[] = [
     profile: { callMode: 'native', tier: 'standard', toolBudget: 12 },
   },
   {
+    // Loaded by another app: SIRUS shows it, never unloads it.
+    name: 'llama3.2:3b',
+    sizeBytes: Math.round(2 * GIB),
+    family: 'llama',
+    capabilities: { tools: true, vision: false, thinking: false, embedding: false },
+    loaded: true,
+    ownedBySirus: false,
+    contextLength: 8192,
+    loadedBytes: Math.round(3.2 * GIB),
+    profile: { callMode: 'native', tier: 'small', toolBudget: 6 },
+  },
+  {
     name: 'gemma3:12b',
     sizeBytes: Math.round(8.1 * GIB),
     family: 'gemma3',

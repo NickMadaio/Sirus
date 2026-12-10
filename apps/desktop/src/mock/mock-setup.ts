@@ -77,8 +77,15 @@ function modelRow(model: ModelSummary, probed: readonly string[]): SetupModel {
   }
 }
 
+const MOCK_BUILTIN = 'qwen3.5:2b'
+
 /** The setup half of the mock core: in memory, no network, same shapes as the real routes. */
-export function createMockSetup(mode: MockSetupMode, now: () => number): SetupClient {
+export function createMockSetup(
+  mode: MockSetupMode,
+  now: () => number,
+  /** Whether a model has been "downloaded" (the mock core's pull adds it). */
+  isInstalled: (name: string) => boolean = () => false,
+): SetupClient {
   let state: State = {
     completed: mode === 'done' ? [...SETUP_STEPS] : [],
     finished: mode === 'done',
@@ -118,6 +125,16 @@ export function createMockSetup(mode: MockSetupMode, now: () => number): SetupCl
         selected: false,
       })),
     ],
+    ...(state.runtimeUp
+      ? {
+          builtin: {
+            name: MOCK_BUILTIN,
+            approxGb: 2.7,
+            installed: isInstalled(MOCK_BUILTIN),
+            loaded: false,
+          },
+        }
+      : {}),
     models:
       state.runtimeUp && mode !== 'no-models'
         ? SEED_MODELS.map((m) => modelRow(m, state.probed))

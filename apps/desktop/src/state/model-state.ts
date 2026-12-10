@@ -1,0 +1,79 @@
+import { signal, type Signal } from '@preact/signals'
+import {
+  AppApiError,
+  type AppClient,
+  type ModelSummary,
+  type PullInfo,
+  type SystemMemory,
+} from '@sirus/app-api'
+
+/** What the app knows about memory and the loaded models, and the calls that change them. */
+export interface ModelState {
+  /** Memory and the loaded models, as the core last said; null until asked. */
+  readonly memory: Signal<SystemMemory | null>
+  /** The model download, as the core last said; null until asked. */
+  readonly pull: Signal<PullInfo | null>
+  /** Ask again for memory and the model list (after a load, an unload or a download). */
+  refreshMemory(): Promise<void>
+  /** Load a model that fits. Resolves null when loaded, else why not in plain words. */
+  loadModel(model: string, numCtx?: number): Promise<string | null>
+  /** Unload a model SIRUS loaded. Resolves null when done, else why not. */
+  unloadModel(model: string): Promise<string | null>
+  /** Start a download on the user's click. Resolves null when started, else why not. */
+  pullModel(name: string): Promise<string | null>
+  /** A download frame arrived; the app is told again once it ends. */
+  onPullStatus(info: PullInfo): void
+}
+
+const messageOf = (error: unknown): string =>
+  error instanceof AppApiError || error instanceof Error ? error.message : 'Something went wrong'
+
+export function createModelState(
+  client: AppClient,
+  models: Signal<readonly ModelSummary[]>,
+): ModelState {
+  const memory = signal<SystemMemory | null>(null)
+  const pull = signal<PullInfo | null>(null)
+
+  const refreshMemory = async (): Promise<void> => {
+    // A core that cannot say leaves what the app already knows.
+    const [nextMemory, nextModels] = await Promise.all([
+      client.systemMemory().catch(() => memory.value),
+      client.models().catch(() => models.value),
+    ])
+    memory.value = nextMemory
+    models.value = nextModels
+  }
+
+  const attempt = async (work: () => Promise<unknown>): Promise<string | null> => {
+    try {
+      await work()
+      return null
+    } catch (caught) {
+      return messageOf(caught)
+    } finally {
+      await refreshMemory()
+    }
+  }
+
+  return {
+    memory,
+    pull,
+    refreshMemory,
+    loadModel: (model, numCtx) =>
+      attempt(() => client.loadModel({ model, ...(numCtx === undefined ? {} : { numCtx }) })),
+    unloadModel: (model) => attempt(() => client.unloadModel(model)),
+    pullModel: async (name) => {
+      try {
+        pull.value = await client.pullModel(name)
+        return null
+      } catch (caught) {
+        return messageOf(caught)
+      }
+    },
+    onPullStatus(info) {
+      pull.value = info
+      if (info.status === 'done') void refreshMemory()
+    },
+  }
+}

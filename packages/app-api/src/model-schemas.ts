@@ -2,6 +2,7 @@ import { PullModelNameSchema, SystemMemorySchema } from '@sirus/contracts'
 import { z } from 'zod'
 
 export { SystemMemorySchema }
+export type { MemoryModel, SystemMemory } from '@sirus/contracts'
 
 const Bytes = z.number().int().nonnegative()
 
