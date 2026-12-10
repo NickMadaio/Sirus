@@ -2,10 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { details, loadedModel, modelInfo } from './testing/models.js'
 import { collect, createTestCore, say, scriptedProvider } from './testing/harness.js'
 
-interface Answers {
-  skill: [string, number]
-  model: [string, number]
-}
+/** A choice and its confidence for the skill and model questions. */
+type Answers = Record<'skill' | 'model', [string, number]>
 
 function decisionFetch(answers: Answers | 'fail') {
   const calls: string[] = []
