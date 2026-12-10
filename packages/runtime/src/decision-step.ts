@@ -35,6 +35,26 @@ export function locksFor(
   return { skill: image || app, role: image || input.userModel }
 }
 
+/**
+ * The hard fact "an app was named" holds whatever else matched: a rule that only reads the screen
+ * must not turn a request to act in an app into chat. An attached image, or a skill the user
+ * named, still wins.
+ */
+export function holdApp(
+  decision: RoutedDecision,
+  features: RequestFeatures,
+  computerOn: boolean,
+): RoutedDecision {
+  const held =
+    features.appMention &&
+    computerOn &&
+    features.explicitSkill === undefined &&
+    !features.attachments.includes('image')
+  if (!held || decision.skill === 'computer') return decision
+  const reason = 'the request is about doing something in an app on this Mac'
+  return { ...decision, skill: 'computer', role: 'standard', reason, source: 'table' }
+}
+
 /** Ask the decision model about this turn; no record when there is none or it was unsure. */
 export function decisionFor(input: DecisionStepInput): Promise<DecisionOutcome> {
   const { deps, view, features } = input

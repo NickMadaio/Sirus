@@ -53,35 +53,57 @@ async function start(options: {
       return Promise.resolve()
     },
   }
+  // The decision model has no generate route: warming it is a decision call, and that call lands it.
+  const warmCalls: unknown[] = []
+  const answering = options.fetch ?? (() => Promise.resolve(new Response('{}')))
+  const fetch = (url: string, init?: RequestInit): Promise<Response> => {
+    const body = JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as {
+      model?: string
+      keep_alive?: number
+      questions?: Record<string, unknown>
+    }
+    if (body.questions?.ready !== undefined && body.model !== undefined) {
+      warmCalls.push(body)
+      state.loaded = [...state.loaded, loadedModel(body.model, 4096)]
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({ model: body.model, answers: { ready: { type: 'noul', noul: 0.5 } } }),
+        ),
+      )
+    }
+    return answering(url, init)
+  }
   const t = await createTestCore({
     script: [],
     deps: {
       provider,
-      ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
+      fetch,
       ...(options.available === undefined
         ? {}
         : { availableMemBytes: () => Promise.resolve(options.available ?? 0) }),
     },
     config: { decision: { model: 'tev1:0.8b' } },
   })
-  return { t, loads, inner }
+  return { t, loads, warmCalls, inner }
 }
 
 describe('the decision model warm-up', () => {
   it('loads on core start through the loader, with an explicit keep-alive', async () => {
-    const { t, loads } = await start({})
+    const { t, loads, warmCalls } = await start({})
     expect((await t.core.warmDecisionModel()).kind).toBe('ready')
-    expect(loads).toHaveLength(1)
-    expect(loads[0]).toMatchObject({ model: 'tev1:0.8b' })
-    expect(loads[0]?.keepAliveSeconds).toBeGreaterThan(0)
+    // Never an empty generate: a decision model refuses it. One decision call loads it instead.
+    expect(loads).toHaveLength(0)
+    expect(warmCalls).toHaveLength(1)
+    expect(warmCalls[0]).toMatchObject({ model: 'tev1:0.8b' })
+    expect((warmCalls[0] as { keep_alive: number }).keep_alive).toBeGreaterThan(0)
     expect(t.core.decisionStatus().kind).toBe('ready')
   })
 
   it('says why when it will not fit, and the turn uses the rules and says so', async () => {
-    const { t, loads } = await start({ available: 0.2 * GIB })
+    const { t, warmCalls } = await start({ available: 0.2 * GIB })
     const state = await t.core.warmDecisionModel()
     expect(state.kind).toBe('wont_fit')
-    expect(loads).toHaveLength(0)
+    expect(warmCalls).toHaveLength(0)
     const session = await t.core.sessions.create()
     const turn = await t.core.startTurn(session.id, { text: 'hi', orchestrator: true })
     const events = await collect(turn.events)

@@ -14,7 +14,7 @@ export const DECISION_PATH = '/v1/systemone'
  * One timeout per purpose. A turn's routing waits no longer than this, then the rules decide;
  * the Test button is a click, so it waits for a first load.
  */
-export const DECISION_TIMEOUT_MS = { turn: 1500, test: 30_000 } as const
+export const DECISION_TIMEOUT_MS = { turn: 1500, test: 30_000, warm: 60_000 } as const
 
 export interface OllamaBackendOptions {
   readonly baseUrl: string

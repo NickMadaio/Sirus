@@ -137,6 +137,32 @@ describe('model loader', () => {
     expect(t.ownership.isOwned('small:2b')).toBe(true)
   })
 
+  it('loads through the way it is given when the runtime cannot generate for that model', async () => {
+    const t = setup()
+    const via = vi.fn((request: LoadRequest) => {
+      t.state.loaded = [...t.state.loaded, loadedModel(request.model, request.numCtx)]
+      return Promise.resolve()
+    })
+    const result = await t.loader.load('small:2b', undefined, undefined, { via })
+    expect(result.status).toBe('loaded')
+    expect(via).toHaveBeenCalledWith(
+      expect.objectContaining({ model: 'small:2b', keepAliveSeconds: 1800 }),
+      undefined,
+    )
+    expect(t.loads).toHaveLength(0)
+    expect(t.ownership.isOwned('small:2b')).toBe(true)
+  })
+
+  it('still refuses a load that would not fit, whatever way it was given', async () => {
+    const t = setup({ sizeBytes: 20 * GIB, available: 6 * GIB })
+    const via = vi.fn(() => Promise.resolve())
+    const error = await t.loader
+      .load('small:2b', undefined, undefined, { via })
+      .catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(WontFitError)
+    expect(via).not.toHaveBeenCalled()
+  })
+
   it('uses the context asked for', async () => {
     const t = setup()
     await t.loader.load('small:2b', 2048)

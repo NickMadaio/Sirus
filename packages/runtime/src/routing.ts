@@ -22,7 +22,7 @@ import type {
   FallbackReason,
 } from './decision-routing.js'
 import type { DecisionWarmup } from './decision-warmup.js'
-import { decisionFor, locksFor, settle, settledAlone } from './decision-step.js'
+import { decisionFor, holdApp, locksFor, settle, settledAlone } from './decision-step.js'
 import type { RosterCache } from './roster-cache.js'
 import { withTimeout } from './with-timeout.js'
 
@@ -226,9 +226,12 @@ export function createRouting(deps: RoutingDeps): Routing {
       appNames,
       explicitSkill: explicit,
     })
-    if (!input.orchestrator) return { decision: await route({ features, table }), view: undefined }
-    const models = await view(input.signal).catch(() => undefined)
     const computerOn = !computerOff
+    if (!input.orchestrator) {
+      const plain = await route({ features, table })
+      return { decision: holdApp(plain, features, computerOn), view: undefined }
+    }
+    const models = await view(input.signal).catch(() => undefined)
     const userModel = input.userModel === true
     const locks = locksFor(features, { computerOn, userModel })
     const outcome = await outcomeFor(models, {
@@ -244,7 +247,11 @@ export function createRouting(deps: RoutingDeps): Routing {
     const asked = settle(rules, record, locks)
     // A router model may name the computer skill although it cannot run: use the table instead.
     const strayed = asked.skill === 'computer' && explicit === undefined && computerOff
-    const decision = strayed ? await route({ features, table }) : asked
+    const decision = holdApp(
+      strayed ? await route({ features, table }) : asked,
+      features,
+      computerOn,
+    )
     const kept = strayed ? undefined : record
     const fallback = kept === undefined ? outcome.reason : undefined
     return {
@@ -279,8 +286,10 @@ export function createRouting(deps: RoutingDeps): Routing {
     if (warmup === undefined || decision === undefined) return undefined
     if (models.resident.some((model) => model.name === decision.model)) return undefined
     warmup.reset()
-    void warmup.start()
+    // What the last try ended in is what is reported, even as the next try starts: a retry must
+    // not turn "won't fit" or "failed" back into "warming up".
     const state = warmup.state()
+    void warmup.start()
     switch (state.kind) {
       case 'not_installed':
       case 'wont_fit':
