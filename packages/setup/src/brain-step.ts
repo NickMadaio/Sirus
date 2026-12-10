@@ -16,6 +16,7 @@ import {
   locatorFilePath,
   nodeBrainFs,
   readMarker,
+  scanForCandidates,
   type BrainFs,
   type BrainHandle,
   type BrainSetupResult,
@@ -100,6 +101,42 @@ function toFind(result: FindBrainResult): Omit<SetupBrainFind, 'defaultPath' | '
   }
 }
 
+/** Where a brain another app made is likely to sit. Only read when the user asks to look. */
+function scanRoots(deps: SetupDeps): readonly string[] {
+  return [documentsDir(deps), join(deps.homeDir, 'Desktop')]
+}
+
+type Candidate = SetupBrainFind['candidates'][number]
+
+function asCandidate(brain: BrainInfo): Candidate {
+  return {
+    path: brain.path,
+    id: brain.id,
+    kind: 'brain',
+    name: brain.name ?? brain.path,
+    noteCount: 0,
+    lastModifiedMs: 0,
+  }
+}
+
+/**
+ * The brain in use plus every other brain or notes folder the scan can see, so a brain found
+ * through settings or the locator never hides the rest.
+ */
+async function withOthers(
+  deps: SetupDeps,
+  base: Omit<SetupBrainFind, 'defaultPath' | 'scanned'>,
+  roots: readonly string[],
+): Promise<Candidate[]> {
+  if (base.status !== 'found') return [...base.candidates]
+  const scanned = await scanForCandidates(deps.brainFs ?? nodeBrainFs, roots)
+  const others = toCandidates(scanned.brains, scanned.folders)
+  const used = base.brain
+  if (used === undefined) return others
+  const same = others.find((item) => item.path === used.path)
+  return [same ?? asCandidate(used), ...others.filter((item) => item.path !== used.path)]
+}
+
 /**
  * Look for the user's brain: their settings, then the shared locator, then (only if asked) a
  * scan of Documents. It reads and never writes.
@@ -109,15 +146,19 @@ export async function findSetupBrain(
   settings: Settings,
   scan: boolean,
 ): Promise<SetupBrainFind> {
+  const roots = scan ? scanRoots(deps) : []
   const result = await findBrain({
     settingsPath: settings.brainPath,
     locator: locatorFile(deps),
-    scanRoots: scan ? [documentsDir(deps)] : [],
+    scanRoots: roots,
     ...(deps.brainFs === undefined ? {} : { fs: deps.brainFs }),
   })
   const syncNote = await syncNoteFor(deps)
+  const base = toFind(result)
+  const candidates = scan ? await withOthers(deps, base, roots) : base.candidates
   return {
-    ...toFind(result),
+    ...base,
+    candidates,
     defaultPath: defaultBrainPath(deps),
     scanned: scan,
     ...(syncNote === undefined ? {} : { syncNote }),

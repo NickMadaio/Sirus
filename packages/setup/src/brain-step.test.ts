@@ -31,6 +31,22 @@ describe('finding the brain', () => {
     expect(realpathSync(scanned.brain?.path ?? '')).toBe(realpathSync(create.done.brain.path))
   })
 
+  it('lists other brains and notes folders even when one is already in use', async () => {
+    const deps = withDocuments()
+    const mine = join(deps.homeDir, 'Documents', 'Brain')
+    const made = await applySetupBrain(deps, baseSettings, { action: 'create', path: mine })
+    const other = join(deps.homeDir, 'Desktop', 'Shared')
+    await applySetupBrain(deps, made.settings, { action: 'create', path: other })
+    const forgotten = { ...made.settings }
+    const found = await findSetupBrain(deps, forgotten, true)
+    expect(found.status).toBe('found')
+    const paths = found.candidates.map((item) => realpathSync(item.path))
+    expect(paths).toContain(realpathSync(other))
+    expect(paths).toContain(realpathSync(mine))
+    const quiet = await findSetupBrain(deps, forgotten, false)
+    expect(quiet.candidates).toEqual([])
+  })
+
   it('offers a default folder inside Documents', async () => {
     const deps = withDocuments()
     const result = await findSetupBrain(deps, baseSettings, false)
