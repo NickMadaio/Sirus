@@ -52,7 +52,16 @@ export const DecisionRequestSchema = z.strictObject({
 })
 export type DecisionRequest = z.infer<typeof DecisionRequestSchema>
 
-const Probability = z.number().min(0).max(1)
+/** A runtime's rounding can put a probability a hair outside 0..1: clamp that, refuse the rest. */
+const PROBABILITY_TOLERANCE = 0.01
+const Probability = z
+  .number()
+  .min(-PROBABILITY_TOLERANCE)
+  .max(1 + PROBABILITY_TOLERANCE)
+  .transform((value) => Math.min(1, Math.max(0, value)))
+
+/** The highest level a score can name (a question has at most 10 levels, counted from 0). */
+const MAX_SCORE = 9
 
 export const ChoiceAnswerSchema = z.object({
   type: z.literal('choice'),
@@ -63,7 +72,7 @@ export const ChoiceAnswerSchema = z.object({
 export const NoulAnswerSchema = z.object({ type: z.literal('noul'), noul: Probability })
 export const ScoreAnswerSchema = z.object({
   type: z.literal('score'),
-  score: z.number().min(0),
+  score: z.number().min(0).max(MAX_SCORE),
   legend: z.record(z.string(), z.string()).optional(),
   probabilities: z.record(z.string(), Probability),
   confidence: Probability,

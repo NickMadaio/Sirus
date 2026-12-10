@@ -4,8 +4,15 @@ import { watchPull } from '../../setup/builtin-flow.js'
 import { PullProgress } from '../../setup/PullProgress.js'
 import { ChipIcon } from '../../ui/icons-settings.js'
 import { ChoiceCard, SettingsCard } from '../settings-parts.js'
-import { getLabel, statusOf, testLine } from './orchestrator-view.js'
+import { getLabel, sizeLabel, statusOf, switchSub, testLine } from './orchestrator-view.js'
 import type { SectionProps } from './types.js'
+
+/** The settings without a chosen decision model: SIRUS's own pick applies. */
+function withoutModel(draft: SectionProps['draft']): SectionProps['draft'] {
+  return Object.fromEntries(
+    Object.entries(draft).filter(([key]) => key !== 'decisionModel'),
+  ) as SectionProps['draft']
+}
 
 const POLL_MS = 700
 
@@ -19,6 +26,7 @@ const STATUS_TEXT = {
   ready: 'Installed',
   missing: 'Not installed',
   unsupported: 'Needs Ollama',
+  too_old: 'Needs Ollama 0.35+',
 } as const
 
 const messageOf = (error: unknown): string =>
@@ -76,9 +84,14 @@ function ModelTile(props: {
       <span class="tile-text">
         <span class="tile-title">{info.model}</span>
         <span class="tile-sub">
-          Reads each request and picks the skill and the model. Runs on this Mac.
+          Reads each request and picks the skill and the model. Runs on your Mac only.
         </span>
         <span class="perm-status">{STATUS_TEXT[status]}</span>
+        {info.note !== undefined && (
+          <small class="ld-problem" role="note">
+            {info.note}
+          </small>
+        )}
         {busy && <PullProgress info={pulling === 'starting' ? null : pulling} />}
         {result !== null && (
           <small class={result.ok ? 'tile-sub' : 'ld-problem'} role="status">
@@ -121,6 +134,50 @@ function ModelTile(props: {
   )
 }
 
+/** The models on offer: the first is the default, any other is the user's own choice. */
+function ModelChoices(props: {
+  readonly info: OrchestratorInfo
+  readonly draft: SectionProps['draft']
+  readonly onChange: SectionProps['onChange']
+}) {
+  const { info, draft, onChange } = props
+  const [fallback, ...others] = info.choices ?? []
+  if (fallback === undefined) return null
+  const chosen = draft.decisionModel ?? fallback.name
+  const pick = (name: string): void => {
+    onChange(name === fallback.name ? withoutModel(draft) : { ...draft, decisionModel: name })
+  }
+  return (
+    <div class="pill-grid" role="radiogroup" aria-label="Decision model">
+      <ChoiceCard
+        kind="radio"
+        name="decision-model"
+        checked={chosen === fallback.name}
+        onChange={() => {
+          pick(fallback.name)
+        }}
+        icon={<ChipIcon size={16} />}
+        title={fallback.name}
+        sub="Small and fast. The default on every Mac."
+      />
+      {others.map((choice) => (
+        <ChoiceCard
+          key={choice.name}
+          kind="radio"
+          name="decision-model"
+          checked={chosen === choice.name}
+          onChange={() => {
+            pick(choice.name)
+          }}
+          icon={<ChipIcon size={16} />}
+          title={choice.name}
+          sub={`A little sharper, ${sizeLabel(choice.approxMb)}. Your choice only.`}
+        />
+      ))}
+    </div>
+  )
+}
+
 /**
  * The orchestrator: the on/off tile and the decision model that makes it work. The switch is the
  * `orchestrator` setting (the + menu in the composer reads the same one); until it is set, it is
@@ -144,9 +201,12 @@ export function OrchestratorSection(props: SectionProps & { readonly api: Orches
           }}
           icon={<ChipIcon size={16} />}
           title="Orchestrator mode"
-          sub={on ? 'On for new chats' : 'Off: one model runs everything'}
+          sub={switchSub(draft.orchestrator, on)}
         />
       </div>
+      {info?.choices !== undefined && info.choices.length > 1 && (
+        <ModelChoices info={info} draft={draft} onChange={onChange} />
+      )}
       {info !== null && <ModelTile api={api} info={info} refresh={refresh} />}
     </SettingsCard>
   )

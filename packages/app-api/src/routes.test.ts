@@ -46,7 +46,8 @@ describe('ROUTES', () => {
     expect(table).toContain('DELETE /api/models/pull')
     expect(table).toContain('GET /api/computer/permissions')
     expect(table).toContain('POST /api/computer/permissions/request')
-    expect(table).toHaveLength(58)
+    expect(table).toContain('PATCH /api/settings')
+    expect(table).toHaveLength(59)
   })
 
   it('carries body schemas only where the doc has bodies', () => {
@@ -82,5 +83,16 @@ describe('schemas', () => {
 
   it('knows the default shortcut', () => {
     expect(SettingsSchema.parse(settings).shortcut).toBe(DEFAULT_SHORTCUT)
+  })
+})
+
+describe('the decision model setting', () => {
+  it('takes a local model name only', () => {
+    const parse = (decisionModel: string) =>
+      SettingsSchema.safeParse({ ...settings, decisionModel }).success
+    expect(parse('tev1:4b')).toBe(true)
+    expect(parse('tev1:cloud')).toBe(false)
+    expect(parse('big:120b-cloud')).toBe(false)
+    expect(parse('https://x.test/m')).toBe(false)
   })
 })

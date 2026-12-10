@@ -1,5 +1,6 @@
 import {
   CallModeSchema,
+  LocalModelNameSchema,
   ModelCapabilitiesSchema,
   ModelTierSchema,
   PermissionModeSchema,
@@ -124,7 +125,7 @@ export const SettingsSchema = z.object({
    */
   orchestrator: z.boolean().optional(),
   /** The decision model, when the user wants one other than SIRUS's own pick. */
-  decisionModel: z.string().min(1).max(256).optional(),
+  decisionModel: LocalModelNameSchema.optional(),
   /**
    * The small model for the chat bar and routing, when the user wants one other than SIRUS's
    * built-in model. Used only when it is installed.
@@ -183,6 +184,10 @@ export const SettingsSchema = z.object({
   setup: SetupRecordSchema.optional(),
 })
 export type Settings = z.infer<typeof SettingsSchema>
+
+/** A change to some settings: the keys given replace the saved ones, the rest are left alone. */
+export const SettingsPatchSchema = SettingsSchema.partial()
+export type SettingsPatch = z.infer<typeof SettingsPatchSchema>
 
 export const DEFAULT_SHORTCUT = 'Control+Option+Space'
 

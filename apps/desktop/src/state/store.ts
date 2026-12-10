@@ -10,6 +10,7 @@ import {
   type SearchToolsInfo,
   type SessionSummary,
   type Settings,
+  type SettingsPatch,
   type SetupStatus,
   type StartTurnBody,
   type StreamStatus,
@@ -86,6 +87,8 @@ export interface Store extends Pick<ModelState, 'memory' | 'pull'> {
   deleteSession(id: string, options?: { readonly stop?: boolean }): Promise<boolean>
   /** Saves settings. Resolves null when saved, else a message to show next to the Save button. */
   saveSettings(next: Settings): Promise<string | null>
+  /** Saves only these settings, on top of what the core has saved (never a screen's old copy). */
+  patchSettings(patch: SettingsPatch): Promise<string | null>
   refreshSetup(): Promise<void>
   /** Ask the core where the browser and the search tools stand (after a save, or on opening Settings). */
   refreshWeb(): Promise<void>
@@ -446,6 +449,16 @@ export function createStore(client: AppClient, options: StoreOptions = {}): Stor
       try {
         settings.value = await client.putSettings(next)
         // The browser's and the tools' "turned on" follows what was just saved.
+        void store.refreshWeb()
+        return null
+      } catch (caught) {
+        return saveErrorMessage(caught)
+      }
+    },
+
+    patchSettings: async (patch) => {
+      try {
+        settings.value = await client.patchSettings(patch)
         void store.refreshWeb()
         return null
       } catch (caught) {

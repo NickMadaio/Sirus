@@ -20,8 +20,9 @@ export function decisionDeps(
       ...(fetch === undefined ? {} : { fetch }),
     }),
     model: decision.model,
-    minConfidence: decision.minConfidence,
     timeoutMs: decision.timeoutMs,
     shuffle: decision.shuffle,
+    // Kept as long as SIRUS's own models, so a later turn does not wait on a cold load.
+    keepAlive: config.keepAliveSeconds,
   }
 }

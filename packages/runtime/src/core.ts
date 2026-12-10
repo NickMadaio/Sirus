@@ -14,6 +14,7 @@ import type { AnswerResult } from './answers.js'
 import { assemble, type Assembly, type SirusCoreDeps } from './assemble.js'
 import { SirusCoreConfigSchema, type SirusCoreConfig, type SirusCoreConfigInput } from './config.js'
 import { memoryStatus } from './memory-status.js'
+import { createDecisionWarmup, type WarmState } from './decision-warmup.js'
 import { createModelLoader, type LoadResult } from './model-loader.js'
 import { summarizeModels, type ModelsReport } from './models-summary.js'
 import type {
@@ -118,6 +119,13 @@ export interface SirusCore {
    * that is already loaded is left as it is. A model SIRUS loads becomes SIRUS's to unload.
    */
   loadModel(model: string, numCtx?: number): Promise<LoadResult>
+  /** Whether the decision model is loaded and ready, loading, or why it is not. */
+  decisionStatus(): WarmState
+  /**
+   * Load the decision model through the model loader (the fit check and the ownership claim, like
+   * any model) and say how it went. Resolves when the load settles; a turn never calls it.
+   */
+  warmDecisionModel(): Promise<WarmState>
   /**
    * Download a model, yielding progress; the installed list is refreshed at the end. Call only
    * on an explicit user action. The name is checked (`name` or `name:tag`, never a URL or path).
@@ -200,6 +208,31 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
     const running = turn === undefined ? undefined : { state: turn.state, turnId: turn.turnId }
     return toSummary(await store.read(id), running)
   }
+  const loader = createModelLoader({
+    provider: assembly.provider,
+    ownership,
+    roster,
+    profiles: assembly.profiles,
+    totalMemBytes: assembly.totalMemBytes,
+    availableMemBytes: assembly.availableMemBytes,
+    now: () => assembly.clock.now(),
+    keepAliveSeconds: config.keepAliveSeconds,
+  })
+  const decisionModel = config.decision?.model
+  const warmup =
+    decisionModel === undefined || config.runtime.kind !== 'ollama'
+      ? undefined
+      : createDecisionWarmup({
+          model: decisionModel,
+          loader,
+          presence: async () => {
+            const found = (await roster.list()).find((info) => info.name === decisionModel)
+            return found === undefined ? 'missing' : found.remote === true ? 'remote' : 'here'
+          },
+          now: () => assembly.clock.now(),
+        })
+  // Warmed once the core is up, not during a turn: a turn never waits on it.
+  if (config.decision?.warm === true) void warmup?.start()
   const routing = createRouting({
     provider: assembly.provider,
     roster,
@@ -209,6 +242,7 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
     roles: config.roles,
     policy: config.routerPolicy,
     decision: decisionDeps(config, deps.fetch),
+    warmup,
     computerAvailable: assembly.kit.computer.availability.available,
     screenAvailable: assembly.kit.computer.screenAvailability.available,
     installedApps: createInstalledApps({
@@ -226,16 +260,6 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
   }
 
   const stopWatching = watchOwnership(assembly, ownership)
-  const loader = createModelLoader({
-    provider: assembly.provider,
-    ownership,
-    roster,
-    profiles: assembly.profiles,
-    totalMemBytes: assembly.totalMemBytes,
-    availableMemBytes: assembly.availableMemBytes,
-    now: () => assembly.clock.now(),
-    keepAliveSeconds: config.keepAliveSeconds,
-  })
   const startContext: StartContext = {
     assembly,
     roster,
@@ -366,6 +390,8 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
         nowMs: assembly.clock.now(),
       }),
     loadModel: (model, numCtx) => loader.load(model, numCtx),
+    decisionStatus: () => warmup?.state() ?? { kind: 'idle' },
+    warmDecisionModel: () => warmup?.start() ?? Promise.resolve({ kind: 'idle' }),
     pullModel: (name, signal) =>
       pullInstalled(
         assembly.provider,

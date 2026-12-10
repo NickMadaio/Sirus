@@ -12,6 +12,7 @@ import {
   RenameProjectBodySchema,
   SessionDetailSchema,
   SessionSummarySchema,
+  SettingsPatchSchema,
   SettingsSchema,
   SkillInfoSchema,
   SkillsResponseSchema,
@@ -136,6 +137,16 @@ export const ROUTES = {
     method: 'PUT',
     path: '/api/settings',
     body: SettingsSchema,
+    response: SettingsSchema,
+  },
+  /**
+   * Change some settings without sending the rest, so a screen holding an old copy cannot undo
+   * what another changed.
+   */
+  patchSettings: {
+    method: 'PATCH',
+    path: '/api/settings',
+    body: SettingsPatchSchema,
     response: SettingsSchema,
   },
   ...MODEL_ROUTES,

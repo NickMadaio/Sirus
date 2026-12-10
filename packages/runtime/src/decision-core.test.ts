@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { details, loadedModel, modelInfo } from './testing/models.js'
 import { collect, createTestCore, say, scriptedProvider } from './testing/harness.js'
 
-/** A choice and its confidence for the skill and model questions. */
+/** A choice and its probability for the skill and model questions. */
 type Answers = Record<'skill' | 'model', [string, number]>
 
 function decisionFetch(answers: Answers | 'fail') {
@@ -19,11 +19,14 @@ function decisionFetch(answers: Answers | 'fail') {
       out[name] = {
         type: 'choice',
         choice,
-        // Unsure answers spread the probability evenly, as the real model does.
+        // The chosen option gets this probability; the rest share what is left.
         probabilities: Object.fromEntries(
-          options.map((o) => [o, confidence < 0.5 ? 1 / options.length : o === choice ? 1 : 0]),
+          options.map((o) => [
+            o,
+            o === choice ? confidence : (1 - confidence) / (options.length - 1),
+          ]),
         ),
-        confidence,
+        confidence: 0.99,
       }
     }
     return Promise.resolve(
@@ -35,14 +38,20 @@ function decisionFetch(answers: Answers | 'fail') {
 
 const models = [modelInfo('m:4b'), modelInfo('big:9b'), modelInfo('tev1:0.8b')]
 const loaded = [loadedModel('m:4b', 16384), loadedModel('big:9b', 16384)]
+/** The decision model in memory, as a warm-up leaves it. */
+const warm = loadedModel('tev1:0.8b', 4096)
 
-async function turnWith(answers: Answers | 'fail', extra: Record<string, unknown> = {}) {
+async function turnWith(
+  answers: Answers | 'fail',
+  extra: Record<string, unknown> = {},
+  resident: typeof loaded = [...loaded, warm],
+) {
   const { fetch, calls } = decisionFetch(answers)
-  const inner = scriptedProvider({ script: [say('ok'), say('ok')], models, loaded })
+  const inner = scriptedProvider({ script: [say('ok'), say('ok')], models, loaded: resident })
   const t = await createTestCore({
     script: [],
     deps: { provider: inner, fetch },
-    config: { decision: { model: 'tev1:0.8b' } },
+    config: { decision: { model: 'tev1:0.8b', warm: false } },
   })
   const session = await t.core.sessions.create()
   const turn = await t.core.startTurn(session.id, { text: 'look up usb hubs', ...extra })
@@ -52,6 +61,10 @@ async function turnWith(answers: Answers | 'fail', extra: Record<string, unknown
 
 const routeLine = (events: Awaited<ReturnType<typeof turnWith>>['events']) =>
   events.find((e) => e.type === 'progress.note' && e.routing === true)
+const noteOf = (events: Awaited<ReturnType<typeof turnWith>>['events']): string | undefined => {
+  const line = routeLine(events)
+  return line?.type === 'progress.note' ? line.text : undefined
+}
 
 describe('orchestrator with a decision model', () => {
   it('routes by the decision model, says so, and never chats with the decision model', async () => {
@@ -75,13 +88,24 @@ describe('orchestrator with a decision model', () => {
       { orchestrator: true },
     )
     expect(turn.routing.source).toBe('table')
-    expect(routeLine(events)).toBeUndefined()
+    expect(noteOf(events)).toMatch(/^Rules picked \w+ \(orchestrator: not sure\)$/)
   })
 
-  it('falls back to the rules when the decision call fails', async () => {
+  it('falls back to the rules when the decision call fails, and says why', async () => {
     const { turn, events } = await turnWith('fail', { orchestrator: true })
     expect(turn.routing.source).toBe('table')
-    expect(routeLine(events)).toBeUndefined()
+    expect(noteOf(events)).toMatch(/^Rules picked \w+ \(orchestrator: failed\)$/)
+  })
+
+  it('does not wait on a cold decision model: the rules decide and the note says warming up', async () => {
+    const { turn, events, calls } = await turnWith(
+      { skill: ['research', 0.9], model: ['standard', 0.9] },
+      { orchestrator: true },
+      loaded,
+    )
+    expect(calls).toEqual([])
+    expect(turn.routing.source).toBe('table')
+    expect(noteOf(events)).toMatch(/\(orchestrator: warming up\)$/)
   })
 
   it('keeps the current model when told to stay', async () => {
@@ -109,7 +133,7 @@ describe('orchestrator with a decision model', () => {
     const t = await createTestCore({
       script: [],
       deps: { provider: { ...inner, showModel: (name) => Promise.resolve(details(name)) } },
-      config: { decision: { model: 'tev1:0.8b' } },
+      config: { decision: { model: 'tev1:0.8b', warm: false } },
     })
     const session = await t.core.sessions.create()
     const turn = await t.core.startTurn(session.id, { text: 'hello' })

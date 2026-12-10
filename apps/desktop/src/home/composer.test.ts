@@ -36,6 +36,14 @@ function draw(overrides: Partial<Parameters<typeof Composer>[0]> = {}) {
   return { onSend, onStop, box: screen.getByLabelText('Message') as HTMLTextAreaElement }
 }
 
+describe('buildTurnBody and the orchestrator flag', () => {
+  it('sends no flag unless the user used the switch, so the saved setting applies', () => {
+    expect('orchestrator' in buildTurnBody('hi', 'auto', undefined, undefined)).toBe(false)
+    expect(buildTurnBody('hi', 'auto', undefined, false).orchestrator).toBe(false)
+    expect(buildTurnBody('hi', 'auto', undefined, true).orchestrator).toBe(true)
+  })
+})
+
 describe('buildTurnBody', () => {
   it('trims and includes only what is set', () => {
     expect(buildTurnBody('  hi  ', 'code', undefined, true)).toEqual({
@@ -63,7 +71,6 @@ describe('Composer key handling', () => {
     expect(onSend).toHaveBeenCalledWith({
       text: 'research this',
       skill: 'auto',
-      orchestrator: false,
       model: 'qwen3:32b',
     })
     expect(box.value).toBe('')

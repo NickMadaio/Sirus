@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { OrchestratorInfo } from '@sirus/app-api'
-import { getLabel, sizeLabel, statusOf, testLine } from './orchestrator-view.js'
+import {
+  BLOCK_TEXT,
+  blockOf,
+  getLabel,
+  sizeLabel,
+  statusOf,
+  switchSub,
+  testLine,
+} from './orchestrator-view.js'
 
 const info: OrchestratorInfo = {
   enabled: true,
@@ -40,5 +48,24 @@ describe('orchestrator view helpers', () => {
       'tev1:0.8b chose research (82%) on a standard model (82%), in 240 ms. It would ask you something first.',
     )
     expect(testLine({ ok: false, error: 'Not installed.' })).toBe('Not installed.')
+  })
+})
+
+describe('what blocks the switch', () => {
+  it('says not installed, too old, or not Ollama, and nothing when it works', () => {
+    expect(blockOf(null)).toBeUndefined()
+    expect(blockOf(info)).toBe('not_installed')
+    expect(blockOf({ ...info, installed: true, needsNewerOllama: true })).toBe('too_old')
+    expect(blockOf({ ...info, supported: false })).toBe('unsupported')
+    expect(blockOf({ ...info, installed: true })).toBeUndefined()
+    expect(BLOCK_TEXT.not_installed).toBe('Not installed — get it in Settings')
+    expect(BLOCK_TEXT.too_old).toBe('Needs Ollama 0.35+')
+    expect(statusOf({ ...info, installed: true, needsNewerOllama: true })).toBe('too_old')
+  })
+
+  it('shows the auto state when nothing was chosen', () => {
+    expect(switchSub(undefined, true)).toBe('Auto (on when installed)')
+    expect(switchSub(true, true)).toBe('On for new chats')
+    expect(switchSub(false, false)).toBe('Off: one model runs everything')
   })
 })

@@ -473,6 +473,26 @@ describe('settings', () => {
     expect((await stat(t.settingsPath)).mode & 0o777).toBe(0o600)
   })
 
+  it('patches only the keys given, on top of what is saved', async () => {
+    const saved = { ...DEFAULT_SETTINGS, workspaceRoots: ['/w'] }
+    await t.client.putSettings(saved)
+    // A copy that was already old when the patch is sent cannot undo the saved folders.
+    expect(await t.client.patchSettings({ orchestrator: false })).toEqual({
+      ...saved,
+      orchestrator: false,
+    })
+    expect(await t.client.settings()).toEqual({ ...saved, orchestrator: false })
+  })
+
+  it('refuses a cloud decision model with a 400', async () => {
+    const response = await t.request(ROUTES.patchSettings.path, {
+      method: 'PATCH',
+      body: JSON.stringify({ decisionModel: 'tev1:cloud' }),
+      headers: { 'Content-Type': 'application/json' },
+    })
+    expect(response.status).toBe(400)
+  })
+
   it('refuses invalid settings with a 400 naming the field', async () => {
     const response = await t.request(ROUTES.putSettings.path, {
       method: 'PUT',

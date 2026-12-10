@@ -1,6 +1,7 @@
 import { isAbsolute } from 'node:path'
 import { z } from 'zod'
 import { DEFAULT_PERMISSION_MODE, PermissionModeSchema } from '@sirus/contracts'
+import { DECISION_TIMEOUT_MS, DecisionModelNameSchema } from '@sirus/decision'
 import { RoleAssignmentsSchema } from '@sirus/router'
 import { MAX_SKILL_SETTING_ENTRIES } from './user-skills/skill-format.js'
 
@@ -72,13 +73,14 @@ export const SirusCoreConfigSchema = z.strictObject({
    */
   decision: z
     .strictObject({
-      model: z.string().min(1),
-      /** An answer under this confidence is ignored. */
-      minConfidence: z.number().min(0).max(1).default(0.55),
+      /** A local model only: a cloud model would read every request off this machine. */
+      model: DecisionModelNameSchema,
       /** The call's budget in milliseconds; over it, the rules decide. */
-      timeoutMs: z.number().int().min(100).max(30_000).default(1500),
+      timeoutMs: z.number().int().min(100).max(30_000).default(DECISION_TIMEOUT_MS.turn),
       /** Ask twice with the options reversed and average, because these models favour the first. */
       shuffle: z.boolean().default(true),
+      /** Load the model in the background when the core starts (the orchestrator is on). */
+      warm: z.boolean().default(true),
     })
     .optional(),
   /** Social search: X (Twitter) stays off unless the user turns it on. */

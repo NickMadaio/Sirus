@@ -31,6 +31,9 @@
     "quantization": {
       "type": "string",
       "minLength": 1
+    },
+    "remote": {
+      "type": "boolean"
     }
   },
   "required": [

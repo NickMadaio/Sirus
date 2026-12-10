@@ -1,4 +1,4 @@
-const GIB = 1024 ** 3
+import { LocalModelNameSchema } from '@sirus/contracts'
 
 export interface DecisionModelInfo {
   readonly name: string
@@ -7,17 +7,20 @@ export interface DecisionModelInfo {
 }
 
 /**
- * The decision models SIRUS offers, from Ollama's library. The tags live here and nowhere else;
- * the user can pick another in settings (`decisionModel`).
+ * The decision models SIRUS offers, from Ollama's library. The tags live here and nowhere else.
+ * The small one is the default on every machine; the 4b is only an opt-in choice in settings.
  */
 export const DECISION_MODEL_SMALL: DecisionModelInfo = { name: 'tev1:0.8b', approxMb: 830 }
 export const DECISION_MODEL_LARGE: DecisionModelInfo = { name: 'tev1:4b', approxMb: 4400 }
 
-/** A machine with at least this much memory gets the larger one (24 GiB). */
-export const LARGE_DECISION_MIN_BYTES = 24 * GIB
-
 /** Every tag of a decision model family: these answer questions and are never chat candidates. */
 export const DECISION_FAMILIES = ['tev1', 'nimble', 'clef'] as const
+
+/**
+ * A decision model's name: the strict `name[:tag]` a pull takes, and never a cloud model. The
+ * decision model reads every request, so it must run on this machine.
+ */
+export const DecisionModelNameSchema = LocalModelNameSchema
 
 /** Whether a model name belongs to a decision family (`tev1`, `tev1:4b`, `clef:cloud`, ...). */
 export function isDecisionModel(name: string, configured?: string): boolean {
@@ -26,9 +29,17 @@ export function isDecisionModel(name: string, configured?: string): boolean {
   return DECISION_FAMILIES.some((known) => known === family)
 }
 
-/** The decision model for this machine; one the user chose wins (size unknown). */
-export function decisionModelFor(totalMemBytes: number, override?: string): DecisionModelInfo {
-  const chosen = override?.trim()
-  if (chosen !== undefined && chosen !== '') return { name: chosen, approxMb: 0 }
-  return totalMemBytes >= LARGE_DECISION_MIN_BYTES ? DECISION_MODEL_LARGE : DECISION_MODEL_SMALL
+/**
+ * The decision model: the small one unless the user chose another. A choice that is not a valid
+ * local model name (a cloud model, a URL) is ignored.
+ */
+export function decisionModelFor(override?: string): DecisionModelInfo {
+  const chosen = DecisionModelNameSchema.safeParse(override?.trim())
+  if (!chosen.success) return DECISION_MODEL_SMALL
+  return (
+    [DECISION_MODEL_SMALL, DECISION_MODEL_LARGE].find((m) => m.name === chosen.data) ?? {
+      name: chosen.data,
+      approxMb: 0,
+    }
+  )
 }

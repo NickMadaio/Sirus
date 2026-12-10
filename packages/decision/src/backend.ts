@@ -4,7 +4,15 @@ import type { DecisionRequest, DecisionResponse } from './schemas.js'
 export class DecisionError extends Error {
   constructor(
     message: string,
-    readonly kind: 'unreachable' | 'timeout' | 'cancelled' | 'not_found' | 'rejected' | 'invalid',
+    readonly kind:
+      | 'unreachable'
+      | 'timeout'
+      | 'cancelled'
+      | 'not_found'
+      /** The runtime has no decision route: it is older than 0.35. */
+      | 'unsupported'
+      | 'rejected'
+      | 'invalid',
   ) {
     super(message)
     this.name = 'DecisionError'

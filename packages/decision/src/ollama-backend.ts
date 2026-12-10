@@ -9,7 +9,12 @@ import {
 type FetchLike = (url: string, init?: RequestInit) => Promise<Response>
 
 export const DECISION_PATH = '/v1/systemone'
-export const DEFAULT_TIMEOUT_MS = 10_000
+
+/**
+ * One timeout per purpose. A turn's routing waits no longer than this, then the rules decide;
+ * the Test button is a click, so it waits for a first load.
+ */
+export const DECISION_TIMEOUT_MS = { turn: 1500, test: 30_000 } as const
 
 export interface OllamaBackendOptions {
   readonly baseUrl: string
@@ -18,23 +23,32 @@ export interface OllamaBackendOptions {
   readonly timeoutMs?: number
 }
 
-async function errorText(response: Response): Promise<string> {
+/** The runtime's own error message, when its body is JSON with one. */
+async function errorMessage(response: Response): Promise<string | undefined> {
   try {
     const body: unknown = await response.json()
     const message: unknown =
       typeof body === 'object' && body !== null ? Reflect.get(body, 'error') : undefined
-    if (typeof message === 'string') return message
+    return typeof message === 'string' ? message : undefined
   } catch {
-    // Not JSON: the status says enough.
+    return undefined
   }
-  return `HTTP ${String(response.status)}`
 }
 
-function failureFor(response: Response, message: string, model: string): DecisionError {
+export const TOO_OLD_MESSAGE = 'Ollama is too old for decision models (needs 0.35+).'
+
+/**
+ * A 404 can be the model or the route. Ollama answers a missing model with a JSON error and a
+ * missing route (a runtime without `/v1/systemone`) with a bare "404 page not found".
+ */
+function failureFor(response: Response, message: string | undefined, model: string): DecisionError {
   if (response.status === 404) {
-    return new DecisionError(`The decision model ${model} is not installed.`, 'not_found')
+    return message === undefined
+      ? new DecisionError(TOO_OLD_MESSAGE, 'unsupported')
+      : new DecisionError(`The decision model ${model} is not installed.`, 'not_found')
   }
-  return new DecisionError(`The decision call was refused: ${message}`, 'rejected')
+  const text = message ?? `HTTP ${String(response.status)}`
+  return new DecisionError(`The decision call was refused: ${text}`, 'rejected')
 }
 
 function classify(error: unknown, signal: AbortSignal, timeout: AbortSignal): DecisionError {
@@ -52,7 +66,7 @@ export function createOllamaDecisionBackend(options: OllamaBackendOptions): Deci
     id: 'ollama',
     async decide(request: DecisionRequest, signal?: AbortSignal): Promise<DecisionResponse> {
       const valid = DecisionRequestSchema.parse(request)
-      const timeout = AbortSignal.timeout(options.timeoutMs ?? DEFAULT_TIMEOUT_MS)
+      const timeout = AbortSignal.timeout(options.timeoutMs ?? DECISION_TIMEOUT_MS.turn)
       const combined = signal === undefined ? timeout : AbortSignal.any([signal, timeout])
       try {
         const response = await send(`${base}${DECISION_PATH}`, {
@@ -62,7 +76,7 @@ export function createOllamaDecisionBackend(options: OllamaBackendOptions): Deci
           signal: combined,
         })
         if (!response.ok) {
-          throw failureFor(response, await errorText(response), valid.model)
+          throw failureFor(response, await errorMessage(response), valid.model)
         }
         const parsed = DecisionResponseSchema.safeParse(await response.json())
         if (!parsed.success) {

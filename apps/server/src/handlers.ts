@@ -1,4 +1,5 @@
 import type {
+  SettingsPatch,
   AnswerBody,
   CreateProjectBody,
   CreateSkillBody,
@@ -11,7 +12,8 @@ import type {
 import type { PermissionMode } from '@sirus/contracts'
 import type { AnswerPayload, SirusCore, StartTurnOptions } from '@sirus/runtime'
 import type { SecretStore } from '@sirus/platform'
-import type { OrchestratorService } from './orchestrator-service.js'
+import { mergeSettings } from './settings-patch.js'
+import { TEST_BUDGET_MS, type OrchestratorService } from './orchestrator-service.js'
 import type { PullService } from './pull-service.js'
 import type { SetupService } from '@sirus/setup'
 import { HttpError } from './errors.js'
@@ -118,7 +120,7 @@ export function createHandlers(deps: HandlerDeps): Record<RouteName, Handler> {
     ...createBrainHandlers(deps.brain),
     ...createSearchKeysHandlers(deps.secrets),
     orchestrator: () => deps.orchestrator.info(),
-    orchestratorTest: () => deps.orchestrator.test(),
+    orchestratorTest: () => deps.orchestrator.test(AbortSignal.timeout(TEST_BUDGET_MS)),
     browser: () => deps.browser.info(),
     browserInstall: () => deps.browser.install(),
     browserRemove: () => deps.browser.remove(),
@@ -207,5 +209,7 @@ export function createHandlers(deps: HandlerDeps): Record<RouteName, Handler> {
       toApiSkill(await core.skills.create(input.body as CreateSkillBody)),
     settings: () => settingsStore.load(),
     putSettings: (input) => settingsStore.save(input.body as Settings),
+    patchSettings: async (input) =>
+      settingsStore.save(mergeSettings(await settingsStore.load(), input.body as SettingsPatch)),
   }
 }

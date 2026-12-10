@@ -21,6 +21,8 @@ export function toModelInfos(tags: z.output<typeof OllamaTags>): readonly ModelI
     const family = nonEmpty(model.details?.family)
     const parameterSize = nonEmpty(model.details?.parameter_size)
     const quantization = nonEmpty(model.details?.quantization_level)
+    const remote =
+      nonEmpty(model.remote_host) !== undefined || nonEmpty(model.remote_model) !== undefined
     return {
       name: model.name,
       digest: model.digest,
@@ -29,6 +31,7 @@ export function toModelInfos(tags: z.output<typeof OllamaTags>): readonly ModelI
       ...(family === undefined ? {} : { family }),
       ...(parameterSize === undefined ? {} : { parameterSize }),
       ...(quantization === undefined ? {} : { quantization }),
+      ...(remote ? { remote } : {}),
     }
   })
 }

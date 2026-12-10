@@ -413,6 +413,8 @@ export function createScriptedCore(options: ScriptedCoreOptions = {}): ScriptedC
     memoryStatus: () =>
       Promise.reject(new SirusError('unsupported', 'No memory view in the scripted core.')),
     loadModel: () => Promise.reject(new SirusError('unsupported', 'No load in the scripted core.')),
+    decisionStatus: () => ({ kind: 'idle' as const }),
+    warmDecisionModel: () => Promise.resolve({ kind: 'idle' as const }),
     pullModel: () => {
       throw new SirusError('unsupported', 'No pull in the scripted core.')
     },

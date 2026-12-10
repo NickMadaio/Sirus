@@ -22,13 +22,13 @@ describe('decisionDeps', () => {
     expect(decisionDeps(config, undefined)).toBeUndefined()
   })
 
-  it('fills in the budget, the confidence floor and shuffling', () => {
+  it('fills in the budget, shuffling and the keep-alive', () => {
     const config = SirusCoreConfigSchema.parse({ ...base, decision: { model: 'tev1:0.8b' } })
     expect(decisionDeps(config, undefined)).toMatchObject({
       model: 'tev1:0.8b',
-      minConfidence: 0.55,
       timeoutMs: 1500,
       shuffle: true,
+      keepAlive: 1800,
     })
   })
 
@@ -43,5 +43,13 @@ describe('decisionDeps', () => {
       .decide({ model: 'm', state: 's', questions: { q: { type: 'noul', instructions: 'i' } } })
       .catch(() => undefined)
     expect(seen).toEqual(['http://127.0.0.1:11434/v1/systemone'])
+  })
+})
+
+describe('the decision model name', () => {
+  it('must be a local name[:tag]: no cloud tag, no URL', () => {
+    for (const model of ['tev1:cloud', 'x:120b-cloud', 'https://x.test/m', 'a/b']) {
+      expect(SirusCoreConfigSchema.safeParse({ ...base, decision: { model } }).success).toBe(false)
+    }
   })
 })

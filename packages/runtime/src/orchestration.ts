@@ -72,7 +72,7 @@ async function assessCold(
   const sized = fitContext({
     sizeBytes: info.sizeBytes,
     numCtx,
-    resident: view.loaded,
+    resident: view.resident,
     totalMemBytes: input.assembly.totalMemBytes,
     availableBytes: available,
     kvBytesPerToken,
@@ -81,7 +81,7 @@ async function assessCold(
   const plan = planColdLoad({
     info,
     numCtx: sized.numCtx,
-    loaded: view.loaded,
+    loaded: view.resident,
     roster: view.roster,
     totalMemBytes: input.assembly.totalMemBytes,
     allowLoad: false,
@@ -95,7 +95,7 @@ async function assessCold(
         model: info.name,
         neededBytes: sized.fit.neededBytes,
         roomBytes: sized.fit.roomBytes,
-        others: view.loaded.map((m) => m.name).filter((n) => owned?.has(n) !== true),
+        others: view.resident.map((m) => m.name).filter((n) => owned?.has(n) !== true),
         unloadable: [],
       })
   return { plan, usesBytes: sized.fit.neededBytes, numCtx: sized.numCtx, wontFit }

@@ -18,3 +18,17 @@ export const PullModelNameSchema = z
   )
 
 export type PullModelName = z.infer<typeof PullModelNameSchema>
+
+/**
+ * Whether a model name points at a hosted model: a `:cloud` tag, or a tag ending `-cloud`
+ * (`gpt-oss:120b-cloud`). Such a model runs on someone else's machine.
+ */
+export function isCloudModelName(name: string): boolean {
+  const tag = name.includes(':') ? (name.split(':').pop() ?? '') : ''
+  return tag === 'cloud' || tag.endsWith('-cloud')
+}
+
+/** A model that runs on this machine: a valid pull name that is not a cloud model. */
+export const LocalModelNameSchema = PullModelNameSchema.refine((name) => !isCloudModelName(name), {
+  error: 'a cloud model runs off this machine; choose one that runs on this Mac',
+})

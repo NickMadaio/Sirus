@@ -272,7 +272,7 @@ describe('settings to core config', () => {
 
   it('hands the core the decision model, on Ollama only', () => {
     const config = toCoreConfig(DEFAULT_SETTINGS, '/data', {}, '/h', undefined, 'tev1:0.8b')
-    expect(config.decision).toEqual({ model: 'tev1:0.8b' })
+    expect(config.decision).toEqual({ model: 'tev1:0.8b', warm: true })
     const other = toCoreConfig(
       {
         ...DEFAULT_SETTINGS,
@@ -286,6 +286,13 @@ describe('settings to core config', () => {
     )
     expect(other.decision).toBeUndefined()
     expect(toCoreConfig(DEFAULT_SETTINGS, '/data', {}, '/h').decision).toBeUndefined()
+  })
+
+  it('warms the decision model unless the orchestrator is switched off', () => {
+    const off = { ...DEFAULT_SETTINGS, orchestrator: false }
+    expect(toCoreConfig(off, '/d', {}, '/h', undefined, 'tev1:0.8b').decision?.warm).toBe(false)
+    const on = { ...DEFAULT_SETTINGS, orchestrator: true }
+    expect(toCoreConfig(on, '/d', {}, '/h', undefined, 'tev1:0.8b').decision?.warm).toBe(true)
   })
 
   it('passes the search switches to the core, on unless false', () => {

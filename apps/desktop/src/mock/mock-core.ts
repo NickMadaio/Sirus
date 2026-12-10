@@ -465,6 +465,11 @@ export function createMockCore(options: MockOptions = {}): AppClient {
         settings = next
         return settings
       }),
+    patchSettings: (patch) =>
+      run(() => {
+        settings = { ...settings, ...patch } as typeof settings
+        return settings
+      }),
     stream: (onEvent, onSession, handlers) => {
       turnListeners.add(onEvent)
       sessionListeners.add(onSession)

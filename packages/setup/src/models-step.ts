@@ -61,7 +61,7 @@ export async function buildSetupModels(
   const models = report.models.map((model) => toSetupModel(model, jobs))
   const builtin = builtinModelFor(deps.totalMemBytes, settings.orchestratorModel)
   const found = report.models.find((model) => model.name === builtin.name)
-  const decision = decisionModelFor(deps.totalMemBytes, settings.decisionModel)
+  const decision = decisionModelFor(settings.decisionModel)
   return {
     runtimes: [...runtimes],
     models,

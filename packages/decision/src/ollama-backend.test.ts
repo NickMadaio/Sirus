@@ -35,6 +35,16 @@ describe('createOllamaDecisionBackend', () => {
     await expect(backend.decide(request)).rejects.toMatchObject({ kind: 'not_found' })
   })
 
+  it('tells a missing route from a missing model', async () => {
+    const route = failing(() =>
+      Promise.resolve(new Response('404 page not found', { status: 404 })),
+    )
+    await expect(route.decide(request)).rejects.toMatchObject({
+      kind: 'unsupported',
+      message: expect.stringContaining('0.35') as unknown,
+    })
+  })
+
   it('reports a refusal with the runtime message', async () => {
     const backend = failing(() => Promise.resolve(json({ error: 'too long' }, 400)))
     await expect(backend.decide(request)).rejects.toThrow(/too long/)

@@ -110,7 +110,7 @@ export async function startServer(options: RunOptions): Promise<RunningServer> {
       env,
       home,
       builtinFor(settings),
-      decisionModelFor(totalmem(), settings.decisionModel).name,
+      decisionModelFor(settings.decisionModel).name,
     )
   const build = (settings: Parameters<typeof toCoreConfig>[0]) => {
     const config = coreConfigFor(settings)
@@ -175,6 +175,7 @@ export async function startServer(options: RunOptions): Promise<RunningServer> {
     secrets,
     version: options.version,
     allowedOrigins: [...APP_ORIGINS, ...args.devOrigins],
+    runtimeFetch: (url, init) => fetch(url, init),
     logger: options.logger,
   })
   const { port, token } = await server.listen(args.port ?? 0)

@@ -25,7 +25,7 @@ import { buildAttempt, type AttemptSpec } from './attempt.js'
 import type { Assembly, ScopedTools, SirusCoreDeps } from './assemble.js'
 import type { ConcreteSkill, SirusCoreConfig } from './config.js'
 import { computerHint } from './computer-hints.js'
-import { routeNote } from './decision-routing.js'
+import { fallbackNote, routeNote } from './decision-routing.js'
 import { createDelegation } from './delegation.js'
 import { createEventFeed } from './feed.js'
 import { escalationOffer, selectTarget, type ColdOffer, type SelectInput } from './orchestration.js'
@@ -256,10 +256,9 @@ function setupAttempts(
     ).catch(() => undefined)
     return offerFrom(offer, attemptFor, onTarget)
   }
-  const picked = select.routed.picked
   const plan: RoutedPlan = {
     first,
-    ...(picked === undefined ? {} : { routeNote: routeNote(picked, selection.target.info.name) }),
+    ...routeLine(select.routed, selection.target.info.name),
     notes: [
       ...(ctx.routing.warning === undefined ? [] : [ctx.routing.warning]),
       ...selection.notes,
@@ -270,6 +269,14 @@ function setupAttempts(
     ...(orchestrator ? { escalate: escalateFor } : {}),
   }
   return { plan, first }
+}
+
+/** Who routed the turn: the decision model, or the rules and why the model did not. */
+function routeLine(routed: Routed, target: string): { readonly routeNote?: string } {
+  const { picked, fallback, decision } = routed
+  if (picked !== undefined) return { routeNote: routeNote(picked, target) }
+  if (fallback !== undefined) return { routeNote: fallbackNote(decision.skill, fallback) }
+  return {}
 }
 
 /** `use_computer` for a chat or research turn, when the computer skill can run. */
@@ -336,6 +343,7 @@ async function choose(
       cwd,
       skill: options.skill,
       orchestrator,
+      userModel: options.model !== undefined,
       signal,
     }),
     resolveTarget(targetInput, { deferRecord: true }),

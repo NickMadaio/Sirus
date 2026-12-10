@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { Settings } from '@sirus/app-api'
+import type { WarmState } from '@sirus/runtime'
 import { createOrchestratorService } from './orchestrator-service.js'
 
-const GIB = 1024 ** 3
 const base: Settings = {
   runtime: { kind: 'ollama', baseUrl: 'http://127.0.0.1:11434' },
   search: { ddgs: true },
@@ -12,12 +12,20 @@ const base: Settings = {
 
 type Fetch = (url: string) => Promise<Response>
 
-function serviceWith(settings: Settings, installed: readonly string[], fetch?: Fetch) {
+function serviceWith(
+  settings: Settings,
+  installed: readonly string[],
+  fetch?: Fetch,
+  warm: WarmState = { kind: 'ready' },
+) {
   const names = installed.map((name) => ({ name }))
   return createOrchestratorService({
-    core: { models: () => Promise.resolve({ models: names, errors: [] } as never) },
+    core: {
+      models: () => Promise.resolve({ models: names, errors: [] } as never),
+      decisionStatus: () => warm,
+      warmDecisionModel: () => Promise.resolve(warm),
+    },
     settingsStore: { load: () => Promise.resolve(settings) },
-    totalMemBytes: 16 * GIB,
     ...(fetch === undefined ? {} : { fetch }),
   })
 }
@@ -67,17 +75,12 @@ describe('the orchestrator service', () => {
       const answers = {
         skill: answer('research'),
         model: answer('standard'),
-        clarify: {
-          type: 'score',
-          score: 0.1,
-          probabilities: { '0': 0.9, '1': 0.1 },
-          confidence: 0.8,
-        },
+        clarify: { type: 'noul', noul: 0.1 },
       }
       return Promise.resolve(new Response(JSON.stringify({ model: 'tev1:0.8b', answers })))
     }
     const result = await serviceWith(base, ['tev1:0.8b'], fetch).test()
-    expect(seen[0]).toBe('http://127.0.0.1:11434/v1/systemone')
+    expect(seen).toContain('http://127.0.0.1:11434/v1/systemone')
     expect(result).toMatchObject({ ok: true, skill: { choice: 'research' }, clarify: false })
   })
 
@@ -92,5 +95,69 @@ describe('the orchestrator service', () => {
       ['tev1:0.8b'],
     ).test()
     expect(other.ok).toBe(false)
+  })
+
+  it('offers the 0.8b on every machine, and the 4b only when it is chosen', async () => {
+    expect((await serviceWith(base, []).info()).model).toBe('tev1:0.8b')
+    const big = await serviceWith({ ...base, decisionModel: 'tev1:4b' }, ['tev1:4b']).info()
+    expect(big).toMatchObject({ model: 'tev1:4b', approxMb: 4400 })
+  })
+
+  it('never uses a cloud model, even from a hand-edited settings file', async () => {
+    const info = await serviceWith({ ...base, decisionModel: 'tev1:cloud' }, []).info()
+    expect(info.model).toBe('tev1:0.8b')
+  })
+
+  it('says why an installed model is not running (no room), and that Ollama is too old', async () => {
+    const full = await serviceWith(base, ['tev1:0.8b'], undefined, {
+      kind: 'wont_fit',
+      message: 'There is not enough free memory for tev1:0.8b.',
+    }).info()
+    expect(full.note).toBe('There is not enough free memory for tev1:0.8b.')
+    const old: Fetch = () => Promise.resolve(new Response(JSON.stringify({ version: '0.34.0' })))
+    const info = await serviceWith(base, ['tev1:0.8b'], old).info()
+    expect(info).toMatchObject({ needsNewerOllama: true, enabled: false })
+    expect(info.note).toMatch(/0\.35/)
+    // The user's own switch still stands.
+    const forced = await serviceWith({ ...base, orchestrator: true }, ['tev1:0.8b'], old).info()
+    expect(forced.enabled).toBe(true)
+  })
+
+  it('refuses a model the runtime lists as hosted elsewhere', async () => {
+    const remote: WarmState = { kind: 'remote', message: 'tev1:0.8b runs in the cloud.' }
+    const info = await serviceWith(base, ['tev1:0.8b'], undefined, remote).info()
+    expect(info).toMatchObject({
+      installed: false,
+      enabled: false,
+      note: 'tev1:0.8b runs in the cloud.',
+    })
+  })
+
+  it('tests through the same warm-up as a turn, and stops there when it fails', async () => {
+    const wontFit: WarmState = { kind: 'wont_fit', message: 'No room for tev1:0.8b.' }
+    const seen: string[] = []
+    const fetch: Fetch = (url) => {
+      seen.push(url)
+      return Promise.reject(new Error('should not be called'))
+    }
+    const result = await serviceWith(base, ['tev1:0.8b'], fetch, wontFit).test()
+    expect(result).toEqual({ ok: false, error: 'No room for tev1:0.8b.' })
+    expect(seen.filter((url) => url.endsWith('/v1/systemone'))).toEqual([])
+  })
+
+  it('stops waiting when the test is cancelled', async () => {
+    const service = createOrchestratorService({
+      core: {
+        models: () => Promise.resolve({ models: [{ name: 'tev1:0.8b' }], errors: [] } as never),
+        decisionStatus: () => ({ kind: 'warming' }),
+        warmDecisionModel: () => new Promise(() => undefined),
+      },
+      settingsStore: { load: () => Promise.resolve(base) },
+    })
+    const controller = new AbortController()
+    const pending = service.test(controller.signal)
+    controller.abort()
+    const result = await pending
+    expect(!result.ok && result.error).toMatch(/cancelled/)
   })
 })

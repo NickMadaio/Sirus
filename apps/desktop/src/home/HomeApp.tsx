@@ -16,6 +16,7 @@ import { FolderChip } from './folder-chip.js'
 import { NeedsView } from './NeedsView.js'
 import { originOf, type SettingsOrigin } from './settings-motion.js'
 import { SettingsPage } from './settings-page.js'
+import { useOrchestratorSwitch } from './use-orchestrator-switch.js'
 import type {
   ModelsApi,
   PermissionsApi,
@@ -89,16 +90,7 @@ export function HomeApp({
     check: () => store.client.computerPermissions(),
     request: (kind) => store.client.requestComputerPermission(kind),
   }
-  // Until the switch is set, orchestrating is on exactly when the decision model is installed.
-  const [autoOrchestrator, setAutoOrchestrator] = useState(false)
-  useEffect(() => {
-    store.client.orchestrator().then(
-      (info) => {
-        setAutoOrchestrator(info.supported && info.installed)
-      },
-      () => undefined,
-    )
-  }, [store, sheet, settings])
+  const orchestratorSwitch = useOrchestratorSwitch(store, sheet)
   const mode = store.currentMode()
   const planFor = planAwaitsStart(last, mode) ? selectedId : null
   const chip = session === undefined ? null : chipFor(session.state)
@@ -254,10 +246,9 @@ export function HomeApp({
                 running={running}
                 models={store.models.value}
                 defaultModel={settings?.defaultModel}
-                defaultOrchestrator={settings?.orchestrator ?? autoOrchestrator}
-                onOrchestratorChange={(on) => {
-                  if (settings !== null) void store.saveSettings({ ...settings, orchestrator: on })
-                }}
+                defaultOrchestrator={orchestratorSwitch.on}
+                orchestratorNote={orchestratorSwitch.note}
+                onOrchestratorChange={orchestratorSwitch.save}
                 mode={mode}
                 onMode={(next) => void store.setMode(next)}
                 onSend={send}

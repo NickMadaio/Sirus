@@ -142,6 +142,19 @@ describe('store', () => {
     expect(store.settings.value?.orchestrator).toBe(true)
   })
 
+  it('patches one setting on top of what the core has, not on a stale copy', async () => {
+    const core = createMockCore({ speed: Infinity })
+    const store = createStore(core)
+    await store.refresh()
+    // Settings changed elsewhere after this store loaded its copy.
+    await core.putSettings({ ...(await core.settings()), defaultModel: 'elsewhere:1b' })
+    expect(await store.patchSettings({ orchestrator: false })).toBeNull()
+    expect(store.settings.value).toMatchObject({
+      orchestrator: false,
+      defaultModel: 'elsewhere:1b',
+    })
+  })
+
   it('says why settings could not be saved, without touching the chat error', async () => {
     const store = make({
       putSettings: () => Promise.reject(new AppApiError('conflict', 'busy', 409)),

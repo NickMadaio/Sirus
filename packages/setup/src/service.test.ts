@@ -105,20 +105,21 @@ describe('setup service: models', () => {
     expect(result.builtin).toMatchObject({ installed: true, loaded: true })
   })
 
-  it("offers SIRUS's orchestrator (the decision model), sized for the machine, until installed", async () => {
+  it("offers SIRUS's orchestrator (the 0.8b on every machine) until installed", async () => {
     const small = await createSetupService(
       testDeps({ fetch: routedFetch(up), totalMemBytes: 16 * GIB }),
     ).models()
     expect(small.orchestrator).toMatchObject({ name: 'tev1:0.8b', installed: false })
     expect(small.orchestrator?.approxMb).toBeGreaterThan(0)
+    // A big machine gets the same one: the 4b is only ever the user's own choice.
     const big = await createSetupService(
       testDeps({
         fetch: routedFetch(up),
         totalMemBytes: 32 * GIB,
-        createProvider: () => fakeProvider({ models: [modelInfo('tev1:4b')], loaded: [] }),
+        createProvider: () => fakeProvider({ models: [modelInfo('tev1:0.8b')], loaded: [] }),
       }),
     ).models()
-    expect(big.orchestrator).toMatchObject({ name: 'tev1:4b', installed: true })
+    expect(big.orchestrator).toMatchObject({ name: 'tev1:0.8b', installed: true })
   })
 
   it('lists installed models with their probe state', async () => {

@@ -375,6 +375,8 @@ export function createFakeCore(): FakeCore {
         ? Promise.resolve({ model, numCtx: numCtx ?? 8192, status: 'loaded' as const })
         : Promise.reject(loadError)
     },
+    decisionStatus: () => ({ kind: 'idle' as const }),
+    warmDecisionModel: () => Promise.resolve({ kind: 'idle' as const }),
     pullModel: (name) => {
       note('pullModel', name)
       return (async function* () {

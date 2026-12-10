@@ -49,6 +49,9 @@ export const OllamaTags = z.looseObject({
       size: z.number(),
       modified_at: z.string().optional(),
       details: Details,
+      /** Set on a hosted (cloud) model. */
+      remote_host: z.string().optional(),
+      remote_model: z.string().optional(),
     }),
   ),
 })

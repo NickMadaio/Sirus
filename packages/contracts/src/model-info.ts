@@ -25,6 +25,8 @@ export const ModelInfoSchema = z.strictObject({
   family: z.string().min(1).optional(),
   parameterSize: z.string().min(1).optional(),
   quantization: z.string().min(1).optional(),
+  /** The runtime reports it as hosted elsewhere (a cloud model), not run on this machine. */
+  remote: z.boolean().optional(),
 })
 
 export type ModelInfo = Contract<typeof ModelInfoSchema>

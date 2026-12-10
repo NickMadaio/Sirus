@@ -1,17 +1,28 @@
 export { DecisionError, type DecisionBackend } from './backend.js'
 export { askDecision, confidenceOf, type AskInput } from './ask.js'
 export {
+  CLARIFY_MIN_YES,
+  QUESTION_GATES,
+  clarifies,
+  rankChoice,
+  settledChoice,
+  type ChoiceGate,
+  type Ranked,
+} from './gates.js'
+export { MIN_OLLAMA_VERSION, atLeast, decisionSupport, parseVersion } from './ollama-version.js'
+export {
   DECISION_FAMILIES,
   DECISION_MODEL_LARGE,
   DECISION_MODEL_SMALL,
-  LARGE_DECISION_MIN_BYTES,
+  DecisionModelNameSchema,
   decisionModelFor,
   isDecisionModel,
   type DecisionModelInfo,
 } from './models.js'
 export {
   DECISION_PATH,
-  DEFAULT_TIMEOUT_MS,
+  DECISION_TIMEOUT_MS,
+  TOO_OLD_MESSAGE,
   createOllamaDecisionBackend,
   type OllamaBackendOptions,
 } from './ollama-backend.js'

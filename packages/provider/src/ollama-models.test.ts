@@ -46,6 +46,20 @@ describe('metadata endpoints', () => {
     expect(fake.calls[0]).toMatchObject({ url: `${BASE}/api/tags`, init: { method: 'GET' } })
   })
 
+  it('marks a model the runtime reports as hosted elsewhere', async () => {
+    const fake = fakeFetch(() =>
+      jsonResponse({
+        models: [
+          { name: 'big:latest', digest: 'x1', size: 1, remote_host: 'https://ollama.com:443' },
+          { name: 'local', digest: 'x2', size: 1 },
+        ],
+      }),
+    )
+    const provider = createOllamaProvider({ baseUrl: BASE, fetch: fake.fetch })
+    const listed = await provider.listModels(never)
+    expect(listed.map((info) => info.remote)).toEqual([true, undefined])
+  })
+
   it('lists resident models from /api/ps, mapping missing and zero expiries to far future', async () => {
     const fake = fakeFetch(() =>
       jsonResponse({

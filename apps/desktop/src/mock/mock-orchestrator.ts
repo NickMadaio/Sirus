@@ -1,6 +1,6 @@
 import type { AppClient, OrchestratorInfo, Settings } from '@sirus/app-api'
 
-/** The decision model the mock offers (the real app picks by memory; see `@sirus/decision`). */
+/** The decision model the mock offers (the default on every machine; see `@sirus/decision`). */
 export const MOCK_DECISION_MODEL = { name: 'tev1:0.8b', approxMb: 830 } as const
 
 interface Access {
@@ -21,6 +21,7 @@ export function createMockOrchestrator(
       model: MOCK_DECISION_MODEL.name,
       approxMb: MOCK_DECISION_MODEL.approxMb,
       installed,
+      choices: [MOCK_DECISION_MODEL, { name: 'tev1:4b', approxMb: 4400 }],
     }
   }
   return {

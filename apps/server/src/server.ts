@@ -1,6 +1,5 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { totalmem } from 'node:os'
 import { STREAM_PATH } from '@sirus/app-api'
 import type { ProjectWithCount, SirusCore } from '@sirus/runtime'
 import type { SecretStore } from '@sirus/platform'
@@ -44,6 +43,8 @@ export interface AppServerOptions {
   readonly pull?: PullService
   /** Replace the orchestrator's decision-model status (tests). */
   readonly orchestrator?: OrchestratorService
+  /** How the orchestrator service reaches the runtime (the version check, the sample call). */
+  readonly runtimeFetch?: (url: string, init?: RequestInit) => Promise<Response>
   readonly secrets: SecretStore
   readonly version: string
   /** Origins that may call the API besides callers that send none. */
@@ -107,7 +108,7 @@ export function createAppServer(options: AppServerOptions): AppServer {
     createOrchestratorService({
       core: options.core,
       settingsStore: options.settingsStore,
-      totalMemBytes: totalmem(),
+      ...(options.runtimeFetch === undefined ? {} : { fetch: options.runtimeFetch }),
     })
   const handlers = createHandlers({ ...options, pull, orchestrator })
   let streams: ReadonlySet<SseConnection> = new Set()

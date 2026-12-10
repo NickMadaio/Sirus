@@ -1,4 +1,10 @@
-import { askDecision, type DecisionAnswer, type DecisionBackend } from '@sirus/decision'
+import {
+  CLARIFY_MIN_YES,
+  askDecision,
+  rankChoice,
+  type DecisionAnswer,
+  type DecisionBackend,
+} from '@sirus/decision'
 import { questionsFor, stateFor, type DecisionContext } from './decision-routing.js'
 
 /** The request the Test button sends: clearly a research job. */
@@ -28,9 +34,11 @@ const SAMPLE_CONTEXT: DecisionContext = {
   loaded: [],
 }
 
+/** The top option and its probability: the figure the turn's gates compare, not the entropy one. */
 function pick(answer: DecisionAnswer | undefined): SamplePick {
-  if (answer?.type !== 'choice') throw new Error('The decision model did not answer a question.')
-  return { choice: answer.choice, confidence: answer.confidence }
+  const ranked = rankChoice(answer)
+  if (ranked === undefined) throw new Error('The decision model did not answer a question.')
+  return { choice: ranked.choice, confidence: ranked.probability }
 }
 
 /**
@@ -59,7 +67,7 @@ export async function sampleDecision(input: {
     sample: SAMPLE_REQUEST,
     skill: pick(response.answers.skill),
     role: pick(response.answers.model),
-    clarify: clarify?.type === 'score' && clarify.score >= 0.65,
+    clarify: clarify?.type === 'noul' && clarify.noul >= CLARIFY_MIN_YES,
     ms: Math.max(0, Math.round(now() - started)),
   }
 }

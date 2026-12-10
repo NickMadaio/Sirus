@@ -79,7 +79,7 @@ export function toCoreConfig(
     },
     ...(decisionModel === undefined || settings.runtime.kind !== 'ollama'
       ? {}
-      : { decision: { model: decisionModel } }),
+      : { decision: { model: decisionModel, warm: settings.orchestrator !== false } }),
     ...withBuiltinRole(settings.roles, builtinModel),
     ...(settings.routerPolicy === undefined ? {} : { routerPolicy: settings.routerPolicy }),
   }

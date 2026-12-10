@@ -25,7 +25,10 @@ interface Props {
   readonly running: boolean
   readonly models: readonly ModelSummary[]
   readonly defaultModel: string | undefined
+  /** The saved setting, or what "auto" gives: only what the switch shows. It is never sent. */
   readonly defaultOrchestrator: boolean
+  /** Why the + menu's switch cannot be used right now (the model is not installed, Ollama too old). */
+  readonly orchestratorNote?: string | undefined
   /** The + menu's orchestrator switch was used: save it as the setting, so both stay the same. */
   readonly onOrchestratorChange?: ((on: boolean) => void) | undefined
   /** How much the open chat asks first. Absent where there is no core to set it on. */
@@ -49,13 +52,14 @@ export function buildTurnBody(
   text: string,
   skill: Skill,
   model: string | undefined,
-  orchestrator: boolean,
+  /** Set only when the user used the switch in this composer; otherwise the saved setting applies. */
+  orchestrator: boolean | undefined,
   userSkill?: string,
 ): StartTurnBody {
   return {
     text: text.trim(),
     skill,
-    orchestrator,
+    ...(orchestrator === undefined ? {} : { orchestrator }),
     ...(model === undefined ? {} : { model }),
     ...(userSkill === undefined ? {} : { userSkill }),
   }
@@ -67,6 +71,7 @@ export function Composer({
   models,
   defaultModel,
   defaultOrchestrator,
+  orchestratorNote,
   onOrchestratorChange,
   mode,
   onMode,
@@ -138,15 +143,7 @@ export function Composer({
     setText('')
     setUserSkill(undefined)
     void Promise.resolve(
-      onSend(
-        buildTurnBody(
-          sent,
-          skill,
-          model ?? defaultModel,
-          orchestrator ?? defaultOrchestrator,
-          sentSkill,
-        ),
-      ),
+      onSend(buildTurnBody(sent, skill, model ?? defaultModel, orchestrator, sentSkill)),
     )
       .catch(() => false)
       .then((ok) => {
@@ -181,6 +178,7 @@ export function Composer({
         <PlusMenu
           skill={skill}
           orchestrator={orchestrator ?? defaultOrchestrator}
+          orchestratorNote={orchestratorNote}
           onSkill={setSkill}
           onOrchestrator={(on) => {
             setOrchestrator(on)

@@ -80,6 +80,8 @@ export function createCoreSwitch(initial: SirusCore): CoreSwitch {
     },
     memoryStatus: () => current.memoryStatus(),
     loadModel: (model, numCtx) => current.loadModel(model, numCtx),
+    decisionStatus: () => current.decisionStatus(),
+    warmDecisionModel: () => current.warmDecisionModel(),
     pullModel: (name, signal) => current.pullModel(name, signal),
     health: () => current.health(),
     screenAccess: () => current.screenAccess(),

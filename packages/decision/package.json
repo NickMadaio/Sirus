@@ -21,6 +21,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@sirus/contracts": "workspace:*",
     "zod": "^4.6.7"
   }
 }

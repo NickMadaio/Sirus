@@ -13,9 +13,34 @@ export function getLabel(info: OrchestratorInfo): string {
 }
 
 /** Where the decision model stands, in a word, for the tile's badge. */
-export function statusOf(info: OrchestratorInfo): 'ready' | 'missing' | 'unsupported' {
+export function statusOf(info: OrchestratorInfo): 'ready' | 'missing' | 'unsupported' | 'too_old' {
   if (!info.supported) return 'unsupported'
-  return info.installed ? 'ready' : 'missing'
+  if (!info.installed) return 'missing'
+  return info.needsNewerOllama === true ? 'too_old' : 'ready'
+}
+
+/** What stops the orchestrator from working at all, as the + menu says it. */
+export type Block = 'not_installed' | 'too_old' | 'unsupported'
+
+export const BLOCK_TEXT: Readonly<Record<Block, string>> = {
+  not_installed: 'Not installed — get it in Settings',
+  too_old: 'Needs Ollama 0.35+',
+  unsupported: 'Needs Ollama',
+}
+
+/** Why the switch cannot be used, or nothing when it can (or the core has not said yet). */
+export function blockOf(info: OrchestratorInfo | null): Block | undefined {
+  if (info === null) return undefined
+  const status = statusOf(info)
+  if (status === 'missing') return 'not_installed'
+  if (status === 'unsupported' || status === 'too_old') return status
+  return undefined
+}
+
+/** The line under the switch: the saved choice, or what "no choice" does. */
+export function switchSub(saved: boolean | undefined, on: boolean): string {
+  if (saved === undefined) return 'Auto (on when installed)'
+  return on ? 'On for new chats' : 'Off: one model runs everything'
 }
 
 const percent = (value: number): string => `${String(Math.round(value * 100))}%`

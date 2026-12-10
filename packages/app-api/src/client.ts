@@ -11,6 +11,7 @@ import type {
   ProjectSummary,
   SessionSummary,
   Settings,
+  SettingsPatch,
   StartTurnBody,
   TurnEnvelope,
 } from './schemas.js'
@@ -165,6 +166,8 @@ export interface AppClient {
   createSkill(body: CreateSkillBody): Promise<SkillInfo>
   settings(): Promise<Settings>
   putSettings(settings: Settings): Promise<Settings>
+  /** Save only these settings; the saved ones are the base, not a screen's copy of them. */
+  patchSettings(patch: SettingsPatch): Promise<Settings>
   readonly setup: SetupClient
   readonly brain: BrainClient
   readonly browser: BrowserClient
@@ -288,6 +291,7 @@ export function createAppClient(options: AppClientOptions): AppClient {
     createSkill: (body) => call('createSkill', { body }),
     settings: () => call('settings'),
     putSettings: (settings) => call('putSettings', { body: settings }),
+    patchSettings: (patch) => call('patchSettings', { body: patch }),
     setup: {
       status: () => call('setupStatus'),
       completeStep: (step) => call('setupCompleteStep', { params: { step } }),
