@@ -93,7 +93,12 @@ export const TurnEventSchema = z.discriminatedUnion('type', [
     error: ToolErrorSchema.optional(),
   }),
   /** One line of narration, built from templates; the model writes none of it. */
-  event('progress.note', { text: z.string().min(1), stepId: IdSchema.optional() }),
+  event('progress.note', {
+    text: z.string().min(1),
+    stepId: IdSchema.optional(),
+    /** True for the line that says how the turn was routed (the decision model's pick). */
+    routing: z.literal(true).optional(),
+  }),
   /**
    * A piece of the reply the model is writing now, sent as it arrives (a few times a second, not
    * once per token). `reset` is true on the first piece of each model request: the draft starts

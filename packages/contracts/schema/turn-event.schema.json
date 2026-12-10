@@ -652,6 +652,10 @@
           "minLength": 1,
           "maxLength": 128,
           "pattern": "^\\S+$"
+        },
+        "routing": {
+          "type": "boolean",
+          "const": true
         }
       },
       "required": [

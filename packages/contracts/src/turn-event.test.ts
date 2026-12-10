@@ -208,3 +208,13 @@ describe('forPersistence', () => {
     expect(forPersistence(note)).toBe(note)
   })
 })
+
+describe('the routing note', () => {
+  const note = { ...envelope, type: 'progress.note', text: 'Routed by tev1:0.8b' }
+
+  it('may be marked as the routing line, and only with true', () => {
+    expect(TurnEventSchema.safeParse({ ...note, routing: true }).success).toBe(true)
+    expect(TurnEventSchema.safeParse({ ...note, routing: false }).success).toBe(false)
+    expect(TurnEventSchema.safeParse(note).success).toBe(true)
+  })
+})
