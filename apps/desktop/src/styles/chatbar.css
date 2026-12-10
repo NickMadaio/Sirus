@@ -12,6 +12,15 @@ body.win-chatbar.in-shell,
 body.win-chatbar.in-shell #app {
   background: transparent;
 }
+/* The ink (on <html>) and the star field (body pseudo-elements, sky.css) belong to the main
+   window only: in the floating bar they would paint a dark, starry box around the card. */
+html:has(body.win-chatbar.in-shell) {
+  background: transparent;
+}
+body.win-chatbar.in-shell::before,
+body.win-chatbar.in-shell::after {
+  content: none;
+}
 
 /* The shell's window is the card plus a transparent margin (32 top, 40 sides, 56 bottom) so the
    shadow and glow are not clipped; the Rust side uses the same numbers (chatbar_frame.rs). The
