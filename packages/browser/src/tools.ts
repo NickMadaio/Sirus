@@ -10,6 +10,7 @@ import {
 } from '@sirus/contracts'
 import { extractPage, normalizeUrl } from '@sirus/web'
 import type { BrowserManager } from './manager.js'
+import type { SendScope } from './element-info.js'
 import type { BrowserPage, PageResult } from './page.js'
 
 export const DEFAULT_READ_CHARS = 8_000
@@ -20,7 +21,7 @@ export type UrlVerdict =
   | { readonly allowed: false; readonly reason: string }
 
 export interface BrowserToolDeps {
-  readonly browser: Pick<BrowserManager, 'interactivePage'>
+  readonly browser: Pick<BrowserManager, 'interactivePage' | 'takeOffer'>
   /** Judge an address for a turn: public hosts pass, private ones only when the user typed them. */
   readonly vetUrl: (url: string, turnId: string) => Promise<UrlVerdict>
 }
@@ -37,7 +38,15 @@ export const BrowserOpenInput = z.strictObject({
     .describe('The page to open'),
 })
 export const BrowserSnapshotInput = z.strictObject({})
-export const BrowserClickInput = z.strictObject({ ref: Ref })
+export const BrowserClickInput = z.strictObject({
+  ref: Ref,
+  postAllowed: z
+    .boolean()
+    .default(false)
+    .describe(
+      'Let the page send the data it tried to send when this click was tried before. The user is asked first.',
+    ),
+})
 export const BrowserTypeInput = z.strictObject({
   ref: Ref,
   text: z.string().max(2_000).describe('The text to put in the field (replaces what is there)'),
@@ -72,8 +81,9 @@ const outcome = (result: PageResult, page: BrowserPage): ToolResult =>
       })
     : toolError('tool_failed', result.message, { untrusted: true })
 
-/** The user said yes to the call, so a submission it makes is allowed. */
-const approved = (ctx: ToolContext): boolean => ctx.policy?.decision === 'ask'
+/** The one send the user approved for this call (what its approval card showed), if any. */
+const approved = (deps: BrowserToolDeps, ctx: ToolContext): SendScope | undefined =>
+  ctx.policy?.decision === 'ask' ? deps.browser.takeOffer(ctx.turnId, ctx.callId) : undefined
 
 function openTool(deps: BrowserToolDeps): ToolDefinition {
   return defineTool({
@@ -87,7 +97,7 @@ function openTool(deps: BrowserToolDeps): ToolDefinition {
       attempt(async () => {
         const verdict = await deps.vetUrl(input.url, ctx.turnId)
         if (!verdict.allowed) return toolError('policy_denied', verdict.reason)
-        const page = await deps.browser.interactivePage()
+        const page = await deps.browser.interactivePage(ctx.turnId)
         return outcome(await page.goto(input.url, verdict.privateHosts, ctx.signal), page)
       }),
   })
@@ -101,9 +111,9 @@ function snapshotTool(deps: BrowserToolDeps): ToolDefinition {
     tier: 'auto',
     sideEffects: 'none',
     timeoutMs: 30_000,
-    run: () =>
+    run: (_input, ctx) =>
       attempt(async () => {
-        const page = await deps.browser.interactivePage()
+        const page = await deps.browser.interactivePage(ctx.turnId)
         return toolOk(await page.snapshot(), { untrusted: true, data: { url: page.url() } })
       }),
   })
@@ -112,15 +122,15 @@ function snapshotTool(deps: BrowserToolDeps): ToolDefinition {
 function clickTool(deps: BrowserToolDeps): ToolDefinition {
   return defineTool({
     name: 'browser_click',
-    description: `Click a link, button or other element by its reference. Submit buttons ask the user first. ${UNTRUSTED_NOTE}`,
+    description: `Click a link, button or other element by its reference. Buttons, and links that leave the site, ask the user first. Nothing a page tries to send goes out without approval: if a click says the page tried to send data, ask the user, and if they agree call browser_click again with postAllowed: true. ${UNTRUSTED_NOTE}`,
     inputSchema: BrowserClickInput,
     tier: 'auto',
     sideEffects: 'external',
     timeoutMs: 60_000,
     run: (input, ctx) =>
       attempt(async () => {
-        const page = await deps.browser.interactivePage()
-        return outcome(await page.click(input.ref, approved(ctx)), page)
+        const page = await deps.browser.interactivePage(ctx.turnId)
+        return outcome(await page.click(input.ref, approved(deps, ctx)), page)
       }),
   })
 }
@@ -128,15 +138,15 @@ function clickTool(deps: BrowserToolDeps): ToolDefinition {
 function typeTool(deps: BrowserToolDeps): ToolDefinition {
   return defineTool({
     name: 'browser_type',
-    description: `Type text into a field by its reference, replacing what is there. With submit the form is sent, and the user is asked first. Never use it for passwords: those fields are refused. ${UNTRUSTED_NOTE}`,
+    description: `Type text into a field by its reference, replacing what is there. The user is asked first, except for a search box without submit. With submit the form is sent. Never use it for passwords, codes or card numbers: those fields are refused. ${UNTRUSTED_NOTE}`,
     inputSchema: BrowserTypeInput,
     tier: 'auto',
     sideEffects: 'external',
     timeoutMs: 60_000,
     run: (input, ctx) =>
       attempt(async () => {
-        const page = await deps.browser.interactivePage()
-        const result = await page.type(input.ref, input.text, input.submit, approved(ctx))
+        const page = await deps.browser.interactivePage(ctx.turnId)
+        const result = await page.type(input.ref, input.text, input.submit, approved(deps, ctx))
         return outcome(result, page)
       }),
   })
@@ -152,8 +162,8 @@ function selectTool(deps: BrowserToolDeps): ToolDefinition {
     timeoutMs: 60_000,
     run: (input, ctx) =>
       attempt(async () => {
-        const page = await deps.browser.interactivePage()
-        return outcome(await page.select(input.ref, input.value, approved(ctx)), page)
+        const page = await deps.browser.interactivePage(ctx.turnId)
+        return outcome(await page.select(input.ref, input.value, approved(deps, ctx)), page)
       }),
   })
 }
@@ -166,9 +176,9 @@ function backTool(deps: BrowserToolDeps): ToolDefinition {
     tier: 'auto',
     sideEffects: 'external',
     timeoutMs: 60_000,
-    run: () =>
+    run: (_input, ctx) =>
       attempt(async () => {
-        const page = await deps.browser.interactivePage()
+        const page = await deps.browser.interactivePage(ctx.turnId)
         return outcome(await page.back(), page)
       }),
   })
@@ -192,9 +202,9 @@ function readTool(deps: BrowserToolDeps): ToolDefinition {
     tier: 'auto',
     sideEffects: 'none',
     timeoutMs: 30_000,
-    run: (input) =>
+    run: (input, ctx) =>
       attempt(async () => {
-        const page = await deps.browser.interactivePage()
+        const page = await deps.browser.interactivePage(ctx.turnId)
         return toolOk(await readable(page, input.maxChars), {
           untrusted: true,
           data: { url: page.url() },

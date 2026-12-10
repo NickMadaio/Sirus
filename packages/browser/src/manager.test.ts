@@ -1,11 +1,17 @@
-import { mkdtemp, readdir, rm, stat } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { axNode, createFakeBrowser, scriptTargets, type FakeBrowser } from './fake-cdp.js'
+import {
+  axNode,
+  createFakeBrowser,
+  fakeProxy,
+  scriptTargets,
+  type FakeBrowser,
+} from './fake-cdp.js'
 import { installBrowser } from './installer.js'
 import { createBrowserManager, type BrowserManager, type BrowserManagerDeps } from './manager.js'
-import { browserRoot } from './paths.js'
+import { browserRoot, pidFilePath, pinsPath } from './paths.js'
 import { fakeInstallFetch, type Served } from './test-install.js'
 import type { PageTiming } from './page.js'
 
@@ -37,6 +43,7 @@ interface Rig {
   readonly launches: string[][]
   readonly kills: () => number
   readonly created: string[]
+  readonly proxies: ReturnType<typeof fakeProxy>[]
 }
 
 function rig(
@@ -45,6 +52,7 @@ function rig(
   const fakes: FakeBrowser[] = []
   const launches: string[][] = []
   const created: string[] = []
+  const proxies: ReturnType<typeof fakeProxy>[] = []
   let killed = 0
   const manager = createBrowserManager({
     dataDir,
@@ -57,10 +65,17 @@ function rig(
     launcher: (executable, args) => {
       launches.push([executable, ...args])
       const fake = createFakeBrowser()
-      scriptTargets(fake)
-      fake.handle('Target.createTarget', () => {
-        created.push(`t${String(created.length + 1)}`)
-        return { targetId: created.at(-1) }
+      const targets = scriptTargets(fake)
+      fake.handle('Target.createTarget', (params) => {
+        const targetId = `t${String(created.length + 1)}`
+        created.push(targetId)
+        targets.created.push(targetId)
+        fake.emit('Target.attachedToTarget', {
+          sessionId: `session-for-${targetId}`,
+          targetInfo: { targetId, type: 'page', browserContextId: params.browserContextId },
+          waitingForDebugger: true,
+        })
+        return { targetId }
       })
       fake.handle('Runtime.evaluate', (params) => ({
         result: {
@@ -74,16 +89,23 @@ function rig(
       fakes.push(fake)
       return {
         transport: fake.transport,
+        pid: 4242,
         kill: () => {
           killed += 1
         },
       }
     },
+    proxy: () => {
+      const proxy = fakeProxy(4100 + proxies.length)
+      proxies.push(proxy)
+      return Promise.resolve(proxy)
+    },
+    processTable: { commandOf: () => Promise.resolve(undefined), kill: () => undefined },
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, Math.min(ms, 2))),
     timing: TIMING,
     ...options.overrides,
   })
-  return { manager, fakes, launches, kills: () => killed, created }
+  return { manager, fakes, launches, kills: () => killed, created, proxies }
 }
 
 async function installed(): Promise<void> {
@@ -124,7 +146,7 @@ describe('install', () => {
       status: 'error',
       error: 'The browser download failed (status 503).',
     })
-    await expect(manager.interactivePage()).rejects.toThrow(/isn't installed.*status 503/)
+    await expect(manager.interactivePage('turn')).rejects.toThrow(/isn't installed.*status 503/)
   })
 
   it('is ready at start when an earlier install is on disk', async () => {
@@ -156,7 +178,7 @@ describe('install', () => {
 describe('using the browser', () => {
   it('refuses to start before the browser is installed, or while it downloads', async () => {
     const { manager, launches } = rig()
-    await expect(manager.interactivePage()).rejects.toThrow(
+    await expect(manager.interactivePage('turn')).rejects.toThrow(
       "The browser isn't installed. Turn it on in Settings › Web.",
     )
     await manager.beginInstall()
@@ -165,20 +187,76 @@ describe('using the browser', () => {
     expect(launches).toHaveLength(0)
   })
 
-  it('starts lazily with a profile and no debugging port, and reuses the one page', async () => {
+  it('starts lazily behind its proxy, with a throwaway profile, and gives each turn its own context', async () => {
     await installed()
-    const { manager, launches, created } = rig()
+    await mkdir(join(dataDir, 'browser/profile'), { recursive: true })
+    const { manager, launches, created, fakes, proxies } = rig()
     expect(launches).toHaveLength(0)
-    const page = await manager.interactivePage()
-    expect(await manager.interactivePage()).toBe(page)
+    const page = await manager.interactivePage('turn-1')
+    expect(await manager.interactivePage('turn-1')).toBe(page)
     expect(launches).toHaveLength(1)
-    expect(launches[0]).toContain('--remote-debugging-pipe')
+    const args = launches[0] ?? []
+    expect(args).toContain('--remote-debugging-pipe')
+    expect(args).toContain('--proxy-server=http://127.0.0.1:4100')
+    const profile = args.find((a) => a.startsWith('--user-data-dir=')) ?? ''
+    expect(profile).toContain('/browser/run-')
+    expect(await readdir(join(dataDir, 'browser'))).not.toContain('profile')
+    expect(JSON.parse(await readFile(pidFilePath(dataDir), 'utf8'))).toMatchObject({ pid: 4242 })
+    const fake = must(fakes[0])
+    expect(fake.sent.find((c) => c.method === 'Target.createBrowserContext')?.params).toEqual({
+      disposeOnDetach: true,
+      proxyServer: 'http://127.0.0.1:4101',
+      proxyBypassList: '<-loopback>',
+    })
     expect(
-      launches[0]?.some((a) => a.startsWith('--user-data-dir=') && a.endsWith('/browser/profile')),
-    ).toBe(true)
-    expect(created).toHaveLength(1)
-    expect((await stat(join(dataDir, 'browser/profile'))).isDirectory()).toBe(true)
+      fake.sent.filter((c) => c.method === 'Browser.setPermission').map((c) => c.params),
+    ).toContainEqual({
+      permission: { name: 'local-network-access' },
+      setting: 'denied',
+      browserContextId: 'ctx-1',
+    })
+    const other = await manager.interactivePage('turn-2')
+    expect(other).not.toBe(page)
+    expect(created).toEqual(['t1', 't2'])
+    expect(proxies).toHaveLength(3)
+    await manager.endTurn('turn-1')
+    expect(fake.sent.filter((c) => c.method === 'Target.disposeBrowserContext')).toHaveLength(1)
+    expect(proxies[1]?.closed()).toBe(1)
     await manager.close()
+    expect(await readdir(join(dataDir, 'browser'))).not.toContain('browser.pid')
+    expect((await readdir(join(dataDir, 'browser'))).some((n) => n.startsWith('run-'))).toBe(false)
+  })
+
+  it('cleans up a browser a crash left behind before it launches', async () => {
+    await installed()
+    const program = join(browserRoot(dataDir), '131.0.1.2', 'x')
+    await writeFile(
+      pidFilePath(dataDir),
+      JSON.stringify({ pid: 77, executable: program, owner: 999_999 }),
+    )
+    const killed: number[] = []
+    const { manager } = rig({
+      overrides: {
+        processTable: {
+          commandOf: (pid) => Promise.resolve(pid === 77 ? `${program} --headless` : undefined),
+          kill: (pid) => {
+            killed.push(pid)
+          },
+        },
+      },
+    })
+    await manager.interactivePage('t')
+    expect(killed).toEqual([77])
+    await manager.close()
+  })
+
+  it('keeps the download pins when the browser is removed', async () => {
+    await installed()
+    const { manager } = rig()
+    await manager.remove()
+    expect(JSON.parse(await readFile(pinsPath(dataDir), 'utf8'))).toHaveProperty([
+      '131.0.1.2/mac-arm64',
+    ])
   })
 
   it('refuses a program that changed after the install', async () => {
@@ -190,7 +268,7 @@ describe('using the browser', () => {
       join(dataDir, 'browser', record?.version ?? '', record?.executable ?? ''),
       'tampered',
     )
-    await expect(manager.interactivePage()).rejects.toThrow(/changed since it was installed/)
+    await expect(manager.interactivePage('t')).rejects.toThrow(/changed since it was installed/)
     expect(launches).toHaveLength(0)
   })
 
@@ -198,8 +276,10 @@ describe('using the browser', () => {
     await installed()
     const { manager, fakes } = rig()
     expect(await manager.render('https://spa.test/')).toContain('rendered')
-    const closes = fakes[0]?.sent.filter((c) => c.method === 'Target.closeTarget') ?? []
-    expect(closes).toHaveLength(1)
+    const sent = fakes[0]?.sent ?? []
+    expect(sent.filter((c) => c.method === 'Target.closeTarget')).toHaveLength(1)
+    expect(sent.filter((c) => c.method === 'Target.createBrowserContext')).toHaveLength(1)
+    expect(sent.filter((c) => c.method === 'Target.disposeBrowserContext')).toHaveLength(1)
     await manager.close()
   })
 
@@ -215,7 +295,7 @@ describe('using the browser', () => {
   it('keeps at most three pages open', async () => {
     await installed()
     const { manager } = rig()
-    await manager.interactivePage()
+    await manager.interactivePage('t')
     const renders = [
       manager.render('https://a.test/'),
       manager.render('https://b.test/'),
@@ -230,46 +310,52 @@ describe('using the browser', () => {
     await manager.close()
   })
 
-  it('answers questions about the page without starting the browser', async () => {
+  it('answers questions about a turn page without starting the browser', async () => {
     await installed()
     const { manager, launches } = rig()
-    expect(await manager.describe('e1')).toBeUndefined()
-    expect(manager.currentUrl()).toBeUndefined()
+    expect(await manager.describe('t', 'e1')).toBeUndefined()
+    expect(manager.currentUrl('t')).toBeUndefined()
+    expect(manager.lastBlockedSend('t')).toBeUndefined()
     expect(launches).toHaveLength(0)
-    const page = await manager.interactivePage()
+    const page = await manager.interactivePage('t')
     await page.snapshot()
-    expect(manager.currentUrl()).toBe('about:blank')
-    expect(await manager.describe('e1')).toBeUndefined()
+    expect(manager.currentUrl('t')).toBe('about:blank')
+    expect(manager.currentUrl('other')).toBeUndefined()
+    expect(await manager.describe('t', 'e1')).toBeUndefined()
+    expect(manager.lastBlockedSend('t')).toBeUndefined()
+    manager.offer('t', 'c1', { method: 'POST', host: 'a.test' })
+    expect(manager.takeOffer('t', 'c1')).toEqual({ method: 'POST', host: 'a.test' })
     await manager.close()
   })
 
-  it('closes pop-ups that pages open, but not its own pages', async () => {
+  it('closes pages that pages open, with or without an opener, but not its own', async () => {
     await installed()
     const { manager, fakes } = rig()
-    await manager.interactivePage()
+    await manager.interactivePage('t')
     const fake = must(fakes[0])
-    fake.emit('Target.targetCreated', {
-      targetInfo: { targetId: 'popup', type: 'page', openerId: 't1' },
-    })
-    fake.emit('Target.targetCreated', { targetInfo: { targetId: 't1', type: 'page' } })
-    fake.emit('Target.targetCreated', {
-      targetInfo: { targetId: 'w', type: 'service_worker', openerId: 'x' },
-    })
-    fake.emit('Target.targetCreated', { nonsense: true })
+    const attach = (sessionId: string, extra: Record<string, unknown>) => {
+      fake.emit('Target.attachedToTarget', {
+        sessionId,
+        targetInfo: { targetId: sessionId, type: 'page', browserContextId: 'ctx-1', ...extra },
+        waitingForDebugger: true,
+      })
+    }
+    attach('popup', { openerId: 't1' })
+    attach('noopener', {})
     await new Promise((resolve) => setTimeout(resolve, 5))
     const closed = fake.sent
       .filter((c) => c.method === 'Target.closeTarget')
       .map((c) => c.params.targetId)
-    expect(closed).toEqual(['popup'])
+    expect(closed).toEqual(['popup', 'noopener'])
     await manager.close()
   })
 
   it('starts again after the browser dies, and after a failed start', async () => {
     await installed()
     const { manager, fakes, launches } = rig()
-    await manager.interactivePage()
+    await manager.interactivePage('t')
     fakes[0]?.closeFromBrowser()
-    await manager.interactivePage()
+    await manager.interactivePage('t')
     expect(launches).toHaveLength(2)
     await manager.close()
   })
@@ -280,12 +366,12 @@ describe('when the browser is idle', () => {
     await installed()
     const { manager, launches, kills } = rig({ overrides: { idleMs: 1_000 } })
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    await manager.interactivePage()
+    await manager.interactivePage('t')
     await vi.advanceTimersByTimeAsync(999)
     expect(kills()).toBe(0)
     await vi.advanceTimersByTimeAsync(10)
     expect(kills()).toBe(1)
-    await manager.interactivePage()
+    await manager.interactivePage('t')
     expect(launches).toHaveLength(2)
     await manager.close()
     expect(kills()).toBe(2)
@@ -294,7 +380,7 @@ describe('when the browser is idle', () => {
   it('waits while a render is still running', async () => {
     await installed()
     const { manager, fakes, kills } = rig({ overrides: { idleMs: 50 } })
-    await manager.interactivePage()
+    await manager.interactivePage('t')
     fakes[0]?.handle('Page.navigate', async () => {
       await new Promise((resolve) => setTimeout(resolve, 120))
       return {}

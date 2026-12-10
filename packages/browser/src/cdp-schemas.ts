@@ -39,7 +39,6 @@ export function parseCdpMessage(text: string): CdpMessage | undefined {
 // The replies SIRUS reads. Every field it does not use is left out on purpose.
 
 export const TargetCreatedSchema = z.looseObject({ targetId: z.string().min(1) })
-export const AttachedSchema = z.looseObject({ sessionId: z.string().min(1) })
 
 export const NavigateResultSchema = z.looseObject({ errorText: z.string().optional() })
 
@@ -80,18 +79,36 @@ export const RequestPausedSchema = z.looseObject({
   requestId: z.string(),
   request: z.looseObject({ url: z.string(), method: z.string() }),
   resourceType: z.string().optional(),
+  frameId: z.string().optional(),
+})
+
+export type RequestPaused = z.infer<typeof RequestPausedSchema>
+
+export const AuthRequiredSchema = z.looseObject({
+  requestId: z.string(),
+  authChallenge: z.looseObject({ source: z.string().optional(), origin: z.string() }),
+})
+
+export const NavigationRequestedSchema = z.looseObject({
+  frameId: z.string(),
+  reason: z.string(),
+  url: z.string(),
+})
+
+export const BrowserContextSchema = z.looseObject({ browserContextId: z.string().min(1) })
+
+export const AttachedEventSchema = z.looseObject({
+  sessionId: z.string().min(1),
+  targetInfo: z.looseObject({
+    targetId: z.string(),
+    type: z.string(),
+    browserContextId: z.string().optional(),
+  }),
+  waitingForDebugger: z.boolean().optional(),
 })
 
 export const LifecycleSchema = z.looseObject({ name: z.string(), frameId: z.string().optional() })
 
 export const FrameSchema = z.looseObject({
   frame: z.looseObject({ id: z.string(), url: z.string(), parentId: z.string().optional() }),
-})
-
-export const TargetInfoEventSchema = z.looseObject({
-  targetInfo: z.looseObject({
-    targetId: z.string(),
-    type: z.string(),
-    openerId: z.string().optional(),
-  }),
 })

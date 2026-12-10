@@ -1,11 +1,13 @@
+import { lookup as dnsLookup } from 'node:dns/promises'
 import { existsSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { SirusError } from '@sirus/contracts'
-import type { FetchFn } from '@sirus/web'
+import type { FetchFn, LookupAll } from '@sirus/web'
 import { readInstallRecordSync, type InstallRecord } from './install-record.js'
 import { installBrowser, type InstallProgress } from './installer.js'
 import { spawnLauncher, type Launcher } from './launcher.js'
+import { cleanupLeftover, systemProcessTable, type ProcessTable } from './leftover.js'
 import {
   CONSENT_MESSAGE,
   DOWNLOADING_MESSAGE,
@@ -20,8 +22,11 @@ import {
 } from './manager-state.js'
 import { browserRoot, versionDir } from './paths.js'
 import type { BrowserPage, PageTiming } from './page.js'
-import { startBrowser, type RunningBrowser } from './running-browser.js'
-import type { ElementInfo } from './element-info.js'
+import { startProxy } from './proxy.js'
+import type { BlockedSend } from './request-guard.js'
+import { startBrowser, type ProxyFactory, type RunningBrowser } from './running-browser.js'
+import type { ElementInfo, SendScope } from './element-info.js'
+import { createTurnPages } from './turn-pages.js'
 
 export const DEFAULT_IDLE_MS = 5 * 60_000
 export const DEFAULT_MAX_PAGES = 3
@@ -38,6 +43,19 @@ export interface BrowserManagerDeps {
   readonly consent: () => Promise<boolean>
   /** Why a host must not be reached from a page (private network), or undefined. */
   readonly vetHost: (hostname: string) => Promise<string | undefined>
+  /** Resolves names for the browser's proxy (`dns.promises.lookup` by default). */
+  readonly lookup?: LookupAll
+  /** Starts the browser's proxies; tests pass a fake. */
+  readonly proxy?: ProxyFactory
+  /** The process list, to clean up a browser left by a crash; tests pass a fake. */
+  readonly processTable?: ProcessTable
+  /** The secrets SIRUS keeps (search keys); a page is never sent one of them. */
+  readonly secretValues?: () => Promise<readonly (string | undefined)[]>
+  /**
+   * Keep the browser's profile between runs. Off by default and not offered in the app yet:
+   * every turn still gets a fresh browsing context.
+   */
+  readonly persistentProfile?: boolean
   readonly launcher?: Launcher
   readonly sleep?: (ms: number) => Promise<void>
   readonly idleMs?: number
@@ -56,16 +74,27 @@ export interface BrowserManager {
   beginInstall(): Promise<BrowserState>
   /** Resolves when no download is running. */
   settled(): Promise<void>
-  /** Stop a download, close the browser and delete the browser folder (profile included). */
+  /** Stop a download, close the browser and delete the browser folder (the download pins stay). */
   remove(): Promise<void>
-  /** The page the browser tools work in, starting the browser if needed. Throws when it is not installed. */
-  interactivePage(): Promise<BrowserPage>
-  /** The page's HTML after its scripts ran, from a short-lived page. Throws when it cannot. */
+  /**
+   * The page a turn's browser tools work in, in a browsing context of the turn's own, starting
+   * the browser if needed. Throws when it is not installed.
+   */
+  interactivePage(turnId: string): Promise<BrowserPage>
+  /** The turn is over: close its page and context, and forget its approvals. */
+  endTurn(turnId: string): Promise<void>
+  /** The page's HTML after its scripts ran, from a throwaway context. Throws when it cannot. */
   render(url: string, signal?: AbortSignal): Promise<string>
-  /** What the interactive page says about an element, for approvals. Never starts the browser. */
-  describe(ref: string): Promise<ElementInfo | undefined>
-  /** Where the interactive page is now, if there is one. */
-  currentUrl(): string | undefined
+  /** What a turn's page says about an element, for approvals. Never starts the browser. */
+  describe(turnId: string, ref: string): Promise<ElementInfo | undefined>
+  /** Where a turn's page is now, if it has one. */
+  currentUrl(turnId: string): string | undefined
+  /** The last send a turn's page refused, for the approval card of a retry. */
+  lastBlockedSend(turnId: string): BlockedSend | undefined
+  /** Record what an approval card offered for one call (see `takeOffer`). */
+  offer(turnId: string, callId: string, scope: SendScope | undefined): void
+  /** The send the user approved for this call, once. */
+  takeOffer(turnId: string, callId: string): SendScope | undefined
   /** Stop the browser (it starts again on the next use). */
   close(): Promise<void>
 }
@@ -93,10 +122,19 @@ export function createBrowserManager(deps: BrowserManagerDeps): BrowserManager {
   let installing: Promise<void> | undefined
   let installAbort: AbortController | undefined
   let running: Promise<RunningBrowser> | undefined
-  let interactive: Promise<BrowserPage> | undefined
-  let interactiveNow: BrowserPage | undefined
+  const turns = createTurnPages({ idleMs })
   let pages: ReadonlySet<BrowserPage> = new Set()
   let busy = 0
+  const table = deps.processTable ?? systemProcessTable(deps.platform)
+  // A browser left running by a crash is cleaned up once, before the first launch.
+  const leftover = cleanupLeftover(deps.dataDir, table).catch(() => false)
+  const lookup: LookupAll = deps.lookup ?? ((host, opts) => dnsLookup(host, opts))
+  const proxyFactory: ProxyFactory = deps.proxy ?? (() => startProxy({ lookup }))
+  const isSecretText = async (text: string): Promise<boolean> => {
+    const values = (await deps.secretValues?.().catch(() => [])) ?? []
+    const typed = text.trim()
+    return values.some((value) => value !== undefined && value.length >= 8 && value === typed)
+  }
   /** Pages being opened right now; they count against the cap before they exist. */
   let opening = 0
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -118,8 +156,7 @@ export function createBrowserManager(deps: BrowserManagerDeps): BrowserManager {
     timer = undefined
     const current = running
     running = undefined
-    interactive = undefined
-    interactiveNow = undefined
+    turns.forget()
     pages = new Set()
     if (current !== undefined) await (await current.catch(() => undefined))?.stop()
   }
@@ -146,21 +183,25 @@ export function createBrowserManager(deps: BrowserManagerDeps): BrowserManager {
 
   function browser(): Promise<RunningBrowser> {
     const record = requireReady()
-    running ??= startBrowser({
-      dataDir: deps.dataDir,
-      record,
-      launcher: deps.launcher ?? spawnLauncher,
-      vetHost: deps.vetHost,
-      sleep,
-      now: deps.now,
-      timing: deps.timing,
-      onExit: () => {
-        running = undefined
-        interactive = undefined
-        interactiveNow = undefined
-        pages = new Set()
-      },
-    })
+    running ??= leftover.then(() =>
+      startBrowser({
+        dataDir: deps.dataDir,
+        record,
+        launcher: deps.launcher ?? spawnLauncher,
+        vetHost: deps.vetHost,
+        startProxy: proxyFactory,
+        sleep,
+        now: deps.now,
+        timing: deps.timing,
+        isSecretText,
+        persistentProfile: deps.persistentProfile,
+        onExit: () => {
+          running = undefined
+          turns.forget()
+          pages = new Set()
+        },
+      }),
+    )
     running.catch(() => {
       running = undefined
     })
@@ -173,7 +214,7 @@ export function createBrowserManager(deps: BrowserManagerDeps): BrowserManager {
     }
     opening += 1
     try {
-      const page = await (await browser()).newPage()
+      const page = await (await browser()).openPage()
       const close = page.close.bind(page)
       const tracked: BrowserPage = {
         ...page,
@@ -245,23 +286,10 @@ export function createBrowserManager(deps: BrowserManagerDeps): BrowserManager {
       await rm(browserRoot(deps.dataDir), { recursive: true, force: true })
       holder.set({ status: 'missing' })
     },
-    interactivePage() {
-      return withBusy(async () => {
-        const current = interactive
-        if (current !== undefined) return current
-        const created = newPage()
-        interactive = created
-        created.then(
-          (page) => {
-            if (interactive === created) interactiveNow = page
-          },
-          () => {
-            if (interactive === created) interactive = undefined
-          },
-        )
-        return created
-      })
+    interactivePage(turnId) {
+      return withBusy(() => turns.get(turnId, newPage))
     },
+    endTurn: (turnId) => turns.end(turnId),
     render(url, signal) {
       return withBusy(async () => {
         const page = await newPage()
@@ -274,8 +302,13 @@ export function createBrowserManager(deps: BrowserManagerDeps): BrowserManager {
         }
       })
     },
-    describe: async (ref) => interactiveNow?.describe(ref),
-    currentUrl: () => interactiveNow?.url(),
+    describe: async (turnId, ref) => turns.current(turnId)?.describe(ref),
+    currentUrl: (turnId) => turns.current(turnId)?.url(),
+    lastBlockedSend: (turnId) => turns.current(turnId)?.lastBlockedSend(),
+    offer: (turnId, callId, scope) => {
+      turns.offer(turnId, callId, scope)
+    },
+    takeOffer: (turnId, callId) => turns.takeOffer(turnId, callId),
     close: stopBrowser,
   }
 }

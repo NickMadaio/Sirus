@@ -18,6 +18,8 @@ export interface BrowserKit {
   readonly escalate: EscalateFn | undefined
   /** Ask before anything the browser submits. */
   guard(inner: PolicyGate): PolicyGate
+  /** The turn is over: its page and browsing context are closed. */
+  endTurn(turnId: string): Promise<void>
   /** Stop the browser if this core started it (a shared one belongs to whoever shares it). */
   close(): Promise<void>
 }
@@ -63,6 +65,7 @@ export function createBrowserKit(options: BrowserKitOptions): BrowserKit {
     tools: () => (options.enabled && manager.status() === 'ready' ? tools : []),
     escalate: options.enabled ? (url, signal) => manager.render(url, signal) : undefined,
     guard: (inner) => withBrowserPolicy(inner, manager),
+    endTurn: (turnId) => manager.endTurn(turnId),
     close: () => (options.shared === undefined ? manager.close() : Promise.resolve()),
   }
 }

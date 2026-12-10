@@ -3,6 +3,7 @@ import { mkdir, rm, writeFile, chmod } from 'node:fs/promises'
 import { lookup as dnsLookup } from 'node:dns/promises'
 import { homedir, totalmem } from 'node:os'
 import { join } from 'node:path'
+import { SEARCH_KEY_PROVIDERS } from '@sirus/app-api'
 import { systemClock } from '@sirus/contracts'
 import { createBrowserManager, extractZip } from '@sirus/browser'
 import { createOwnership, probeModel } from '@sirus/models'
@@ -67,6 +68,10 @@ export async function startServer(options: RunOptions): Promise<RunningServer> {
   const ownership = createOwnership()
   // The brain's tools follow the brain path in settings, which can change without a new core.
   const brainSource = createBrainSource({ readPath: async () => (await store.load()).brainPath })
+  // Search keys live in the OS keychain; reads are cached briefly and shared by every core and the routes.
+  const secrets = cacheSecrets(createSecretStore(process.platform, nodeExec), {
+    now: () => Date.now(),
+  })
   // One browser for the life of the process: a download must survive a settings change that
   // rebuilds the core. It starts nothing until a tool needs it, and downloads only on request.
   const browser = createBrowserManager({
@@ -77,6 +82,9 @@ export async function startServer(options: RunOptions): Promise<RunningServer> {
     now: () => Date.now(),
     consent: async () => (await store.load()).browser?.enabled === true,
     vetHost: (host) => checkHost(host, (name, opts) => dnsLookup(name, opts)),
+    // A page is never sent one of the keys SIRUS keeps.
+    secretValues: () =>
+      Promise.all(SEARCH_KEY_PROVIDERS.map((name) => secrets.get(name).catch(() => undefined))),
   })
   // Likewise for the local search tools: a download survives a settings change, and starts only
   // from the install route.
@@ -87,10 +95,6 @@ export async function startServer(options: RunOptions): Promise<RunningServer> {
     fetch: (url, init) => fetch(url, init),
     now: () => Date.now(),
     unzip: extractZip,
-  })
-  // Search keys live in the OS keychain; reads are cached briefly and shared by every core and the routes.
-  const secrets = cacheSecrets(createSecretStore(process.platform, nodeExec), {
-    now: () => Date.now(),
   })
   const build = (settings: Parameters<typeof toCoreConfig>[0]) => {
     const config = toCoreConfig(settings, dataDir, env, home)

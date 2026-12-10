@@ -376,6 +376,8 @@ function launch(ctx: StartContext, job: Launch) {
     release: () => {
       active.remove(turnId)
       assembly.provenance.end(turnId)
+      // The turn's browser page and context go with it, approvals included.
+      void assembly.browser.endTurn(turnId).catch(() => undefined)
       job.release()
       ctx.emitSession(job.sessionId)
     },

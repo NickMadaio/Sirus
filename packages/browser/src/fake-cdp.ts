@@ -109,17 +109,51 @@ export function axNode(
   return { nodeId, role: { value: role }, name: { value: name }, ...extra }
 }
 
-/** Make the fake answer the way a browser does for opening and closing pages. */
-export function scriptTargets(fake: FakeBrowser): { readonly created: string[] } {
+/**
+ * Make the fake answer the way a browser does for contexts and pages: each new context gets an
+ * id, and each new page is announced (auto-attached, paused) before `createTarget` answers.
+ */
+export function scriptTargets(fake: FakeBrowser): {
+  readonly created: string[]
+  readonly contexts: string[]
+} {
   const created: string[] = []
+  const contexts: string[] = []
   fake.handle('Browser.getVersion', { userAgent: 'Mozilla/5.0 HeadlessChrome/131.0.0.0' })
-  fake.handle('Target.createTarget', () => {
-    const targetId = `target-${String(created.length + 1)}`
+  fake.handle('Target.createBrowserContext', () => {
+    const browserContextId = `ctx-${String(contexts.length + 1)}`
+    contexts.push(browserContextId)
+    return { browserContextId }
+  })
+  fake.handle('Target.createTarget', (params) => {
+    const targetId = `t${String(created.length + 1)}`
     created.push(targetId)
+    fake.emit('Target.attachedToTarget', {
+      sessionId: `session-for-${targetId}`,
+      targetInfo: { targetId, type: 'page', browserContextId: params.browserContextId },
+      waitingForDebugger: true,
+    })
     return { targetId }
   })
-  fake.handle('Target.attachToTarget', (params) => ({
-    sessionId: `session-for-${String(params.targetId)}`,
-  }))
-  return { created }
+  return { created, contexts }
+}
+
+/** A proxy that listens nowhere, for tests that do not reach the network. */
+export function fakeProxy(port = 4100) {
+  let closed = 0
+  let allowed: readonly string[] = []
+  return {
+    port,
+    credentials: { username: 'sirus', password: 'test' },
+    allowHosts(hosts: readonly string[]) {
+      allowed = hosts
+    },
+    takeRefusals: () => [] as readonly string[],
+    close() {
+      closed += 1
+      return Promise.resolve()
+    },
+    allowed: () => allowed,
+    closed: () => closed,
+  }
 }

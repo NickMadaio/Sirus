@@ -22,4 +22,6 @@ export {
 } from './messages.js'
 export type { Launcher, LaunchedBrowser } from './launcher.js'
 export type { BrowserPage, PageResult } from './page.js'
+export type { SendScope } from './element-info.js'
+export type { BlockedSend } from './request-guard.js'
 export { extractZip, type ExtractResult } from './zip.js'

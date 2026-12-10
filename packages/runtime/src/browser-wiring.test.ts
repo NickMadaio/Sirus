@@ -30,6 +30,7 @@ function fakeManager(state: BrowserState = { status: 'ready', version: '1' }) {
     Promise.resolve('<html></html>'),
   )
   const close = vi.fn(() => Promise.resolve())
+  const endTurn = vi.fn<(turnId: string) => Promise<void>>(() => Promise.resolve())
   const manager: BrowserManager = {
     state: () => state,
     status: () => state.status,
@@ -38,12 +39,16 @@ function fakeManager(state: BrowserState = { status: 'ready', version: '1' }) {
     settled: () => Promise.resolve(),
     remove: () => Promise.resolve(),
     interactivePage: () => Promise.resolve(page),
+    endTurn,
     render,
     describe: () => Promise.resolve(undefined),
     currentUrl: () => 'https://shop.test/',
+    lastBlockedSend: () => undefined,
+    offer: () => undefined,
+    takeOffer: () => undefined,
     close,
   }
-  return { manager, render, close, goto }
+  return { manager, render, close, goto, endTurn }
 }
 
 function build(enabled: boolean, shared?: BrowserManager) {
@@ -152,6 +157,14 @@ describe('read_page with the browser', () => {
   })
 })
 
+describe('the end of a turn', () => {
+  it('closes the turn page through the kit', async () => {
+    const shared = fakeManager()
+    await build(true, shared.manager).browser.endTurn('turn-7')
+    expect(shared.endTurn).toHaveBeenCalledWith('turn-7')
+  })
+})
+
 describe('closing', () => {
   it('stops a browser the core made, but leaves a shared one running', async () => {
     const shared = fakeManager()
@@ -192,14 +205,14 @@ describe('approvals for the browser', () => {
     expect(unknown.action).toBe('ask')
   })
 
-  it('asks before typing with Enter and never for reading or typing without it', async () => {
+  it('asks before typing into a field it cannot see is a search box, and never for reading', async () => {
     const { decide } = setup()
     expect(
       (await decide('t1', 'browser_type', { ref: 'e1', text: 'hi', submit: true })).action,
     ).toBe('ask')
     expect(
       (await decide('t1', 'browser_type', { ref: 'e1', text: 'hi', submit: false })).action,
-    ).toBe('run')
+    ).toBe('ask')
     expect((await decide('t1', 'browser_snapshot', {})).action).toBe('run')
     expect((await decide('t1', 'browser_read', {})).action).toBe('run')
   })

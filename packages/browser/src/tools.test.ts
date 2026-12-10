@@ -8,9 +8,11 @@ import {
   type ToolDefinition,
   type TurnInput,
 } from '@sirus/contracts'
-import type { ElementInfo } from './element-info.js'
+import type { ElementInfo, SendScope } from './element-info.js'
 import type { BrowserPage, PageResult } from './page.js'
-import { withBrowserPolicy } from './policy.js'
+import { withBrowserPolicy, type BrowserPolicyView } from './policy.js'
+import type { BlockedSend } from './request-guard.js'
+import { elementInfo } from './test-elements.js'
 import { BROWSER_TOOL_NAMES, createBrowserTools, type BrowserToolDeps } from './tools.js'
 
 function must<T>(value: T | undefined): T {
@@ -47,6 +49,7 @@ function fakePage(
     html: () =>
       Promise.resolve('<html><head><title>Shop</title></head><body><p>Hello</p></body></html>'),
     text: () => Promise.resolve(''),
+    lastBlockedSend: () => undefined,
     close: () => Promise.resolve(),
     ...over,
   }
@@ -67,8 +70,16 @@ function setup(
   spies: ReturnType<typeof fakeSpies> = fakeSpies(),
 ) {
   const used = page ?? fakePage({}, spies)
+  const offers = new Map<string, SendScope>()
+  const turns: string[] = []
   const deps: BrowserToolDeps = {
-    browser: { interactivePage: () => Promise.resolve(used) },
+    browser: {
+      interactivePage: (turnId) => {
+        turns.push(turnId)
+        return Promise.resolve(used)
+      },
+      takeOffer: (turnId, callId) => offers.get(`${turnId}/${callId}`),
+    },
     vetUrl: () => Promise.resolve({ allowed: true, privateHosts: [] }),
     ...over,
   }
@@ -77,7 +88,7 @@ function setup(
     const tool = must(tools.get(name))
     return tool.run(tool.inputSchema.parse(input), c)
   }
-  return { tools, run, page: used, spies }
+  return { tools, run, page: used, spies, offers, turns }
 }
 
 describe('the browser tool set', () => {
@@ -96,6 +107,7 @@ describe('the browser tool set', () => {
     expect(schema('browser_click').safeParse({ ref: 'button' }).success).toBe(false)
     expect(schema('browser_click').safeParse({ ref: 'e12' }).success).toBe(true)
     expect(schema('browser_type').parse({ ref: 'e1', text: 'x' })).toMatchObject({ submit: false })
+    expect(schema('browser_click').parse({ ref: 'e1' })).toEqual({ ref: 'e1', postAllowed: false })
     expect(schema('browser_read').parse({})).toMatchObject({ maxChars: 8000 })
   })
 })
@@ -138,7 +150,7 @@ describe('browser_open', () => {
       "The browser isn't installed. Turn it on in Settings › Web.",
     )
     const { run } = setup(undefined, {
-      browser: { interactivePage: () => Promise.reject(missing) },
+      browser: { interactivePage: () => Promise.reject(missing), takeOffer: () => undefined },
     })
     const result = await run('browser_open', { url: 'https://x.test/' })
     expect(result).toMatchObject({ ok: false, error: { code: 'unsupported' } })
@@ -147,7 +159,10 @@ describe('browser_open', () => {
 
   it('lets a real bug through as a throw', async () => {
     const { run } = setup(undefined, {
-      browser: { interactivePage: () => Promise.reject(new TypeError('bug')) },
+      browser: {
+        interactivePage: () => Promise.reject(new TypeError('bug')),
+        takeOffer: () => undefined,
+      },
     })
     await expect(run('browser_open', { url: 'https://x.test/' })).rejects.toThrow('bug')
   })
@@ -163,20 +178,31 @@ describe('reading and acting', () => {
     })
   })
 
-  it('clicks, types, selects and goes back, passing whether the user approved', async () => {
-    const { run, spies } = setup()
+  it('works in the page of its own turn', async () => {
+    const { run, turns } = setup()
+    await run('browser_snapshot', {})
     await run('browser_click', { ref: 'e1' })
-    expect(spies.click).toHaveBeenLastCalledWith('e1', false)
+    expect(turns).toEqual(['turn-1', 'turn-1'])
+  })
+
+  it('clicks, types and selects with exactly the send the user approved for that call', async () => {
+    const { run, spies, offers } = setup()
+    const scope = { method: 'POST', host: 'shop.test' }
+    offers.set('turn-1/call-1', scope)
+    await run('browser_click', { ref: 'e1' })
+    expect(spies.click).toHaveBeenLastCalledWith('e1', undefined)
     await run('browser_click', { ref: 'e1' }, ctx({ decision: 'ask', reasons: ['x'] }))
-    expect(spies.click).toHaveBeenLastCalledWith('e1', true)
+    expect(spies.click).toHaveBeenLastCalledWith('e1', scope)
     await run(
       'browser_type',
       { ref: 'e2', text: 'shoes', submit: true },
       ctx({ decision: 'ask', reasons: [] }),
     )
-    expect(spies.type).toHaveBeenLastCalledWith('e2', 'shoes', true, true)
+    expect(spies.type).toHaveBeenLastCalledWith('e2', 'shoes', true, scope)
     await run('browser_select', { ref: 'e3', value: 'Blue' })
-    expect(spies.select).toHaveBeenLastCalledWith('e3', 'Blue', false)
+    expect(spies.select).toHaveBeenLastCalledWith('e3', 'Blue', undefined)
+    await run('browser_select', { ref: 'e3', value: 'Blue' }, ctx({ decision: 'ask', reasons: [] }))
+    expect(spies.select).toHaveBeenLastCalledWith('e3', 'Blue', scope)
     expect((await run('browser_back', {})).ok).toBe(true)
   })
 
@@ -217,90 +243,177 @@ describe('reading and acting', () => {
 
 describe('withBrowserPolicy', () => {
   const allow: PolicyGate = { decide: () => Promise.resolve({ action: 'run', reason: 'ok' }) }
-  const input = { turnId: 't' } as TurnInput
+  const input = { turnId: 'turn-9' } as TurnInput
   const tool = {} as ToolDefinition
   const call = (name: string, args: Record<string, unknown>): ToolCall => ({
     id: 'c',
     name,
     arguments: args,
   })
-  const info = (over: Partial<ElementInfo>): ElementInfo => ({
-    tag: 'button',
-    type: 'submit',
-    role: '',
-    autocomplete: '',
-    disabled: false,
-    inForm: true,
-    dataMethod: '',
-    href: null,
-    editable: false,
-    ...over,
-  })
-  const gate = (
+  const form = { method: 'post', action: 'https://pay.test/charge' }
+
+  function view(
     element: ElementInfo | undefined,
     url: string | null = 'https://shop.test/checkout',
-  ) =>
-    withBrowserPolicy(allow, {
-      describe: () => Promise.resolve(element),
+    blocked?: BlockedSend,
+  ) {
+    const offered: [string, string, SendScope | undefined][] = []
+    const asked: string[] = []
+    const v: BrowserPolicyView = {
+      describe: (turnId) => {
+        asked.push(turnId)
+        return Promise.resolve(element)
+      },
       currentUrl: () => url ?? undefined,
-    })
+      lastBlockedSend: () => blocked,
+      offer: (turnId, callId, scope) => {
+        offered.push([turnId, callId, scope])
+      },
+    }
+    return { v, offered, asked }
+  }
+  const gate = (element: ElementInfo | undefined, url?: string | null, blocked?: BlockedSend) => {
+    const made = view(element, url, blocked)
+    return { ...made, g: withBrowserPolicy(allow, made.v) }
+  }
+  const lines = (decision: { readonly lines?: readonly string[] | undefined }) =>
+    decision.lines?.join('\n') ?? ''
 
-  it('asks before typing with Enter, naming the site and what is typed', async () => {
-    const decision = await gate(undefined).decide(
+  it('asks before typing with Enter, naming the field, the site and where the form goes', async () => {
+    const field = elementInfo({ tag: 'input', label: 'Email', inForm: true, form })
+    const { g, offered, asked } = gate(field)
+    const decision = await g.decide(
       call('browser_type', { ref: 'e2', text: 'nick@example.com', submit: true }),
       tool,
       input,
     )
     expect(decision.action).toBe('ask')
-    expect(decision.lines?.join('\n')).toContain('shop.test')
-    expect(decision.lines?.join('\n')).toContain('nick@example.com')
+    expect(lines(decision)).toContain('"Email" on shop.test')
+    expect(lines(decision)).toContain('nick@example.com')
+    expect(lines(decision)).toContain('pay.test (POST)')
+    expect(asked).toEqual(['turn-9'])
+    expect(offered).toEqual([['turn-9', 'c', { method: 'POST', host: 'pay.test' }]])
   })
 
-  it('does not ask for typing without Enter, plain clicks, navigation or reading', async () => {
-    const g = gate(info({ type: 'button' }))
-    for (const c of [
-      call('browser_type', { ref: 'e2', text: 'x', submit: false }),
-      call('browser_click', { ref: 'e1' }),
-      call('browser_click', { ref: 7 }),
-      call('browser_open', { url: 'https://a.test/' }),
-      call('browser_snapshot', {}),
-    ]) {
+  it('asks before typing into any field but a search box', async () => {
+    const plain = await gate(elementInfo({ tag: 'input', label: 'Name' })).g.decide(
+      call('browser_type', { ref: 'e2', text: 'Nick', submit: false }),
+      tool,
+      input,
+    )
+    expect(plain.action).toBe('ask')
+    expect(lines(plain)).toContain('Types "Nick" into "Name" on shop.test')
+    const unknown = await gate(undefined).g.decide(
+      call('browser_type', { ref: 'e2', text: 'x' }),
+      tool,
+      input,
+    )
+    expect(lines(unknown)).toContain('into a field on shop.test')
+    const search = await gate(elementInfo({ tag: 'input', searchField: true })).g.decide(
+      call('browser_type', { ref: 'e2', text: 'shoes', submit: false }),
+      tool,
+      input,
+    )
+    expect(search.action).toBe('run')
+    const searchEnter = await gate(
+      elementInfo({ tag: 'input', searchField: true, searchForm: true }),
+    ).g.decide(call('browser_type', { ref: 'e2', text: 'shoes', submit: true }), tool, input)
+    expect(searchEnter.action).toBe('ask')
+    expect(lines(searchEnter)).toContain('may send what is in it')
+  })
+
+  it('does not ask for a secret field: the page refuses it anyway', async () => {
+    const decision = await gate(elementInfo({ tag: 'input', type: 'password' })).g.decide(
+      call('browser_type', { ref: 'e2', text: 'x', submit: true }),
+      tool,
+      input,
+    )
+    expect(decision.action).toBe('run')
+  })
+
+  it('does not ask for links within the site, a search button, navigation or reading', async () => {
+    const link = gate(elementInfo({ tag: 'a', linkUrl: 'https://shop.test/next' })).g
+    const searchButton = gate(
+      elementInfo({
+        tag: 'button',
+        inForm: true,
+        searchForm: true,
+        form: { method: 'get', action: 'https://shop.test/find' },
+      }),
+    ).g
+    for (const [g, c] of [
+      [link, call('browser_click', { ref: 'e1' })],
+      [link, call('browser_click', { ref: 7 })],
+      [searchButton, call('browser_click', { ref: 'e1' })],
+      [link, call('browser_open', { url: 'https://a.test/' })],
+      [link, call('browser_snapshot', {})],
+      [gate(undefined).g, call('browser_click', { ref: 'e1' })],
+    ] as const) {
       expect((await g.decide(c, tool, input)).action).toBe('run')
     }
   })
 
-  it('asks before clicking a submit button or a link that sends data', async () => {
-    const submit = await gate(info({})).decide(call('browser_click', { ref: 'e4' }), tool, input)
-    expect(submit).toMatchObject({
-      action: 'ask',
-      lines: expect.arrayContaining(['Clicks a submit button on shop.test']) as string[],
-    })
-    const link = await gate(
-      info({ tag: 'a', type: '', inForm: false, dataMethod: 'delete', href: '/x' }),
-    ).decide(call('browser_click', { ref: 'e4' }), tool, input)
-    expect(link.action).toBe('ask')
+  it('asks before any button, naming where a form button sends', async () => {
+    const submit = gate(elementInfo({ tag: 'button', inForm: true, form, label: 'Pay' }))
+    const decision = await submit.g.decide(call('browser_click', { ref: 'e4' }), tool, input)
+    expect(decision.action).toBe('ask')
+    expect(lines(decision)).toContain('Sends the form on shop.test to pay.test (POST)')
+    expect(submit.offered).toEqual([['turn-9', 'c', { method: 'POST', host: 'pay.test' }]])
+    const button = gate(elementInfo({ tag: 'button', type: 'button', label: 'Show more' }))
+    const plain = await button.g.decide(call('browser_click', { ref: 'e4' }), tool, input)
+    expect(lines(plain)).toContain('Clicks a button "Show more" on shop.test')
+    expect(button.offered).toEqual([['turn-9', 'c', undefined]])
+    const away = await gate(elementInfo({ tag: 'a', linkUrl: 'https://other.test/' })).g.decide(
+      call('browser_click', { ref: 'e4' }),
+      tool,
+      input,
+    )
+    expect(lines(away)).toContain('a link to another site (other.test)')
+  })
+
+  it('asks to let a retried click send what the page tried before, and only that', async () => {
+    const blocked = { method: 'POST', host: 'api.shop.test', resourceType: 'XHR' }
+    const retry = gate(elementInfo({ tag: 'button' }), 'https://shop.test/', blocked)
+    const decision = await retry.g.decide(
+      call('browser_click', { ref: 'e4', postAllowed: true }),
+      tool,
+      input,
+    )
+    expect(decision.action).toBe('ask')
+    expect(lines(decision)).toContain('send data to api.shop.test (POST)')
+    expect(retry.offered).toEqual([['turn-9', 'c', { method: 'POST', host: 'api.shop.test' }]])
+    const nothing = gate(elementInfo({ tag: 'button' }))
+    const unknown = await nothing.g.decide(
+      call('browser_click', { ref: 'e4', postAllowed: true }),
+      tool,
+      input,
+    )
+    expect(unknown.action).toBe('ask')
+    expect(nothing.offered).toEqual([['turn-9', 'c', undefined]])
   })
 
   it('names the page generically when there is none, and never lifts a block', async () => {
-    const noPage = await gate(info({}), null).decide(
+    const button = elementInfo({ tag: 'button', inForm: true, form })
+    const noPage = await gate(button, null).g.decide(
       call('browser_click', { ref: 'e4' }),
       tool,
       input,
     )
-    expect(noPage.lines?.[0]).toContain('on the page')
-    const badUrl = await gate(info({}), 'not a url').decide(
+    expect(lines(noPage)).toContain('on the page')
+    const badUrl = await gate(button, 'not a url').g.decide(
       call('browser_click', { ref: 'e4' }),
       tool,
       input,
     )
-    expect(badUrl.lines?.[0]).toContain('on the page')
+    expect(lines(badUrl)).toContain('on the page')
     const blocking: PolicyGate = {
       decide: () => Promise.resolve({ action: 'block', reason: 'no' }),
     }
-    const blocked = await withBrowserPolicy(blocking, {
-      describe: () => Promise.resolve(undefined),
-      currentUrl: () => undefined,
-    }).decide(call('browser_type', { ref: 'e1', text: 'x', submit: true }), tool, input)
+    const blocked = await withBrowserPolicy(blocking, view(undefined).v).decide(
+      call('browser_type', { ref: 'e1', text: 'x', submit: true }),
+      tool,
+      input,
+    )
     expect(blocked.action).toBe('block')
   })
 
@@ -308,10 +421,10 @@ describe('withBrowserPolicy', () => {
     const inner: PolicyGate = {
       decide: () => Promise.resolve({ action: 'ask', reason: 'r', lines: ['Reads x'] }),
     }
-    const decision = await withBrowserPolicy(inner, {
-      describe: () => Promise.resolve(info({})),
-      currentUrl: () => 'https://a.test/',
-    }).decide(call('browser_click', { ref: 'e1' }), tool, input)
+    const decision = await withBrowserPolicy(
+      inner,
+      view(elementInfo({ tag: 'button', inForm: true, form }), 'https://a.test/').v,
+    ).decide(call('browser_click', { ref: 'e1' }), tool, input)
     expect(decision.lines).toContain('Reads x')
   })
 })
