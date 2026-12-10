@@ -35,6 +35,7 @@ export function ruleMatches(rule: PolicyRule, features: RequestFeatures): boolea
     textMatches(rule, features.text),
     when.attachments?.some((kind) => features.attachments.includes(kind)),
     when.gitRepo === undefined ? undefined : when.gitRepo === features.gitRepo,
+    when.appMention === undefined ? undefined : when.appMention === features.appMention,
     when.minLength === undefined ? undefined : features.length >= when.minLength,
     when.maxLength === undefined ? undefined : features.length <= when.maxLength,
   ]

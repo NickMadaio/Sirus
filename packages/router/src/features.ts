@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { mentionsApp } from './app-mention.js'
 import { RouterSkillSchema, type RouterSkill } from './types.js'
 
 export const ATTACHMENT_KINDS = ['image', 'pdf', 'code', 'text', 'other'] as const
@@ -27,17 +28,21 @@ export const RequestFeaturesSchema = z.strictObject({
   /** The kinds of the attached files, without repeats. */
   attachments: z.array(z.enum(ATTACHMENT_KINDS)),
   gitRepo: z.boolean(),
+  /** The request asks to operate one of the apps installed on this machine. */
+  appMention: z.boolean().default(false),
   /** A skill the user asked for by name; it always wins. */
   explicitSkill: RouterSkillSchema.optional(),
 })
 
-export type RequestFeatures = z.infer<typeof RequestFeaturesSchema>
+export type RequestFeatures = z.output<typeof RequestFeaturesSchema>
 
 export interface FeatureInput {
   readonly text: string
   /** File names or paths of attached files. */
   readonly attachments?: readonly string[]
   readonly gitRepo?: boolean
+  /** Names of the apps on this machine (the router matches them; it knows none itself). */
+  readonly appNames?: readonly string[]
   readonly explicitSkill?: RouterSkill | undefined
 }
 
@@ -50,6 +55,7 @@ export function extractFeatures(input: FeatureInput): RequestFeatures {
     length: text.length,
     attachments: kinds,
     gitRepo: input.gitRepo ?? false,
+    appMention: mentionsApp(text, input.appNames ?? []),
     ...(input.explicitSkill === undefined ? {} : { explicitSkill: input.explicitSkill }),
   }
 }

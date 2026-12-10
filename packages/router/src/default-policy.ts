@@ -125,6 +125,14 @@ const DEFAULT_POLICY_DATA = {
       priority: 15,
     },
     {
+      id: 'computer-app',
+      when: { appMention: true },
+      skill: 'computer',
+      role: 'standard',
+      reason: 'the request is about doing something in an app on this Mac',
+      priority: 15,
+    },
+    {
       id: 'code-words',
       when: { keywords: CODE_WORDS, patterns: CODE_PATTERNS },
       skill: 'code',
