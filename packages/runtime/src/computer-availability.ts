@@ -16,3 +16,18 @@ export function computerAvailability(
   if (!enabled) return { available: false, reason: COMPUTER_OFF_MESSAGE }
   return { available: true }
 }
+
+export const SCREEN_OFF_MESSAGE =
+  'Screen viewing is off. Turn on "Let SIRUS read my screen when I ask" in Settings.'
+
+export const SCREEN_PLATFORM_MESSAGE = 'Screen viewing is only available on macOS for now.'
+
+/** Viewing the screen: macOS only, and only when the user switched it on. Separate from control. */
+export function screenAvailability(
+  enabled: boolean,
+  platform: NodeJS.Platform,
+): ComputerAvailability {
+  if (platform !== 'darwin') return { available: false, reason: SCREEN_PLATFORM_MESSAGE }
+  if (!enabled) return { available: false, reason: SCREEN_OFF_MESSAGE }
+  return { available: true }
+}

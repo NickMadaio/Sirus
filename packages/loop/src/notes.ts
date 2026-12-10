@@ -14,6 +14,15 @@ const TEMPLATES: Readonly<Record<string, readonly [singular: string, plural: str
   run_command: ['Running a command', 'Running {n} commands'],
   delete_paths: ['Deleting files', 'Deleting files'],
   get_time: ['Checking the time', 'Checking the time'],
+  front_app: ['Checking the front app', 'Checking the front app'],
+  running_apps: ['Listing open apps', 'Listing open apps'],
+  system_status: ['Checking the system', 'Checking the system'],
+  find_files: ['Finding files', 'Running {n} file searches'],
+  look_at_screen: ['Looking at the screen', 'Looking at the screen'],
+  recall: ['Searching your notes', 'Running {n} note searches'],
+  read_note: ['Reading a note', 'Reading {n} notes'],
+  remember: ['Saving a note', 'Saving {n} notes'],
+  update_note: ['Updating a note', 'Updating {n} notes'],
 }
 
 const humanize = (name: string): string => name.replace(/[_.-]+/g, ' ').trim()
@@ -68,6 +77,15 @@ const LABELS: Readonly<Record<string, LabelRule>> = {
   run_shell: { verb: 'Running', arg: 'command', bare: 'Running a command' },
   delete_paths: { verb: 'Deleting', arg: 'paths', bare: 'Deleting files' },
   get_time: { verb: 'Checking the time', bare: 'Checking the time' },
+  front_app: { verb: 'Checking the front app', bare: 'Checking the front app' },
+  running_apps: { verb: 'Listing open apps', bare: 'Listing open apps' },
+  system_status: { verb: 'Checking the system', bare: 'Checking the system' },
+  find_files: { verb: 'Finding files for', arg: 'query', bare: 'Finding files' },
+  look_at_screen: { verb: 'Looking at the screen', bare: 'Looking at the screen' },
+  recall: { verb: 'Searching your notes for', arg: 'query', bare: 'Searching your notes' },
+  read_note: { verb: 'Reading note', arg: 'path', bare: 'Reading a note' },
+  remember: { verb: 'Saving a note', bare: 'Saving a note' },
+  update_note: { verb: 'Updating', arg: 'path', bare: 'Updating a note' },
 }
 
 const shorten = (value: string): string =>

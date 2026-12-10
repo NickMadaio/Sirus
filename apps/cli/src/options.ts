@@ -24,6 +24,7 @@ export const ChatOptionsSchema = z.object({
   yes: z.boolean().default(false),
   orchestrator: z.boolean().default(false),
   computer: z.boolean().default(false),
+  screen: z.boolean().default(false),
 })
 
 export const TraceListOptionsSchema = z.object({

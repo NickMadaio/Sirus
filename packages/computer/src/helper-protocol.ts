@@ -154,6 +154,8 @@ export const HELPER_METHODS = {
        * returned. The client always sends the approved app's pid.
        */
       pid: z.number().int(),
+      /** Read only the pid's frontmost window, not all of its windows. */
+      window: z.boolean().optional(),
       /** Screen points. The helper clamps it to the union frame of the pid's windows. */
       region: FrameSchema.optional(),
     }),

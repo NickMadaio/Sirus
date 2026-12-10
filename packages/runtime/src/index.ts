@@ -25,6 +25,8 @@ export {
   type SirusCoreConfigInput,
 } from './config.js'
 export { dataDirs, type DataDirs, type SirusCoreDeps } from './assemble.js'
+export { createBrainSource, type BrainSourceOptions } from './brain-source.js'
+export type { BrainAccess } from './session-memory.js'
 export {
   AnswerPayloadSchema,
   type AnswerPayload,

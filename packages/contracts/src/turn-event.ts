@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { ApprovalRequestSchema, ApprovalVerdictSchema } from './approval.js'
+import { ApprovalRequestSchema, ApprovalVerdictSchema, withoutDiffs } from './approval.js'
 import { ArtifactSchema } from './artifact.js'
 import { SirusErrorDataSchema } from './errors.js'
 import { ModelRefSchema } from './model-info.js'
@@ -68,6 +68,8 @@ export const TurnEventSchema = z.discriminatedUnion('type', [
     status: z.enum(['ok', 'error', 'denied', 'cancelled']),
     /** Short result line for the card, not the full content. */
     summary: z.string(),
+    /** Paths a search found, for a compact list on the card (a few dozen at most). */
+    paths: z.array(z.string().max(1000)).max(50).optional(),
     untrusted: z.boolean(),
     durationMs: z.number().nonnegative(),
     error: ToolErrorSchema.optional(),
@@ -137,3 +139,10 @@ type DistributiveOmit<T, Key extends PropertyKey> = T extends unknown ? Omit<T, 
 
 /** An event without its envelope: what the loop produces before it is stamped. */
 export type TurnEventPayload = DistributiveOmit<TurnEvent, keyof TurnEventEnvelope>
+
+/** The event as it may be saved: an approval card loses the diffs of its items, the rest is as is. */
+export function forPersistence(event: TurnEvent): TurnEvent {
+  return event.type === 'approval.request'
+    ? { ...event, request: withoutDiffs(event.request) }
+    : event
+}

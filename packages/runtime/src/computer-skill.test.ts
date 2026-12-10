@@ -27,7 +27,12 @@ const kitWith = (availability: ComputerKit['availability']): ToolKit => ({
     close: () => undefined,
     takeNotice: () => undefined,
     helperRunning: false,
+    screenAvailability: { available: false, reason: 'off' },
+    screenTools: () => [],
+    windowTitle: undefined,
   },
+  awareness: [],
+  screen: [],
 })
 
 describe('the computer skill', () => {
@@ -94,5 +99,41 @@ describe('routing when the computer skill cannot run', () => {
   it('still honours a skill the user named', async () => {
     const off = createRouting({ ...base, computerAvailable: false })
     expect((await off.decide({ ...request, skill: 'computer' })).decision.skill).toBe('computer')
+  })
+})
+
+describe('routing a question about the screen', () => {
+  const base = {
+    provider: scriptedProvider({ script: [] }),
+    profiles: { readFresh: () => Promise.resolve(undefined) } as never,
+    clock: { now: () => 0 },
+    keepAliveSeconds: 1800,
+    roles: undefined,
+    policy: undefined,
+  }
+  const ask = {
+    text: 'what is on my screen?',
+    attachments: undefined,
+    cwd: '/nowhere',
+    orchestrator: false,
+    skill: 'auto' as const,
+    signal: new AbortController().signal,
+  }
+  const skillFor = async (flags: {
+    computerAvailable: boolean
+    screenAvailable: boolean
+  }): Promise<string> => (await createRouting({ ...base, ...flags }).decide(ask)).decision.skill
+
+  it('reads it in chat only when screen viewing is on', async () => {
+    expect(await skillFor({ computerAvailable: true, screenAvailable: true })).toBe('chat')
+    expect(await skillFor({ computerAvailable: false, screenAvailable: true })).toBe('chat')
+  })
+
+  it('goes to the computer skill when only computer use is on', async () => {
+    expect(await skillFor({ computerAvailable: true, screenAvailable: false })).toBe('computer')
+  })
+
+  it('stays in chat when both are off, so the model can explain how to turn it on', async () => {
+    expect(await skillFor({ computerAvailable: false, screenAvailable: false })).toBe('chat')
   })
 })

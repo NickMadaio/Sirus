@@ -32,6 +32,7 @@ import {
 import {
   createCheckpointStore,
   createCodingTools,
+  createOsAwarenessTools,
   policyHints,
   type CheckpointStore,
 } from '@sirus/tools'
@@ -59,9 +60,10 @@ import {
   type UrlProvenance,
 } from './url-provenance.js'
 import { createGetTimeTool } from './chat-tools.js'
-import { computerAvailability } from './computer-availability.js'
+import { computerAvailability, screenAvailability } from './computer-availability.js'
 import { createComputerKit, type ComputerKitOptions } from './computer-kit.js'
 import type { SirusCoreConfig } from './config.js'
+import { createMemoryKit, type MemoryKit } from './memory-kit.js'
 import type { BrainAccess } from './session-memory.js'
 import { confineWrites, type ScopeRoots } from './project-scope.js'
 import type { ToolKit } from './skills.js'
@@ -94,6 +96,12 @@ export interface SirusCoreDeps {
    */
   readonly brain?: BrainAccess
   /**
+   * Finds the user's brain each time a turn starts, so a brain chosen after the core was built is
+   * used at once. It gives the chat's memory tools (`recall`, `remember`, ...); with neither this
+   * nor `brain`, those tools are absent.
+   */
+  readonly brainSource?: () => Promise<BrainAccess | undefined>
+  /**
    * Which loaded models SIRUS itself loaded. A server that rebuilds its core keeps one of these
    * alive across rebuilds, so a model is not forgotten when the settings change.
    */
@@ -117,6 +125,8 @@ export interface DataDirs {
 export interface ScopedTools {
   readonly policy: PolicyGate
   readonly coding: readonly ToolDefinition[]
+  /** The read-only awareness tools; `find_files` searches this scope's folder when it is confined. */
+  readonly awareness: readonly ToolDefinition[]
 }
 
 export interface Assembly {
@@ -130,6 +140,8 @@ export interface Assembly {
   /** The gate for the default roots; a turn uses `scoped(...)` for its own project instead. */
   readonly policy: PolicyGate
   readonly kit: ToolKit
+  /** The brain's tools, made per turn when a brain exists. */
+  readonly memory: MemoryKit
   /** The coding tools and policy gate for one turn's folders (made once per distinct scope). */
   readonly scoped: (scope: ScopeRoots) => ScopedTools
   readonly reader: PageReader
@@ -307,6 +319,7 @@ export function assemble(config: SirusCoreConfig, deps: SirusCoreDeps = {}): Ass
   )
   const computer = createComputerKit({
     availability: computerAvailability(config.computer?.enabled === true, platform.os.platform),
+    screenAvailability: screenAvailability(config.screen?.enabled === true, platform.os.platform),
     dataDir: config.dataDir,
     helperPath: config.computer?.helperPath,
     env: platform.env,
@@ -316,6 +329,17 @@ export function assemble(config: SirusCoreConfig, deps: SirusCoreDeps = {}): Ass
     platform: platform.os.platform,
     ...deps.computerHelper,
   })
+  const awarenessFor = (scope: ScopeRoots): readonly ToolDefinition[] =>
+    createOsAwarenessTools({
+      exec: platform.exec,
+      platform: platform.os.platform,
+      homeDir: platform.os.homeDir,
+      clock,
+      dataDir: config.dataDir,
+      // A project's chats only search that project's folders.
+      ...(scope.confined ? { searchRoots: scope.roots } : {}),
+      ...(computer.windowTitle === undefined ? {} : { windowTitle: computer.windowTitle }),
+    })
   const defaultScope: ScopeRoots = { roots: config.workspaceRoots, confined: false }
   let scopes: ReadonlyMap<string, ScopedTools> = new Map()
   const scoped = (scope: ScopeRoots): ScopedTools => {
@@ -325,6 +349,7 @@ export function assemble(config: SirusCoreConfig, deps: SirusCoreDeps = {}): Ass
     const made: ScopedTools = {
       policy: buildPolicy(config, platform, provenance, deps, scope),
       coding: codingFor(scope.roots),
+      awareness: awarenessFor(scope),
     }
     scopes = new Map([...scopes, [key, made]])
     return made
@@ -344,7 +369,14 @@ export function assemble(config: SirusCoreConfig, deps: SirusCoreDeps = {}): Ass
       coding,
       web: observeSearchResults([...createWebTools({ search, reader }), social], provenance),
       computer,
+      awareness: scoped(defaultScope).awareness,
+      screen: computer.screenTools(),
     },
+    memory: createMemoryKit({
+      brain: deps.brain,
+      brainSource: deps.brainSource,
+      dataDir: config.dataDir,
+    }),
     reader,
     provenance,
     dirs,

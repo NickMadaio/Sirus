@@ -11,6 +11,8 @@ export interface CoreChoices {
   readonly demoTools?: boolean | undefined
   /** Let SIRUS use apps on this Mac (`--computer`). */
   readonly computer?: boolean | undefined
+  /** Let SIRUS read the front window as text when asked (`--screen`). */
+  readonly screen?: boolean | undefined
 }
 
 const present = (value: string | undefined): string | undefined =>
@@ -39,6 +41,7 @@ export function createCliCore(ctx: CommandContext, choices: CoreChoices = {}): S
       },
       allowColdLoad: choices.allowLoad === true,
       ...(choices.computer === true ? { computer: { enabled: true } } : {}),
+      ...(choices.screen === true ? { screen: { enabled: true } } : {}),
     },
     {
       clock: env.clock,

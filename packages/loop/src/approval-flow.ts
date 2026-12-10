@@ -9,6 +9,7 @@ import {
   type TurnEventPayload,
 } from '@sirus/contracts'
 import type { LoopState, TurnContext } from './context.js'
+import { capDiff } from './diff-cap.js'
 import { redactArguments } from './redact.js'
 import type { ResolvedCall } from './resolve-call.js'
 
@@ -85,25 +86,93 @@ function itemDetail(call: ResolvedCall, lines: readonly string[] | undefined): s
   return text.slice(0, MAX_DETAIL)
 }
 
-function approvalRequest(
+/** How long a tool gets to build its preview before the card is shown without one. */
+export const PREVIEW_TIMEOUT_MS = 3000
+
+/** What the card shows for a call's preview: its diff, nothing to show, or that it could not be built. */
+type Preview =
+  | { readonly kind: 'diff'; readonly diff: string }
+  | { readonly kind: 'none' }
+  | { readonly kind: 'unavailable' }
+
+/** Reject when the signal fires, so a preview that ignores it cannot hold the card back. */
+function whenAborted(signal: AbortSignal): Promise<never> {
+  return new Promise((_resolve, reject) => {
+    const fail = (): void => {
+      reject(new Error('preview cancelled'))
+    }
+    if (signal.aborted) fail()
+    else signal.addEventListener('abort', fail, { once: true })
+  })
+}
+
+/**
+ * The tool's own diff of what the call would change. It runs against a timeout and the turn's
+ * abort signal, and gets a signal of its own to stop work when either happens.
+ */
+async function previewOf(call: ResolvedCall, turn: AbortSignal): Promise<Preview> {
+  if (call.tool.preview === undefined) return { kind: 'none' }
+  const own = new AbortController()
+  const stop = (): void => {
+    own.abort()
+  }
+  const timer = setTimeout(stop, PREVIEW_TIMEOUT_MS)
+  const onTurnAbort = stop
+  turn.addEventListener('abort', onTurnAbort, { once: true })
+  try {
+    const diff = await Promise.race([
+      call.tool.preview(call.input, own.signal),
+      whenAborted(own.signal),
+    ])
+    return diff === undefined || diff === ''
+      ? { kind: 'none' }
+      : { kind: 'diff', diff: capDiff(diff) }
+  } catch {
+    return { kind: 'unavailable' }
+  } finally {
+    clearTimeout(timer)
+    turn.removeEventListener('abort', onTurnAbort)
+    own.abort()
+  }
+}
+
+const PREVIEW_UNAVAILABLE = 'Preview unavailable: SIRUS could not show what this will change.'
+
+/** Friendlier card titles for tools whose raw name reads badly. Others fall back to "Allow <name>?". */
+const FRIENDLY_TITLES: Readonly<Record<string, string>> = {
+  update_note: 'Edit a note?',
+  remember: 'Save to memory?',
+}
+
+function titleFor(calls: readonly ResolvedCall[], entryCount: number): string {
+  if (calls.length !== 1) return `Allow ${String(calls.length)} actions?`
+  const name = calls[0]?.name ?? ''
+  if (entryCount > 1) return `Allow ${name} on ${String(entryCount)} items?`
+  return FRIENDLY_TITLES[name] ?? `Allow ${name}?`
+}
+
+async function approvalRequest(
   ctx: TurnContext,
   entries: readonly CardEntry[],
   raw: ReadonlyMap<string, PolicyDecision>,
-): ApprovalRequest {
+): Promise<ApprovalRequest> {
   const calls = [...new Map(entries.map((e) => [e.call.id, e.call] as const)).values()]
-  const items = entries.map(({ itemId, call, entry }) => ({
-    id: itemId,
-    label: entry ?? call.name,
-    detail: itemDetail(call, raw.get(call.id)?.lines),
-    risk: RISK[call.tool.sideEffects],
-  }))
+  const items = await Promise.all(
+    entries.map(async ({ itemId, call, entry }) => {
+      const shown: Preview =
+        entry === undefined ? await previewOf(call, ctx.deps.signal) : { kind: 'none' }
+      const detail = itemDetail(call, raw.get(call.id)?.lines)
+      return {
+        id: itemId,
+        label: entry ?? call.name,
+        detail: shown.kind === 'unavailable' ? `${detail}\n${PREVIEW_UNAVAILABLE}` : detail,
+        ...(shown.kind === 'diff' ? { diff: shown.diff } : {}),
+        risk: RISK[call.tool.sideEffects],
+      }
+    }),
+  )
   const names = calls.map((call) => call.name).join(', ')
-  const title =
-    calls.length === 1
-      ? entries.length > 1
-        ? `Allow ${names} on ${String(entries.length)} items?`
-        : `Allow ${names}?`
-      : `Allow ${String(calls.length)} actions?`
+  const title = titleFor(calls, entries.length)
   return {
     id: ctx.deps.idGen.next('approval'),
     title,
@@ -142,7 +211,7 @@ async function* askUser(
   raw: ReadonlyMap<string, PolicyDecision>,
 ): AsyncGenerator<TurnEventPayload, ReadonlyMap<string, CallDecision>> {
   const entries = cardEntries(calls)
-  const request = approvalRequest(ctx, entries, raw)
+  const request = await approvalRequest(ctx, entries, raw)
   yield { type: 'approval.request', request }
   yield { type: 'turn.state', state: 'waiting_approval' }
   let decisions: ReadonlyMap<string, CallDecision>

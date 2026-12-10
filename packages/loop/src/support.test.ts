@@ -77,6 +77,18 @@ describe('progress notes', () => {
     expect(labelFor('computer_click', { id: 3 })).toBe('computer click')
   })
 
+  it('words the awareness and memory tools', () => {
+    expect(labelFor('front_app', {})).toBe('Checking the front app')
+    expect(labelFor('find_files', { query: 'budget' })).toBe('Finding files for budget')
+    expect(labelFor('look_at_screen', {})).toBe('Looking at the screen')
+    expect(labelFor('recall', { query: 'tea' })).toBe('Searching your notes for tea')
+    expect(labelFor('read_note', { path: 'Notes/a.md' })).toBe('Reading note Notes/a.md')
+    expect(labelFor('remember', { fact: 'x' })).toBe('Saving a note')
+    expect(labelFor('update_note', {})).toBe('Updating a note')
+    expect(noteForTool('find_files', 2)).toBe('Running 2 file searches…')
+    expect(noteForTool('system_status', 1)).toBe('Checking the system…')
+  })
+
   it('labels and summarises briefly', () => {
     expect(labelFor('read_file', { path: 'notes.txt' })).toBe('Reading notes.txt')
     expect(labelFor('now', { n: 1 })).toBe('now')

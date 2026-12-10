@@ -162,6 +162,7 @@ describe('settings to core config', () => {
       defaultModel: 'm',
       social: { x: false },
       computer: { enabled: false },
+      screen: { enabled: false },
     })
   })
 
@@ -193,6 +194,27 @@ describe('settings to core config', () => {
     expect(() => {
       assertValidSettings({ ...DEFAULT_SETTINGS, computerUse: true }, '/data', {}, '/h')
     }).not.toThrow()
+  })
+
+  it('screen viewing is off by default, separate from computer use, and the setting reaches the core', async () => {
+    expect(defaultSettings({}).screen).toBeUndefined()
+    expect(toCoreConfig(DEFAULT_SETTINGS, '/data', {}, '/h')).toMatchObject({
+      screen: { enabled: false },
+    })
+    const on = toCoreConfig({ ...DEFAULT_SETTINGS, screen: { enabled: true } }, '/data', {}, '/h')
+    expect(on).toMatchObject({ screen: { enabled: true }, computer: { enabled: false } })
+    expect(() => {
+      assertValidSettings({ ...DEFAULT_SETTINGS, screen: { enabled: true } }, '/data', {}, '/h')
+    }).not.toThrow()
+    expect(
+      SettingsSchema.safeParse({ ...DEFAULT_SETTINGS, screen: { enabled: 'yes' } }).success,
+    ).toBe(false)
+    const store = createFileSettingsStore({
+      path: join(dir, 'screen.json'),
+      defaults: DEFAULT_SETTINGS,
+    })
+    await store.save({ ...DEFAULT_SETTINGS, screen: { enabled: true } })
+    expect((await store.load()).screen).toEqual({ enabled: true })
   })
 
   it('saves and loads computerUse, and refuses a value that is not a boolean', async () => {

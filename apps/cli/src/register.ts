@@ -64,6 +64,10 @@ export function registerCommands(
       'let the router pick the model per request, and offer the delegate tool',
     )
     .option('--computer', 'let SIRUS use apps on this Mac for this session (it asks per app)')
+    .option(
+      '--screen',
+      'let SIRUS read the text in the front window when you ask, for this session (macOS)',
+    )
     .option('--yes', 'allow a cold load or a context change that reloads the model')
     .action(async (prompt: string | undefined, options: unknown, command: Command) => {
       exit.code = await chatCommand(contextFor(command, io, makeEnv), prompt, options)

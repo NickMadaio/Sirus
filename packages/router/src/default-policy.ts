@@ -38,6 +38,45 @@ const COMPUTER_PATTERNS = [
   String.raw`\bsystem (?:settings|preferences)\b`,
 ]
 
+/** Words that turn a question about the screen into an order to act on it. */
+const CONTROL_VERBS = String.raw`open|type|press|close|drag|enter|select|go to|fill|tap|click|launch|quit|scroll|switch to|move|write into`
+/** Words that show a question about files or the Mac is really about code or the news. */
+const OTHER_VERBS = String.raw`bugs?|tests?|code|repo|commit|refactor|news|latest|edit|change|rename|fix|add|update|delete|write|create|move|replace`
+
+/** A pattern that matches `phrase` only when the message does not also hold a word of `not`. */
+const asking = (phrase: string, not: string): string =>
+  String.raw`^(?![\s\S]*\b(?:${not})\b)[\s\S]*?${phrase}`
+const screenAsk = (phrase: string): string => asking(phrase, CONTROL_VERBS)
+const macAsk = (phrase: string): string => asking(phrase, OTHER_VERBS)
+
+/**
+ * Questions about what is on screen. They only read, so they go to chat (which can use
+ * `look_at_screen`), ahead of the computer rule that would match "on my screen".
+ */
+const SCREEN_PATTERNS = [
+  screenAsk(String.raw`\bwhat(?:'s| is| was)? (?:on|in) (?:my|this|the|that) (?:screen|display|window)\b`),
+  screenAsk(String.raw`\bwhat am i (?:looking at|viewing|seeing)\b`),
+  screenAsk(String.raw`\b(?:read|describe|summari[sz]e|look at) (?:my|the|this) (?:screen|window)\b`),
+  screenAsk(String.raw`\b(?:what|which) app (?:am i (?:in|using)|is (?:in front|frontmost|active))\b`),
+] // prettier-ignore
+
+/**
+ * Questions about what is open, the Mac's state, or where a file is. Read-only too, but below the
+ * computer rule: "open Safari and check the battery" is still an order.
+ */
+const MAC_PATTERNS = [
+  macAsk(String.raw`\b(?:what|which) apps? (?:are|do i have) (?:open|running)\b`),
+  macAsk(String.raw`\b(?:list|show) (?:me )?(?:my |the )?(?:open|running) apps\b`),
+  macAsk(String.raw`\b(?:my|the) battery\b|\bhow much battery\b|\bbattery (?:level|percent|life)\b`),
+  macAsk(String.raw`\bam i (?:plugged in|charging|online|connected)\b`),
+  macAsk(String.raw`\bhow much (?:disk |storage )?(?:space|storage) (?:is |do i have )?(?:left|free)\b`),
+  macAsk(String.raw`\b(?:free disk space|uptime)\b`),
+  macAsk(String.raw`\bwhat version of macos\b`),
+  macAsk(String.raw`\bis (?:my |the )?(?:wi-?fi|internet|network) (?:up|working|connected|down)\b`),
+  macAsk(String.raw`\b(?:find|locate|search for) (?:the |my |a )?(?:file|document|pdf|folder)s?\b`),
+  macAsk(String.raw`\bwhere (?:is|did i (?:save|put)) (?:the |my )[\w ]{1,30}?\b(?:file|pdf)\b`),
+] // prettier-ignore
+
 const DEFAULT_POLICY_DATA = {
   rules: [
     {
@@ -47,6 +86,22 @@ const DEFAULT_POLICY_DATA = {
       role: 'vision',
       reason: 'an image is attached',
       priority: 90,
+    },
+    {
+      id: 'screen-question',
+      when: { patterns: SCREEN_PATTERNS },
+      skill: 'chat',
+      role: 'standard',
+      reason: 'the request asks what is on screen, which only needs reading',
+      priority: 20,
+    },
+    {
+      id: 'mac-question',
+      when: { patterns: MAC_PATTERNS },
+      skill: 'chat',
+      role: 'standard',
+      reason: 'the request asks about this Mac or where a file is, which only needs reading',
+      priority: 12,
     },
     {
       id: 'computer-words',

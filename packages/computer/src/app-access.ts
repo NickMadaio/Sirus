@@ -27,7 +27,7 @@ export interface FrontApp extends AppRef {
  * vouches for the wrong window.
  */
 export async function resolveFrontmost(
-  deps: ComputerDeps,
+  deps: Pick<ComputerDeps, 'helper'>,
   signal?: AbortSignal,
 ): Promise<FrontApp> {
   const options = signal === undefined ? undefined : { signal }

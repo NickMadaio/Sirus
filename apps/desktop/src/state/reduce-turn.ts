@@ -107,6 +107,7 @@ function applyEvent(view: TurnView, event: TurnEvent): TurnView {
           ...card,
           status: event.status,
           summary: event.summary,
+          ...(event.paths === undefined ? {} : { paths: event.paths }),
           durationMs: event.durationMs,
           untrusted: event.untrusted,
           ...(event.error === undefined ? {} : { errorMessage: event.error.message }),

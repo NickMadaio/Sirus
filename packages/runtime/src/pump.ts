@@ -1,4 +1,5 @@
 import {
+  forPersistence,
   toIsoTimestamp,
   toSirusError,
   type ChatMessage,
@@ -56,8 +57,10 @@ function withSources(event: TurnEvent, seen: readonly TurnEvent[], job: PumpJob)
 
 function recordEvent(job: PumpJob, event: TurnEvent): Promise<void> {
   const { assembly, store, sessionId, input } = job
-  assembly.trace.write({ ts: event.ts, turnId: input.turnId, kind: 'event', data: { ...event } })
-  return store.appendEvents(sessionId, [event]).catch((error: unknown) => {
+  // Saved copies never carry an approval card's diff: it is note text, shown live and then gone.
+  const saved = forPersistence(event)
+  assembly.trace.write({ ts: event.ts, turnId: input.turnId, kind: 'event', data: { ...saved } })
+  return store.appendEvents(sessionId, [saved]).catch((error: unknown) => {
     assembly.trace.write({
       ts: event.ts,
       turnId: input.turnId,

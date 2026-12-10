@@ -3,6 +3,8 @@ import {
   ApprovalRequestSchema,
   ApprovalVerdictSchema,
   resolveApproval,
+  withoutDiffs,
+  MAX_DIFF_CHARS,
   type ApprovalRequest,
   type ApprovalVerdict,
 } from './approval.js'
@@ -131,5 +133,27 @@ describe('resolveApproval', () => {
   it('re-validates the verdict so untyped input cannot approve', () => {
     const forged = { ...verdict({}), source: 'tool' } as unknown as ApprovalVerdict
     expect(codeOf(() => resolveApproval(request, forged))).toBe('validation')
+  })
+})
+
+describe('diffs on a card', () => {
+  const withDiff: ApprovalRequest = {
+    ...request,
+    items: [{ id: 'i1', label: 'note', risk: 'medium', diff: '--- a/n\n+++ b/n\n+hi' }],
+  }
+
+  it('allows a diff as long as the longest note update', () => {
+    expect(MAX_DIFF_CHARS).toBeGreaterThanOrEqual(100_000)
+    const long = { ...withDiff.items[0], diff: 'x'.repeat(MAX_DIFF_CHARS) }
+    expect(ApprovalRequestSchema.safeParse({ ...withDiff, items: [long] }).success).toBe(true)
+    const tooLong = { ...withDiff.items[0], diff: 'x'.repeat(MAX_DIFF_CHARS + 1) }
+    expect(ApprovalRequestSchema.safeParse({ ...withDiff, items: [tooLong] }).success).toBe(false)
+  })
+
+  it('drops the diffs for storage and leaves the rest alone', () => {
+    const saved = withoutDiffs(withDiff)
+    expect(saved.items[0]).toEqual({ id: 'i1', label: 'note', risk: 'medium' })
+    expect(withDiff.items[0]?.diff).toBeDefined()
+    expect(withoutDiffs(request)).toBe(request)
   })
 })

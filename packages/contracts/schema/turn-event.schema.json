@@ -512,6 +512,14 @@
         "summary": {
           "type": "string"
         },
+        "paths": {
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
         "untrusted": {
           "type": "boolean"
         },
@@ -895,6 +903,10 @@
                   },
                   "detail": {
                     "type": "string"
+                  },
+                  "diff": {
+                    "type": "string",
+                    "maxLength": 120000
                   },
                   "risk": {
                     "type": "string",

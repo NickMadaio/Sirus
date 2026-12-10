@@ -1,7 +1,13 @@
 import { SirusError } from '@sirus/contracts'
 import { resolveFrontmost, type FrontApp } from './app-access.js'
 import type { ComputerDeps } from './computer-runtime.js'
+import type { AppBroker } from './grant-store.js'
 import { denyReason } from './deny-list.js'
+
+/** What a bound read needs: the helper and the deny list. Viewing the screen has no grants. */
+export type BoundDeps = Pick<ComputerDeps, 'helper'> & {
+  readonly broker: Pick<AppBroker, 'denyList'>
+}
 
 /** The frontmost app is no longer the one the user approved, so nothing was read from it. */
 export class AppChangedError extends SirusError {
@@ -19,7 +25,7 @@ export class AppChangedError extends SirusError {
 
 /** Resolve the frontmost app again; throw if it is another app, or now off limits. */
 export async function assertStillFront(
-  deps: ComputerDeps,
+  deps: BoundDeps,
   approved: FrontApp,
   signal: AbortSignal,
 ): Promise<void> {
@@ -36,7 +42,7 @@ export async function assertStillFront(
  * right before and right after, and the helper says it read that app's pid.
  */
 export async function readBound<T extends { readonly pid: number }>(
-  deps: ComputerDeps,
+  deps: BoundDeps,
   approved: FrontApp,
   signal: AbortSignal,
   read: () => Promise<T>,
@@ -54,7 +60,7 @@ export type FollowUp = { readonly ok: true } | { readonly ok: false; readonly no
 
 /** Before reading again after an action: is it still the approved app, and still allowed? */
 export async function checkFollowUp(
-  deps: ComputerDeps,
+  deps: BoundDeps,
   approved: FrontApp,
   signal: AbortSignal,
 ): Promise<FollowUp> {

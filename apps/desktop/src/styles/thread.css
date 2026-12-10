@@ -719,3 +719,15 @@ a.source:hover {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+.tool-paths {
+  margin: 6px 0;
+  padding: 0;
+  list-style: none;
+  font: 11px/1.6 var(--font-mono);
+  color: var(--text-soft);
+}
+.tool-paths li {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

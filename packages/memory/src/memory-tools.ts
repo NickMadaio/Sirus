@@ -54,15 +54,27 @@ async function guard<T>(run: () => Promise<ToolResult<T>>): Promise<ToolResult<T
   }
 }
 
-/** The diff an `update_note` call would make, for the approval card. */
-export async function previewUpdateNote(
+type UpdateNote = z.output<typeof UpdateNoteInput>
+
+/** The diff an `update_note` call would make, and the hash of the note it was made against. */
+async function planUpdateNote(
   deps: MemoryToolDeps,
-  input: z.output<typeof UpdateNoteInput>,
-): Promise<string> {
+  input: UpdateNote,
+): Promise<{ readonly diff: string; readonly hash: string | null }> {
   const snapshot = await deps.writer.read(input.path)
   const edited = replaceSection(snapshot?.content ?? '', input.section, input.content, true)
-  return unifiedDiff(input.path, snapshot?.content ?? '', edited?.text ?? '')
+  return {
+    diff: unifiedDiff(input.path, snapshot?.content ?? '', edited?.text ?? ''),
+    hash: snapshot?.hash ?? null,
+  }
 }
+
+/** The diff an `update_note` call would make, for the approval card. */
+export async function previewUpdateNote(deps: MemoryToolDeps, input: UpdateNote): Promise<string> {
+  return (await planUpdateNote(deps, input)).diff
+}
+
+const CHANGED_SINCE_APPROVAL = 'The note changed since you approved; ask again.'
 
 export function createMemoryTools(deps: MemoryToolDeps): readonly ToolDefinition[] {
   const recall = defineTool({
@@ -97,6 +109,9 @@ export function createMemoryTools(deps: MemoryToolDeps): readonly ToolDefinition
           : writeFailure(result)
       }),
   })
+  // The note each previewed call was diffed against, by the input object the loop runs it with.
+  // The card shows that diff; `run` writes only if the note is still the one the user looked at.
+  const previewed = new WeakMap<object, string | null>()
   const updateNote = defineTool({
     name: 'update_note',
     description:
@@ -104,12 +119,23 @@ export function createMemoryTools(deps: MemoryToolDeps): readonly ToolDefinition
     inputSchema: UpdateNoteInput,
     tier: 'confirm',
     sideEffects: 'local',
+    async preview(input) {
+      const { diff, hash } = await planUpdateNote(deps, input)
+      previewed.set(input, hash)
+      return diff
+    },
     run: (input) =>
       guard(async () => {
+        const pinned = previewed.get(input)
         const result = await deps.writer.editSection(input.path, input.section, input.content, {
           createIfMissing: true,
+          ...(pinned === undefined ? {} : { expectedHash: pinned }),
         })
-        if (!result.ok) return writeFailure(result)
+        if (!result.ok) {
+          return result.reason === 'conflict' && pinned !== undefined
+            ? toolError('tool_failed', CHANGED_SINCE_APPROVAL)
+            : writeFailure(result)
+        }
         const diff = unifiedDiff(result.path, result.before ?? '', result.after)
         return toolOk(`Updated ${result.path}.\n${diff}`, { data: { path: result.path, diff } })
       }),

@@ -29,6 +29,20 @@ function toolCall(call: ResolvedCall): ToolCall {
   return { id: call.id, name: call.name, arguments: call.arguments }
 }
 
+const MAX_PATHS = 50
+
+/** The file paths a tool reports in `data.paths`, if any, for a compact list on the card. */
+function pathsOf(result: { readonly data?: unknown }): { readonly paths?: readonly string[] } {
+  const data = result.data
+  if (typeof data !== 'object' || data === null || !('paths' in data)) return {}
+  const list = data.paths
+  if (!Array.isArray(list)) return {}
+  const paths = list
+    .filter((item): item is string => typeof item === 'string' && item.length <= 1000)
+    .slice(0, MAX_PATHS)
+  return paths.length === 0 ? {} : { paths }
+}
+
 function deniedReport(call: ResolvedCall, decision: CallDecision, durationMs: number): CallReport {
   const error = { code: 'policy_denied' as const, message: decision.reason }
   const result = {
@@ -71,6 +85,7 @@ async function runAllowed(
     callId: call.id,
     status: run.status,
     summary: result.ok ? summarizeContent(result.content) : result.error.message,
+    ...pathsOf(result),
     untrusted: result.untrusted,
     durationMs,
   }

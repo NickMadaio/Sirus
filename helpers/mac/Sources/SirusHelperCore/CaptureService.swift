@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 import Vision
 
 public enum CaptureService {
-    struct OcrParams { let pid: Int32; let region: CGRect? }
+    struct OcrParams { let pid: Int32; let window: Bool; let region: CGRect? }
     struct CaptureParams { let pid: Int32; let window: Bool; let region: CGRect?; let marks: Bool }
 
     static func requirePid(_ reader: ParamReader) throws -> Int32 {
@@ -17,8 +17,9 @@ public enum CaptureService {
     }
 
     static func parseOcr(_ params: JSON) throws -> OcrParams {
-        let reader = try ParamReader(params, allowed: ["pid", "region"])
-        return OcrParams(pid: try requirePid(reader), region: try reader.frame("region"))
+        let reader = try ParamReader(params, allowed: ["pid", "window", "region"])
+        return OcrParams(
+            pid: try requirePid(reader), window: try reader.bool("window") ?? false, region: try reader.frame("region"))
     }
 
     static func parseCapture(_ params: JSON) throws -> CaptureParams {
@@ -48,7 +49,7 @@ public enum CaptureService {
 
     public static func ocr(_ params: JSON) throws -> JSON {
         let p = try parseOcr(params)
-        guard let grab = try ScreenGrab.grab(pid: p.pid, region: p.region, frontWindowOnly: false, maxSide: 4096) else {
+        guard let grab = try ScreenGrab.grab(pid: p.pid, region: p.region, frontWindowOnly: p.window, maxSide: 4096) else {
             return ["pid": Int(p.pid), "boxes": [JSON]()]
         }
         let request = VNRecognizeTextRequest()

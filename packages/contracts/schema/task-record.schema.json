@@ -163,6 +163,10 @@
                       "detail": {
                         "type": "string"
                       },
+                      "diff": {
+                        "type": "string",
+                        "maxLength": 120000
+                      },
                       "risk": {
                         "type": "string",
                         "enum": [

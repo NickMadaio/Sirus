@@ -54,4 +54,5 @@ export const SEED_SETTINGS: Settings = {
   search: { ddgs: true },
   shortcut: 'Control+Option+Space',
   workspaceRoots: ['~/Projects'],
+  screen: { enabled: false },
 }

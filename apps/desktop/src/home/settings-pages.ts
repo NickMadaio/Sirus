@@ -70,7 +70,7 @@ export const PAGE_GROUPS: readonly PageGroup[] = [
         id: 'computer',
         label: 'Computer use',
         title: 'Computer use',
-        blurb: 'Let SIRUS click and type in apps for you.',
+        blurb: 'Let SIRUS look at your screen and use apps for you.',
       },
       {
         id: 'search',

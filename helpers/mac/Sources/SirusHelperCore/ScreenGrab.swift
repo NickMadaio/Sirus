@@ -13,8 +13,10 @@ struct Grab {
 enum ScreenGrab {
     static let defaultMaxSide = 1600
 
-    /// Captures only `pid`'s windows (all of them, or just the front one) inside `region`, clamped to those
-    /// windows. Returns nil when the region lies outside them. Never prompts for permission.
+    /// Captures only `pid`'s windows inside `region`, clamped to those windows: just the front one when
+    /// `frontWindowOnly`, else every visible window of the app. The filter includes exactly those windows,
+    /// so no other window's pixels are in the image. Returns nil when the region lies outside them. Never
+    /// prompts for permission.
     static func grab(pid: Int32, region requested: CGRect?, frontWindowOnly: Bool, maxSide: Int = defaultMaxSide) throws -> Grab? {
         guard CGPreflightScreenCaptureAccess() else {
             throw HelperError(

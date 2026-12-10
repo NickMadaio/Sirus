@@ -63,6 +63,7 @@
 }
 .ask-item {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   gap: 9px;
   padding: 6px 0;
@@ -100,6 +101,7 @@
 }
 .ask-label small {
   display: block;
+  white-space: pre-line;
   color: var(--text-dim);
   font-size: 11px;
 }
@@ -240,4 +242,57 @@
   justify-content: center;
   gap: 10px;
   color: var(--text-dim, #8a8f9c);
+}
+
+.ask-diff {
+  flex: 1 1 100%;
+  min-width: 0;
+  margin: 2px 0 0 28px;
+}
+.ask-diff-title {
+  font: 500 10px/1.8 var(--font-mono);
+  color: var(--text-dim);
+}
+.ask-diff pre {
+  margin: 0;
+  max-height: 220px;
+  overflow: auto;
+  padding: 6px 0;
+  border-radius: var(--r-m);
+  font: 11px/1.55 var(--font-mono);
+  color: var(--text-soft);
+  background: var(--w03);
+}
+.diff-line {
+  display: flex;
+  gap: 6px;
+  padding: 0 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.diff-mark {
+  flex: none;
+  width: 8px;
+  color: var(--text-dim);
+}
+.diff-add {
+  background: rgb(var(--green-rgb) / 0.08);
+}
+.diff-add .diff-mark {
+  color: var(--green);
+}
+.diff-del {
+  background: rgb(var(--red-rgb) / 0.07);
+  color: var(--text-dim);
+}
+.diff-del .diff-mark {
+  color: var(--red);
+}
+.diff-gap {
+  color: var(--text-dim);
+}
+.diff-cut {
+  color: var(--text);
+  font-weight: 600;
+  background: var(--w03);
 }
