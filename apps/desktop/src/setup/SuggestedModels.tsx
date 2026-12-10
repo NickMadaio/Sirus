@@ -2,7 +2,7 @@ import type { AppClient, PullInfo, StarterSet } from '@sirus/app-api'
 import { useState } from 'preact/hooks'
 import { PullProgress } from './PullProgress.js'
 import { watchPull } from './pull-flow.js'
-import { fitText, kindLabel, sizeText } from './suggested-view.js'
+import { fitText, installedText, kindLabel, sizeText } from './suggested-view.js'
 
 const POLL_MS = 700
 
@@ -21,7 +21,7 @@ interface Active {
 }
 
 /**
- * Suggested models for this machine's memory: what each is good for, how big, how well it fits,
+ * Suggested models for this machine's memory, the SIRUS picks first: what each is good for, how big, how well it fits,
  * and a "Get it" button, the one click that downloads it. One download runs at a time, with
  * progress and Cancel. Ones already installed say so. Any model from the library works too.
  */
@@ -57,13 +57,15 @@ export function SuggestedModels({ client, set, reload }: Props) {
               <span class="setup-row-main">
                 <strong>
                   {model.name} <small>{sizeText(model)}</small>
+                  {model.pick === true && <span class="setup-tag">SIRUS pick</span>}
                 </strong>
                 <small>
                   {kindLabel(model)} · {model.note} · {fitText(model)}
                 </small>
+                {model.hint !== undefined && <small>{model.hint}</small>}
                 {mine && <PullProgress info={active.info} />}
               </span>
-              {model.installed && <span class="setup-tag">Installed</span>}
+              {model.installed && <span class="setup-tag">{installedText(model)}</span>}
               {!model.installed && mine && (
                 <button
                   type="button"

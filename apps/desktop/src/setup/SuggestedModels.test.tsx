@@ -61,6 +61,32 @@ describe('SuggestedModels', () => {
     expect(within(row).queryByRole('button')).toBeNull()
   })
 
+  it('tags the SIRUS picks, shows the build hint, and names another installed build', () => {
+    const mac: StarterSet = {
+      ...set,
+      models: [
+        model('qwen3.5:9b-nvfp4', {
+          pick: true,
+          build: 'mlx',
+          approxGb: 7.2,
+          hint: 'Faster Mac build (MLX), with tools, thinking and images.',
+        }),
+        model('qwen3.5:4b', { pick: true, installed: true, installedAs: 'qwen3.5:4b-mlx' }),
+        model('qwen2.5-coder:7b', { kind: 'coder' }),
+      ],
+    }
+    render(<SuggestedModels client={client()} set={mac} reload={vi.fn()} />)
+    const nine = rowOf('qwen3.5:9b-nvfp4')
+    expect(within(nine).getByText('SIRUS pick')).toBeTruthy()
+    expect(within(nine).getByText(/Faster Mac build/)).toBeTruthy()
+    const four = rowOf('qwen3.5:4b')
+    expect(within(four).getByText('Installed as qwen3.5:4b-mlx')).toBeTruthy()
+    expect(within(four).queryByRole('button')).toBeNull()
+    const coder = rowOf('qwen2.5-coder:7b')
+    expect(within(coder).queryByText('SIRUS pick')).toBeNull()
+    expect(within(coder).queryByText(/Faster Mac build/)).toBeNull()
+  })
+
   it('pulls on the click, then reloads the lists', async () => {
     const c = client()
     const reload = vi.fn()

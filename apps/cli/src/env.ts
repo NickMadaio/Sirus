@@ -11,6 +11,8 @@ import type { RuntimeConfig } from './config.js'
 export interface CliEnv {
   readonly vars: Readonly<Record<string, string | undefined>>
   readonly platform: NodeJS.Platform
+  /** `process.arch` (setup offers faster Mac builds on Apple silicon). */
+  readonly arch?: string
   readonly homeDir: string
   readonly cwd: string
   readonly isTty: boolean

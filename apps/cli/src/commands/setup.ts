@@ -42,6 +42,7 @@ function buildService(ctx: CommandContext): SetupService {
     fetch: env.fetch,
     env: env.vars,
     platform: env.platform,
+    ...(env.arch === undefined ? {} : { arch: env.arch }),
     homeDir: env.homeDir,
     dataDir: ctx.dirs.home,
     totalMemBytes: env.totalMemBytes,

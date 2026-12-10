@@ -77,6 +77,25 @@ describe('setup service: models', () => {
     expect(result.starterSet?.label.toLowerCase()).toContain('example')
   })
 
+  it('offers the faster MLX builds on an Apple-silicon Mac with 32 GB, and GGUF elsewhere', async () => {
+    const names = async (platform: NodeJS.Platform, arch: string, gb: number, version: string) =>
+      (
+        await createSetupService(
+          testDeps({
+            fetch: routedFetch({ ...up, [`${OLLAMA}/api/version`]: { version } }),
+            platform,
+            arch,
+            totalMemBytes: gb * GIB,
+          }),
+        ).models()
+      ).starterSet?.models.map((m) => m.name) ?? []
+    expect(await names('darwin', 'arm64', 32, '0.40.21')).toContain('qwen3.5:9b-nvfp4')
+    expect(await names('darwin', 'arm64', 32, '0.9.1')).toContain('qwen3.5:9b')
+    expect(await names('darwin', 'arm64', 16, '0.40.21')).toContain('qwen3.5:9b')
+    expect(await names('darwin', 'x64', 32, '0.40.21')).toContain('qwen3.5:9b')
+    expect(await names('win32', 'arm64', 32, '0.40.21')).toContain('qwen3.5:9b')
+  })
+
   it('has no built-in model: nothing named in the answer but suggestions and the orchestrator', async () => {
     const result = await createSetupService(
       testDeps({ fetch: routedFetch(up), totalMemBytes: 16 * GIB }),
