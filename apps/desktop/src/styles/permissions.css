@@ -83,17 +83,6 @@
   font-size: 11.5px;
 }
 
-.mode-card[data-mode='auto'] .pill-card.is-on {
-  background: rgb(var(--orange-rgb) / 0.08);
-  border-color: rgb(var(--orange-rgb) / 0.4);
-}
-.mode-card[data-mode='auto'] .pill-card.is-on .pill-card-icon,
-.mode-card[data-mode='auto'] .pill-card.is-on .pill-card-mark {
-  color: rgb(var(--orange-rgb));
-}
-.mode-card .pill-card {
-  height: 100%;
-}
 .s-protected {
   display: flex;
   flex-direction: column;

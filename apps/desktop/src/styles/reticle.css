@@ -1,0 +1,88 @@
+/* Single-choice cards (a model, a permission mode): the card keeps its surface; the chosen one
+   is held in four reticle brackets that slide in from just outside. */
+.pill-grid:not(:has(.is-check)) {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--sp-4);
+  margin: 0;
+  padding: 0;
+}
+.pill-grid:not(:has(.is-check)) > .pill-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: 62px;
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-l);
+  background: var(--surface);
+  box-shadow: none;
+  cursor: pointer;
+  transition: background-color var(--t-fast) var(--ease);
+}
+.pill-grid:not(:has(.is-check)) > .pill-card:hover {
+  background: var(--surface-hi);
+}
+.pill-card-input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.pill-grid:not(:has(.is-check)) > .pill-card::after {
+  --b: linear-gradient(var(--sirius), var(--sirius));
+  content: '';
+  position: absolute;
+  inset: -9px;
+  opacity: 0;
+  pointer-events: none;
+  background-image: var(--b), var(--b), var(--b), var(--b), var(--b), var(--b), var(--b), var(--b);
+  background-position:
+    0 0,
+    0 0,
+    100% 0,
+    100% 0,
+    0 100%,
+    0 100%,
+    100% 100%,
+    100% 100%;
+  background-size:
+    10px 1.5px,
+    1.5px 10px,
+    10px 1.5px,
+    1.5px 10px,
+    10px 1.5px,
+    1.5px 10px,
+    10px 1.5px,
+    1.5px 10px;
+  background-repeat: no-repeat;
+  transition:
+    inset 180ms var(--ease),
+    opacity 180ms var(--ease);
+}
+.pill-grid:not(:has(.is-check)) > .pill-card.is-on {
+  background: var(--surface-hi);
+}
+.pill-grid:not(:has(.is-check)) > .pill-card.is-on::after {
+  inset: -5px;
+  opacity: 1;
+}
+.pill-grid:not(:has(.is-check)) > .pill-card.is-on .pill-card-title {
+  color: var(--sirius-hot);
+}
+/* Don't ask is the one mode that warns: its brackets and mark are gold. */
+.mode-card[data-mode='auto'] .pill-card.is-on::after {
+  --b: linear-gradient(var(--dwarf), var(--dwarf));
+}
+.mode-card[data-mode='auto'] .pill-card.is-on .pill-card-icon,
+.mode-card[data-mode='auto'] .pill-card.is-on .pill-card-mark {
+  color: var(--dwarf);
+}
+.mode-card .pill-card {
+  height: 100%;
+}
+.pill-card:has(:focus-visible) {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}

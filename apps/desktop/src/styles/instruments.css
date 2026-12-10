@@ -1,0 +1,259 @@
+/* Instruments: choices as a ruled list. A mono index, a label with one dim line, a control on
+   the right, a hairline between rows, no fill and no radius until the pointer arrives. Single
+   choices (a model, a permission mode) are cards with reticle brackets: see reticle.css. */
+
+.pill-grid:has(.is-check),
+.tile-grid,
+.sk-list,
+.s-instruments {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: ix;
+}
+.tile-cell {
+  display: flex;
+  min-width: 0;
+}
+
+/* One row. */
+.pill-card.is-check,
+.tile,
+.s-toggle,
+.sk-row,
+.sk-project-head,
+.setup-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  width: calc(100% + var(--sp-5));
+  min-width: 0;
+  min-height: 56px;
+  margin: 0 calc(var(--sp-3) * -1);
+  padding: var(--sp-2) var(--sp-3);
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--text);
+  text-align: left;
+  counter-increment: ix;
+  transition:
+    background-color var(--t-fast) var(--ease),
+    border-radius var(--t-fast) var(--ease);
+}
+.pill-card.is-check:hover,
+.tile:hover:not(:disabled),
+.s-toggle:hover:not(.is-disabled),
+.sk-row-toggle:hover,
+.setup-row:hover {
+  background: var(--surface);
+  border-radius: var(--r-s);
+}
+.tile:disabled,
+.pill-card.is-disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+/* The hover underline grows from the left. */
+.pill-card.is-check::after,
+.tile::after {
+  content: '';
+  position: absolute;
+  left: var(--sp-3);
+  bottom: -1px;
+  width: 0;
+  height: 1px;
+  background: var(--sirius);
+  transition: width 140ms var(--ease);
+}
+.pill-card.is-check:hover::after,
+.tile:hover:not(:disabled)::after {
+  width: 36px;
+}
+.pill-card:active,
+.tile:active:not(:disabled) {
+  transform: scale(0.99);
+  transition-duration: 90ms;
+}
+
+/* The index number. */
+.pill-card.is-check::before,
+.tile::before,
+.s-toggle::before,
+.sk-row::before {
+  content: counter(ix, decimal-leading-zero);
+  flex: none;
+  width: 22px;
+  color: var(--text-dim);
+  font: 10.5px var(--font-mono);
+  letter-spacing: 0.1em;
+}
+.sk-row-broken::before,
+.sk-project-head::before {
+  content: none;
+}
+
+/* Icons are quiet marks, not coloured chips. */
+.pill-card-icon,
+.tile-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  color: var(--text-soft);
+}
+.is-on > .pill-card-icon,
+.tile.is-on .tile-icon {
+  color: var(--sirius);
+}
+
+/* Label, help, path. */
+.pill-card-text,
+.tile-text,
+.s-toggle-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.pill-card-title,
+.tile-title,
+.s-toggle-title,
+.sk-name {
+  font-size: var(--ts-row);
+  font-weight: 550;
+  line-height: 1.3;
+}
+.pill-card-sub,
+.tile-sub,
+.s-toggle-hint {
+  color: var(--text-dim);
+  font-size: var(--ts-help);
+  line-height: 1.45;
+}
+.tile-path {
+  overflow: hidden;
+  color: var(--text-dim);
+  font: 11px var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tile-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: var(--sp-1) 0 0;
+  color: var(--text-dim);
+  font-size: var(--ts-help);
+  line-height: 1.5;
+}
+
+/* The star toggle: an outline when off, lit with spikes that grow in when on. */
+.pill-card-mark,
+.tile-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  color: var(--text-dim);
+}
+.pill-card-mark svg,
+.tile-mark svg {
+  transform-origin: center;
+}
+.is-on > .pill-card-mark,
+.tile.is-on .tile-mark {
+  color: var(--sirius-hot);
+}
+.is-on > .pill-card-mark svg,
+.tile.is-on .tile-mark svg {
+  filter: drop-shadow(0 0 5px rgb(var(--sirius-rgb) / 0.6));
+  animation: spike-in 260ms var(--ease-pop);
+}
+
+/* Permission rows carry their own buttons and a status dot. */
+.perm-tile {
+  flex-wrap: wrap;
+  list-style: none;
+}
+.perm-tile .tile-text {
+  flex-basis: 150px;
+}
+.perm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+.perm-status {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  color: var(--text-soft);
+  font: 10.5px var(--font-mono);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.perm-status::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-dim);
+}
+.perm-tile[data-status='granted'] .perm-status::before {
+  background: var(--ok);
+  box-shadow: 0 0 6px rgb(var(--ok-rgb) / 0.7);
+}
+.perm-tile[data-status='not_granted'] .perm-status {
+  color: var(--dwarf);
+}
+.perm-tile[data-status='not_granted'] .perm-status::before {
+  background: var(--dwarf);
+}
+.perm-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+/* Skills and project heads. */
+.sk-project {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.sk-project-head {
+  justify-content: space-between;
+  margin-bottom: 0;
+}
+.sk-project-head h4 {
+  margin: 0;
+  font: 550 var(--ts-row) var(--font-sans);
+}
+
+.monogram {
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  color: rgb(var(--mono-rgb));
+  background: rgb(var(--mono-rgb) / 0.12);
+  box-shadow: inset 0 0 0 1px rgb(var(--mono-rgb) / 0.3);
+  font: 600 11px var(--font-mono);
+}
+
+@media (max-width: 720px) {
+  .perm-tile .tile-text {
+    flex-basis: 100%;
+  }
+}

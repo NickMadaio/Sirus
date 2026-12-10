@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact'
-import { CheckIcon, PlusIcon } from '../ui/icons.js'
+import { StarLit, StarOutline } from '../ui/icons-brand.js'
 import { LockIcon } from '../ui/icons-settings.js'
 
 interface CardProps {
@@ -37,7 +37,7 @@ interface ChoiceProps {
   readonly disabled?: boolean
 }
 
-/** A large pill card for a choice: icon, name, a dim line, and a tick when it is on. */
+/** A large pill card for a choice: icon, name, a dim line, and a star that lights when it is on. */
 export function ChoiceCard({
   kind,
   name,
@@ -77,7 +77,7 @@ export function ChoiceCard({
         {sub !== undefined && <span class="pill-card-sub">{sub}</span>}
       </span>
       <span class="pill-card-mark" aria-hidden="true">
-        {checked ? <CheckIcon size={16} /> : <PlusIcon size={16} />}
+        {checked ? <StarLit size={16} /> : <StarOutline size={16} />}
       </span>
     </label>
   )

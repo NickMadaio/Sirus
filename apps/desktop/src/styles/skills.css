@@ -65,29 +65,6 @@
   white-space: nowrap;
 }
 
-/* Save bar: a note about a failed save sits above the bar. */
-.s-savedock {
-  position: sticky;
-  bottom: 16px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  margin: 0 auto 16px;
-}
-.s-saveerror {
-  max-width: min(460px, 100%);
-  margin: 0;
-  padding: 8px 14px;
-  border-radius: var(--r-l);
-  border: 1px solid rgb(var(--red-rgb) / 0.4);
-  background: rgba(16, 17, 23, 0.97);
-  color: var(--red);
-  font-size: var(--fs-small);
-  text-align: center;
-  animation: rise var(--t-med) var(--ease);
-}
-
 /* Settings > Skills */
 .sk-actions {
   display: flex;

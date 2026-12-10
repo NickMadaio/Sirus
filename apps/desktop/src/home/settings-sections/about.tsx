@@ -12,6 +12,9 @@ export function AboutSection() {
       blurb="An open-source agent for local models. Your chats and files stay on this Mac."
     >
       <p class="s-dim">Version {APP_VERSION}</p>
+      <p class="s-dim">
+        New look: a deep-blue sky, Sirius for the interface and gold for what needs you.
+      </p>
     </SettingsCard>
   )
 }

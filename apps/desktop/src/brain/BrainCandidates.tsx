@@ -1,5 +1,6 @@
 import type { SetupBrainBody, SetupBrainFind } from '@sirus/app-api'
-import { BookIcon, CheckIcon, FolderIcon, PlusIcon } from '../ui/icons.js'
+import { BookIcon, FolderIcon } from '../ui/icons.js'
+import { StarLit, StarOutline } from '../ui/icons-brand.js'
 
 type Candidate = SetupBrainFind['candidates'][number]
 
@@ -58,7 +59,7 @@ export function BrainCandidates({
                 <code class="tile-path">{candidate.path}</code>
               </span>
               <span class="tile-mark" aria-hidden="true">
-                {on ? <CheckIcon size={16} /> : <PlusIcon size={16} />}
+                {on ? <StarLit size={16} /> : <StarOutline size={16} />}
               </span>
             </button>
           </li>
