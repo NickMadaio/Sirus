@@ -8,7 +8,17 @@ import { MAX_HELPER_LINE_BYTES } from './helper-protocol.js'
  * Nothing starts until this is called; the client never spawns anything itself.
  * A line longer than the protocol allows ends the channel and stops the child.
  */
-export function spawnHelperTransport(path: string, args: readonly string[] = []): HelperTransport {
+export interface SpawnTransportOptions {
+  /** How long a child may ignore SIGTERM before it is killed outright. Default 2000. */
+  readonly killAfterMs?: number
+}
+
+export function spawnHelperTransport(
+  path: string,
+  args: readonly string[] = [],
+  options: SpawnTransportOptions = {},
+): HelperTransport {
+  const killAfterMs = options.killAfterMs ?? 2000
   const child = spawn(path, [...args], { stdio: ['pipe', 'pipe', 'ignore'] })
   const lineHandlers: ((line: string) => void)[] = []
   const closeHandlers: ((reason?: Error) => void)[] = []
@@ -72,6 +82,14 @@ export function spawnHelperTransport(path: string, args: readonly string[] = [])
     close() {
       child.stdin.end()
       child.kill()
+      // A child that ignores SIGTERM must not outlive its caller.
+      const timer = setTimeout(() => {
+        if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL')
+      }, killAfterMs)
+      timer.unref()
+      child.once('close', () => {
+        clearTimeout(timer)
+      })
     },
   }
 }

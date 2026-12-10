@@ -117,6 +117,29 @@ describe('PermissionsPanel', () => {
     expect(fake.reset).toHaveBeenCalledOnce()
   })
 
+  it('does not start another look while one is still pending', async () => {
+    vi.useFakeTimers()
+    let finish: (value: ComputerPermissions) => void = () => undefined
+    const check = vi.fn(
+      () =>
+        new Promise<ComputerPermissions>((resolve) => {
+          finish = resolve
+        }),
+    )
+    render(<PermissionsPanel api={{ check, request: vi.fn(), reset: vi.fn() }} />)
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'))
+      window.dispatchEvent(new Event('focus'))
+      await vi.advanceTimersByTimeAsync(10_000)
+    })
+    expect(check).toHaveBeenCalledTimes(1)
+    await act(async () => {
+      finish(checked(true, true))
+      await vi.advanceTimersByTimeAsync(3100)
+    })
+    expect(check.mock.calls.length).toBeGreaterThan(1)
+  })
+
   it('explains why a permission cannot be looked at, and offers no Grant', async () => {
     const api: PermissionsApi = {
       check: () =>

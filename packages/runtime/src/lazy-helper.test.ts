@@ -127,4 +127,47 @@ describe('the lazy helper: vetting and concurrency', () => {
     await expect(pending).rejects.toThrow('shut down')
     expect(made).toHaveLength(0)
   })
+
+  it('restart closes the running helper and the next call starts a fresh one', async () => {
+    const { lazy, made } = setup()
+    await lazy.call('frontmost', {})
+    await lazy.restart()
+    expect(made[0]?.closeCalls()).toBe(1)
+    expect(lazy.running).toBe(false)
+    await lazy.call('frontmost', {})
+    expect(made).toHaveLength(2)
+    expect(lazy.closed).toBe(false)
+  })
+
+  it('restart waits for a start in flight, then closes that helper', async () => {
+    const made: FakeHelper[] = []
+    let release: (path: string) => void = () => undefined
+    const lazy = createLazyHelper({
+      locate: () =>
+        new Promise<string>((resolve) => {
+          release = resolve
+        }),
+      connect: () => {
+        const helper = createFakeHelper()
+        made.push(helper)
+        return helper
+      },
+    })
+    const first = lazy.call('frontmost', {}).catch(() => undefined)
+    const restarted = lazy.restart()
+    release('/helper')
+    await restarted
+    await first
+    expect(made).toHaveLength(1)
+    expect(made[0]?.closeCalls()).toBe(1)
+    expect(lazy.running).toBe(false)
+  })
+
+  it('restart after close does nothing', async () => {
+    const { lazy, made } = setup()
+    await lazy.call('frontmost', {})
+    lazy.close()
+    await lazy.restart()
+    expect(made[0]?.closeCalls()).toBe(1)
+  })
 })

@@ -1,4 +1,4 @@
-import { lstatSync, realpathSync, type Stats } from 'node:fs'
+import { lstatSync, realpathSync, statSync, type Stats } from 'node:fs'
 import { dirname } from 'node:path'
 import type { ExecFn } from '@sirus/platform'
 
@@ -83,5 +83,46 @@ export async function checkHelperTrust(path: string, deps: TrustDeps): Promise<T
     return (await checkSignature(real, deps)) ?? { ok: true }
   } catch {
     return fail('it could not be inspected')
+  }
+}
+
+/**
+ * Remembers a passing check for as long as the file looks the same (`stamp`), so a status poll
+ * does not run `codesign` again every few seconds. A refusal is never remembered, and callers
+ * that overlap share one check.
+ */
+export function cachedTrust(
+  check: (path: string) => Promise<Trust>,
+  stamp: (path: string) => string | undefined,
+): (path: string) => Promise<Trust> {
+  const passed = new Map<string, string>()
+  const pending = new Map<string, Promise<Trust>>()
+  return async (path) => {
+    const now = stamp(path)
+    if (now !== undefined && passed.get(path) === now) return { ok: true }
+    const key = `${path}\0${now ?? ''}`
+    const running = pending.get(key)
+    if (running !== undefined) return running
+    const started = check(path)
+      .then((result) => {
+        if (result.ok && now !== undefined) passed.set(path, now)
+        else passed.delete(path)
+        return result
+      })
+      .finally(() => {
+        pending.delete(key)
+      })
+    pending.set(key, started)
+    return started
+  }
+}
+
+/** The file's size and modification time, or undefined when it cannot be read. */
+export function fileStamp(path: string): string | undefined {
+  try {
+    const stat = statSync(path)
+    return `${String(stat.size)}:${String(stat.mtimeMs)}`
+  } catch {
+    return undefined
   }
 }

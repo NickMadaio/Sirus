@@ -44,11 +44,20 @@ export function usePermissions(
   const latest = useRef({ api, notify, opened })
   latest.current = { api, notify, opened }
 
+  const looking = useRef(false)
   const refresh = useCallback((): void => {
+    // Focus, visibility and the timer can fire together; one look at a time is enough.
+    if (looking.current) return
+    looking.current = true
     const { api: current, notify: hooks } = latest.current
-    current.check().then(setReport, (error: unknown) => {
-      setReport({ status: 'unavailable', reason: messageOf(error) })
-    })
+    current
+      .check()
+      .then(setReport, (error: unknown) => {
+        setReport({ status: 'unavailable', reason: messageOf(error) })
+      })
+      .finally(() => {
+        looking.current = false
+      })
     hooks?.permission().then(setNotifyState, () => undefined)
   }, [])
   useEffect(refresh, [refresh])
