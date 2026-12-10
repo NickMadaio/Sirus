@@ -142,6 +142,7 @@ button:disabled {
   position: absolute;
   inset: 0;
   animation: orbit 1.6s linear infinite;
+  animation-play-state: var(--ambient-play, running);
 }
 .spinner::before {
   background: radial-gradient(circle at 50% 0, var(--dwarf) 1.6px, transparent 2.2px);
@@ -160,6 +161,7 @@ button:disabled {
   background-clip: text;
   color: transparent;
   animation: sweep 2.4s linear infinite;
+  animation-play-state: var(--ambient-play, running);
 }
 
 @keyframes spin {

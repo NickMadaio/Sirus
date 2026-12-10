@@ -59,6 +59,7 @@
 }
 .dl-fill-wait {
   animation: dl-slide 1.2s var(--ease) infinite alternate;
+  animation-play-state: var(--ambient-play, running);
 }
 @keyframes dl-slide {
   from {

@@ -78,4 +78,5 @@
   color: var(--sirius-hot);
   filter: drop-shadow(0 0 7px rgb(var(--sirius-rgb) / 0.8));
   animation: twinkle 3.2s ease-in-out infinite;
+  animation-play-state: var(--ambient-play, running);
 }

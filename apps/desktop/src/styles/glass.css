@@ -117,6 +117,7 @@
 }
 .chip-working .chip-dot {
   animation: pulse 1.4s ease-in-out infinite;
+  animation-play-state: var(--ambient-play, running);
 }
 .chip-needs-you {
   --tint: var(--dwarf);

@@ -27,6 +27,7 @@ body::before {
   background-size: 300px 200px;
   translate: calc(var(--px, 0) * 4px) calc(var(--py, 0) * 4px);
   animation: field-drift 180s linear infinite alternate;
+  animation-play-state: var(--ambient-play, running);
 }
 body::after {
   opacity: 0.6;
@@ -38,6 +39,7 @@ body::after {
   background-size: 470px 310px;
   translate: calc(var(--px, 0) * 9px) calc(var(--py, 0) * 9px);
   animation: field-drift 260s linear infinite alternate;
+  animation-play-state: var(--ambient-play, running);
 }
 
 /* The composer's conic rim reads this angle; registered so it can be animated. */
@@ -129,10 +131,10 @@ body::after {
 }
 
 /* Paused: the window is hidden or unfocused (see ui/pause-motion.ts). */
-:root[data-paused] *,
-:root[data-paused] *::before,
-:root[data-paused] *::after {
-  animation-play-state: paused !important;
+/* Only looping (ambient) animations read --ambient-play; one-shot entrances always finish, so
+   a window that opens unfocused never freezes its content at the first, invisible frame. */
+:root[data-paused] {
+  --ambient-play: paused;
 }
 
 /* Reduced motion, from the system or from a data-reduce-motion switch on the root:

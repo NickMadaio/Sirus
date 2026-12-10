@@ -40,9 +40,11 @@
 }
 .bar-stack[data-working] .cbar::before {
   animation: rim 5.2s linear infinite;
+  animation-play-state: var(--ambient-play, running);
 }
 .bar-stack[data-working] .cbar::after {
   animation: rim 3.1s linear infinite;
+  animation-play-state: var(--ambient-play, running);
 }
 
 /* The bloom: a warm-white glow under the card, offset down, breathing slowly; quicker while
@@ -60,6 +62,7 @@
   background: radial-gradient(closest-side, rgb(var(--bloom-rgb) / 0.2), transparent);
   pointer-events: none;
   animation: bar-breathe 6s ease-in-out infinite;
+  animation-play-state: var(--ambient-play, running);
 }
 .bar-stack:not([data-skill='auto']) .bar-bloom {
   --bloom-rgb: var(--skill-rgb);
@@ -91,6 +94,7 @@
 }
 .bar-stack[data-working] .bar-star {
   animation: bar-twinkle 1.6s ease-in-out infinite;
+  animation-play-state: var(--ambient-play, running);
 }
 @keyframes bar-twinkle {
   0%,

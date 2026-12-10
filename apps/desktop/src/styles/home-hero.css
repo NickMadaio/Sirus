@@ -95,6 +95,7 @@
 }
 .sky-live .sky-core {
   animation: twinkle 3.6s ease-in-out infinite;
+  animation-play-state: var(--ambient-play, running);
   animation-delay: calc(var(--i, 0) * -0.7s);
 }
 .sky-ring {
@@ -105,6 +106,7 @@
   transform-box: fill-box;
   transform-origin: center;
   animation: ring-pulse 2.4s ease-out infinite;
+  animation-play-state: var(--ambient-play, running);
 }
 .sky-orbit-path {
   fill: none;
@@ -114,6 +116,7 @@
 }
 .sky-orb {
   animation: orbit 1.6s linear infinite;
+  animation-play-state: var(--ambient-play, running);
 }
 .sky-orb circle {
   fill: var(--dwarf);

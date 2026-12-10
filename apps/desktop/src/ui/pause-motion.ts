@@ -4,7 +4,7 @@ export function shouldPause(doc: Pick<Document, 'hidden' | 'hasFocus'>): boolean
 }
 
 /**
- * Keep `data-paused` on the root in step with the window, so the CSS can pause every animation
+ * Keep `data-paused` on the root in step with the window, so the CSS can pause the looping (ambient) animations
  * while it is hidden or unfocused. Returns the function that stops listening.
  */
 export function watchPaused(doc: Document = document, win: Window = window): () => void {

@@ -166,6 +166,7 @@
   background: linear-gradient(90deg, var(--accent), rgb(var(--accent-rgb) / 0.3), var(--accent)) 0
     0 / 200% 100%;
   animation: sweep 1.6s linear infinite reverse;
+  animation-play-state: var(--ambient-play, running);
 }
 .pbar-failed {
   background: var(--red);
@@ -290,6 +291,7 @@
   background: var(--dwarf);
   box-shadow: 0 0 6px rgb(var(--dwarf-rgb) / 0.8);
   animation: ring-pulse 2.4s ease-out infinite;
+  animation-play-state: var(--ambient-play, running);
 }
 .tool-name {
   flex: none;
@@ -416,6 +418,7 @@
   border-radius: 50%;
   background: var(--nebula);
   animation: dot-breathe 1.2s var(--ease) infinite;
+  animation-play-state: var(--ambient-play, running);
 }
 .thinking-dots i:nth-child(2) {
   animation-delay: 160ms;
@@ -474,6 +477,7 @@
   background: var(--accent);
   box-shadow: 0 0 8px rgb(var(--accent-rgb) / 0.8);
   animation: pulse 1.4s ease-in-out infinite;
+  animation-play-state: var(--ambient-play, running);
 }
 .progress-failed {
   color: var(--text-soft);
@@ -734,6 +738,7 @@ a.source:hover {
   border-radius: 1px;
   background: rgb(var(--accent-rgb) / 0.75);
   animation: caret-blink 1.05s steps(1) infinite;
+  animation-play-state: var(--ambient-play, running);
 }
 
 @keyframes caret-blink {

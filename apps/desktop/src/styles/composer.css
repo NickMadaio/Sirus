@@ -94,6 +94,7 @@
   background: var(--sirius);
   transform-origin: 2px 10px;
   animation: orbit 4.8s linear infinite;
+  animation-play-state: var(--ambient-play, running);
 }
 .composer-orbit::after {
   left: 8.5px;
@@ -102,6 +103,7 @@
   background: var(--dwarf);
   transform-origin: 1.5px 10px;
   animation: orbit 1.6s linear infinite;
+  animation-play-state: var(--ambient-play, running);
 }
 .composer textarea {
   flex: 1;
