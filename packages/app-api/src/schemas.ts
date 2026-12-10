@@ -65,6 +65,8 @@ export const ModelSummarySchema = z.object({
   /** Memory the loaded model holds, in bytes: what unloading it frees. */
   loadedBytes: Count.optional(),
   profile: ModelProfileSummarySchema.optional(),
+  /** For a model that is not loaded: what loading it takes and whether it fits right now. */
+  loadFit: z.object({ needsBytes: Count, fits: z.boolean() }).optional(),
 })
 export type ModelSummary = z.infer<typeof ModelSummarySchema>
 

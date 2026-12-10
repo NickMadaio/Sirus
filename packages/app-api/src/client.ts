@@ -16,6 +16,7 @@ import type {
 } from './schemas.js'
 import type { BrainNotesQuery } from './brain-schemas.js'
 import type { BrowserInfo } from './browser-schemas.js'
+import type { LoadModelBody, PullInfo } from './model-schemas.js'
 import type { SearchKeyProvider } from './search-keys-schemas.js'
 import type { SearchToolsInfo } from './search-tools-schemas.js'
 import type {
@@ -60,6 +61,8 @@ export interface StreamHandlers {
   readonly onBrowserStatus?: (info: BrowserInfo) => void
   /** The local search tools download moved on: progress, ready, failed or removed. */
   readonly onSearchToolsStatus?: (info: SearchToolsInfo) => void
+  /** The model download moved on: progress, done or failed. */
+  readonly onPullStatus?: (info: PullInfo) => void
 }
 
 type Out<Name extends RouteName> = z.output<(typeof ROUTES)[Name]['response']>
@@ -122,6 +125,14 @@ export interface AppClient {
   requestScreenAccess(): Promise<Out<'screenAccessRequest'>>
   models(): Promise<Out<'models'>>
   unloadModel(model: string): Promise<Out<'unloadModel'>>
+  /** Memory, the GPU budget, and every loaded model with who loaded it. */
+  systemMemory(): Promise<Out<'systemMemory'>>
+  /** Load an installed model if it fits. Rejects with 409 `wont_fit` when it would not. */
+  loadModel(body: LoadModelBody): Promise<Out<'loadModel'>>
+  /** Where the model download stands. */
+  pullInfo(): Promise<Out<'pullInfo'>>
+  /** Start a download (returns at once; watch `onPullStatus`). Only on the user's explicit click. */
+  pullModel(model: string): Promise<Out<'pullModel'>>
   projects(): Promise<Out<'projects'>>
   createProject(body: CreateProjectBody): Promise<ProjectSummary>
   renameProject(id: string, name: string): Promise<ProjectSummary>
@@ -236,6 +247,10 @@ export function createAppClient(options: AppClientOptions): AppClient {
     requestScreenAccess: () => call('screenAccessRequest'),
     models: () => call('models'),
     unloadModel: (model) => call('unloadModel', { body: { model } }),
+    systemMemory: () => call('systemMemory'),
+    loadModel: (body) => call('loadModel', { body }),
+    pullInfo: () => call('pullInfo'),
+    pullModel: (model) => call('pullModel', { body: { model } }),
     projects: () => call('projects'),
     createProject: (body) => call('createProject', { body }),
     renameProject: (id, name) => call('renameProject', { params: { id }, body: { name } }),
@@ -312,6 +327,7 @@ export function createAppClient(options: AppClientOptions): AppClient {
         onProjectChanged: handlers.onProjectChanged,
         onProjectRemoved: handlers.onProjectRemoved,
         onBrowserStatus: handlers.onBrowserStatus,
+        onPullStatus: handlers.onPullStatus,
         onSearchToolsStatus: handlers.onSearchToolsStatus,
       }),
   }

@@ -333,8 +333,11 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
       })
     },
     undo: (turnId) => assembly.checkpoints.undo(turnId),
-    models: () =>
-      summarizeModels(assembly.provider, assembly.profiles, ownership, assembly.clock.now()),
+    models: async () =>
+      summarizeModels(assembly.provider, assembly.profiles, ownership, assembly.clock.now(), {
+        totalMemBytes: assembly.totalMemBytes,
+        availableBytes: await assembly.availableMemBytes(),
+      }),
     unloadModel: (name) =>
       unloadOwned({
         provider: assembly.provider,

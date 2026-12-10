@@ -1,5 +1,5 @@
 /** An in-memory `SirusCore` for server tests: no model, no disk. Tests only. */
-import { SirusError, type TurnEvent } from '@sirus/contracts'
+import { SirusError, type PullProgress, type SystemMemory, type TurnEvent } from '@sirus/contracts'
 import type {
   AnswerResult,
   ProjectRecord,
@@ -17,7 +17,15 @@ import type {
 const NOW = '2026-12-09T10:00:00.000Z'
 
 export interface FakeCall {
-  readonly method: 'startTurn' | 'answer' | 'cancel' | 'steer' | 'unloadModel' | 'createSkill'
+  readonly method:
+    | 'startTurn'
+    | 'answer'
+    | 'cancel'
+    | 'steer'
+    | 'unloadModel'
+    | 'loadModel'
+    | 'pullModel'
+    | 'createSkill'
   readonly args: readonly unknown[]
 }
 
@@ -34,6 +42,12 @@ export interface FakeCore extends SirusCore {
   setSkills(list: readonly SkillListing[]): void
   /** Make the next unloads fail with this (the core refusing); `undefined` lets them through. */
   setUnloadError(error: Error | undefined): void
+  /** What `memoryStatus` returns. */
+  setMemory(memory: SystemMemory): void
+  /** Make the next loads fail with this (for example a `WontFitError`); `undefined` lets them through. */
+  setLoadError(error: Error | undefined): void
+  /** The progress `pullModel` yields, or the error it throws after them. */
+  setPull(steps: readonly (PullProgress | Error)[]): void
   subscriberCount(): number
   /** How many times the Screen Recording prompt was asked for. */
   screenRequestCount(): number
@@ -72,6 +86,17 @@ export function createFakeCore(): FakeCore {
   }
   let models: ModelsReport = { models: [], errors: [] }
   let unloadError: Error | undefined
+  let loadError: Error | undefined
+  let pullSteps: readonly (PullProgress | Error)[] = []
+  let memory: SystemMemory = {
+    totalBytes: 16 * 1024 ** 3,
+    availableBytes: 8 * 1024 ** 3,
+    gpuBudgetBytes: 10 * 1024 ** 3,
+    marginBytes: 1.5 * 1024 ** 3,
+    sirusBytes: 0,
+    otherBytes: 0,
+    loaded: [],
+  }
   let isClosed = false
   let records: readonly ProjectRecord[] = []
 
@@ -333,6 +358,22 @@ export function createFakeCore(): FakeCore {
       note('unloadModel', name)
       return unloadError === undefined ? Promise.resolve() : Promise.reject(unloadError)
     },
+    memoryStatus: () => Promise.resolve(memory),
+    loadModel: (model, numCtx) => {
+      note('loadModel', model, numCtx)
+      return loadError === undefined
+        ? Promise.resolve({ model, numCtx: numCtx ?? 8192, status: 'loaded' as const })
+        : Promise.reject(loadError)
+    },
+    pullModel: (name) => {
+      note('pullModel', name)
+      return (async function* () {
+        for (const step of pullSteps) {
+          if (step instanceof Error) throw step
+          yield step
+        }
+      })()
+    },
     health: () => Promise.resolve(health),
     screenAccess: () => Promise.resolve({ status: 'not_granted' as const }),
     requestScreenAccess: () => {
@@ -366,6 +407,15 @@ export function createFakeCore(): FakeCore {
     },
     setUnloadError: (error) => {
       unloadError = error
+    },
+    setMemory: (next) => {
+      memory = next
+    },
+    setLoadError: (error) => {
+      loadError = error
+    },
+    setPull: (steps) => {
+      pullSteps = steps
     },
     subscriberCount: () => listeners.length,
     closed: () => isClosed,

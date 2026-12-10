@@ -34,6 +34,25 @@ export class WontFitError extends SirusError {
   }
 }
 
+export interface LoadFitInput {
+  readonly sizeBytes: number
+  readonly numCtx: number
+  readonly resident: readonly LoadedModel[]
+  readonly totalMemBytes: number
+  readonly availableBytes: number
+}
+
+/** The memory a load would take and whether it fits right now. Pure. */
+export function loadFit(input: LoadFitInput): FitResult {
+  const needed = estimateLoadBytes(input.sizeBytes, input.numCtx, DEFAULT_KV_BYTES_PER_TOKEN)
+  return checkFit({
+    neededBytes: needed,
+    budgetBytes: gpuBudgetBytes(input.totalMemBytes),
+    loadedVramBytes: input.resident.reduce((sum, entry) => sum + entry.vramBytes, 0),
+    availableBytes: input.availableBytes,
+  })
+}
+
 export interface ModelLoaderDeps {
   readonly provider: ModelProvider
   readonly ownership: Ownership
@@ -130,14 +149,15 @@ export function createModelLoader(deps: ModelLoaderDeps): ModelLoader {
       deps.roster.list(),
     ])
     const plan = await planTarget(targetInput(model, numCtx), model, roster, resident)
-    const needed = estimateLoadBytes(plan.info.sizeBytes, plan.numCtx, DEFAULT_KV_BYTES_PER_TOKEN)
-    const budget = gpuBudgetBytes(deps.totalMemBytes)
-    const fit = checkFit({
-      neededBytes: needed,
-      budgetBytes: budget,
-      loadedVramBytes: resident.reduce((sum, entry) => sum + entry.vramBytes, 0),
+    const fit = loadFit({
+      sizeBytes: plan.info.sizeBytes,
+      numCtx: plan.numCtx,
+      resident,
+      totalMemBytes: deps.totalMemBytes,
       availableBytes: available,
     })
+    const needed = fit.neededBytes
+    const budget = gpuBudgetBytes(deps.totalMemBytes)
     const unloadable = fit.fits
       ? []
       : unloadableFor(needed, { budget, loaded: resident, available }, ownership.ownedNames())

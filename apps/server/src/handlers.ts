@@ -10,6 +10,7 @@ import type {
 import type { PermissionMode } from '@sirus/contracts'
 import type { AnswerPayload, SirusCore, StartTurnOptions } from '@sirus/runtime'
 import type { SecretStore } from '@sirus/platform'
+import type { PullService } from './pull-service.js'
 import type { SetupService } from '@sirus/setup'
 import { HttpError } from './errors.js'
 import {
@@ -46,6 +47,8 @@ export interface HandlerDeps {
   readonly brain: BrainService
   /** SIRUS's own browser: status, download and removal. */
   readonly browser: BrowserService
+  /** The model download: one at a time, with progress. */
+  readonly pull: PullService
   /** The optional local search tools: status, download and removal. */
   readonly searchTools: SearchToolsService
   /** Where the user's search keys are kept (the OS keychain). */
@@ -122,6 +125,13 @@ export function createHandlers(deps: HandlerDeps): Record<RouteName, Handler> {
       await core.unloadModel(model)
       return { unloaded: true, model }
     },
+    systemMemory: () => core.memoryStatus(),
+    loadModel: (input) => {
+      const { model, numCtx } = input.body as { model: string; numCtx?: number }
+      return core.loadModel(model, numCtx)
+    },
+    pullInfo: () => Promise.resolve(deps.pull.info()),
+    pullModel: (input) => Promise.resolve(deps.pull.start((input.body as { model: string }).model)),
     projects: async () => {
       const [projects, sessions] = await Promise.all([core.projects.list(), core.sessions.list()])
       return toApiProjects(projects, sessions)

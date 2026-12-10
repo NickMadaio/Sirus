@@ -1,5 +1,6 @@
 import type { BrowserInfo } from './browser-schemas.js'
 import { BrowserInfoSchema } from './browser-schemas.js'
+import { PullInfoSchema, type PullInfo } from './model-schemas.js'
 import { SearchToolsInfoSchema, type SearchToolsInfo } from './search-tools-schemas.js'
 import type { ProjectSummary, SessionSummary, TurnEnvelope } from './schemas.js'
 import {
@@ -40,6 +41,8 @@ export interface StreamOptions {
   readonly onBrowserStatus?: ((info: BrowserInfo) => void) | undefined
   /** The local search tools download moved on (progress, ready, failed, removed). */
   readonly onSearchToolsStatus?: ((info: SearchToolsInfo) => void) | undefined
+  /** The model download moved on (progress, done, failed). */
+  readonly onPullStatus?: ((info: PullInfo) => void) | undefined
   /** First retry delay; doubles up to `maxDelayMs`. */
   readonly baseDelayMs?: number
   readonly maxDelayMs?: number
@@ -111,6 +114,10 @@ export function openStream(options: StreamOptions): () => void {
     current.addEventListener('search-tools-status', (message) => {
       const parsed = SearchToolsInfoSchema.safeParse(parseJson(message.data))
       if (parsed.success) options.onSearchToolsStatus?.(parsed.data)
+    })
+    current.addEventListener('pull-status', (message) => {
+      const parsed = PullInfoSchema.safeParse(parseJson(message.data))
+      if (parsed.success) options.onPullStatus?.(parsed.data)
     })
     current.addEventListener('project-removed', (message) => {
       const parsed = ProjectRemovedSchema.safeParse(parseJson(message.data))

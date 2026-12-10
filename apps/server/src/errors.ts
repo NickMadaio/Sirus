@@ -1,5 +1,5 @@
 import { SirusError, type SirusErrorCode } from '@sirus/contracts'
-import { LoadRefusedError } from '@sirus/runtime'
+import { LoadRefusedError, WontFitError } from '@sirus/runtime'
 import { ZodError } from 'zod'
 
 /** A failure the HTTP layer reports as `{ error: { code, message } }`. */
@@ -57,6 +57,7 @@ export function describeZodError(error: ZodError): string {
 export function toHttpError(error: unknown): HttpError {
   if (error instanceof HttpError) return error
   if (error instanceof ZodError) return new HttpError(400, 'bad_request', describeZodError(error))
+  if (error instanceof WontFitError) return new HttpError(409, 'wont_fit', error.message)
   if (error instanceof LoadRefusedError) return new HttpError(409, 'load_refused', error.message)
   if (error instanceof SirusError) {
     if (error.code === 'validation') return fromValidation(error)

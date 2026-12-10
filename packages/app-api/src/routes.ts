@@ -24,6 +24,7 @@ import {
 } from './schemas.js'
 import { BRAIN_ROUTES } from './brain-routes.js'
 import { BROWSER_ROUTES } from './browser-routes.js'
+import { MODEL_ROUTES } from './model-routes.js'
 import { SCREEN_ROUTES } from './screen-routes.js'
 import { SEARCH_KEYS_ROUTES } from './search-keys-routes.js'
 import { SEARCH_TOOLS_ROUTES } from './search-tools-routes.js'
@@ -136,6 +137,7 @@ export const ROUTES = {
     body: SettingsSchema,
     response: SettingsSchema,
   },
+  ...MODEL_ROUTES,
   ...SETUP_ROUTES,
   ...BRAIN_ROUTES,
   ...BROWSER_ROUTES,

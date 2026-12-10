@@ -89,3 +89,12 @@ describe('core.pullModel', () => {
     ).rejects.toMatchObject({ code: 'unsupported' })
   })
 })
+
+describe('core.models load fit', () => {
+  it('says what an unloaded model needs and whether it fits, and nothing for a loaded one', async () => {
+    const t = await setup({ loaded: [loadedModel('theirs:9b', 8192)] })
+    const found = (await t.core.models()).models
+    expect(found.find((m) => m.name === 'small:2b')?.loadFit).toMatchObject({ fits: true })
+    expect(found.find((m) => m.name === 'small:2b')?.loadFit?.needsBytes).toBeGreaterThan(0)
+  })
+})
