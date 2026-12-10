@@ -103,8 +103,8 @@ export async function startServer(options: RunOptions): Promise<RunningServer> {
   // SIRUS's built-in model is the small role's pick unless the user chose another.
   const builtinFor = (settings: Parameters<typeof toCoreConfig>[0]): string =>
     builtinModelFor(totalmem(), settings.orchestratorModel).name
-  const build = (settings: Parameters<typeof toCoreConfig>[0]) => {
-    const config = toCoreConfig(
+  const coreConfigFor = (settings: Parameters<typeof toCoreConfig>[0]) =>
+    toCoreConfig(
       settings,
       dataDir,
       env,
@@ -112,6 +112,8 @@ export async function startServer(options: RunOptions): Promise<RunningServer> {
       builtinFor(settings),
       decisionModelFor(totalmem(), settings.decisionModel).name,
     )
+  const build = (settings: Parameters<typeof toCoreConfig>[0]) => {
+    const config = coreConfigFor(settings)
     // The default workspace is made the first time a core needs it.
     if (settings.workspaceRoots.every((root) => root === '')) {
       mkdirSync(defaultWorkspace(home), { recursive: true })
@@ -136,8 +138,7 @@ export async function startServer(options: RunOptions): Promise<RunningServer> {
     },
     // First-run progress and the brain's path do not touch the running core: save them at once.
     affectsCore: (previous, next) =>
-      JSON.stringify(toCoreConfig(previous, dataDir, env, home, builtinFor(previous))) !==
-      JSON.stringify(toCoreConfig(next, dataDir, env, home, builtinFor(next))),
+      JSON.stringify(coreConfigFor(previous)) !== JSON.stringify(coreConfigFor(next)),
     // A change waits for the running reply instead of racing it (see `createCoreSwitch`).
     guard: (work) => (holder.current === undefined ? work() : holder.current.whileIdle(work)),
     onSaved: (settings) => {

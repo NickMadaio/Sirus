@@ -89,6 +89,16 @@ export function HomeApp({
     check: () => store.client.computerPermissions(),
     request: (kind) => store.client.requestComputerPermission(kind),
   }
+  // Until the switch is set, orchestrating is on exactly when the decision model is installed.
+  const [autoOrchestrator, setAutoOrchestrator] = useState(false)
+  useEffect(() => {
+    store.client.orchestrator().then(
+      (info) => {
+        setAutoOrchestrator(info.supported && info.installed)
+      },
+      () => undefined,
+    )
+  }, [store, sheet, settings])
   const mode = store.currentMode()
   const planFor = planAwaitsStart(last, mode) ? selectedId : null
   const chip = session === undefined ? null : chipFor(session.state)
@@ -244,7 +254,10 @@ export function HomeApp({
                 running={running}
                 models={store.models.value}
                 defaultModel={settings?.defaultModel}
-                defaultOrchestrator={settings?.orchestrator ?? false}
+                defaultOrchestrator={settings?.orchestrator ?? autoOrchestrator}
+                onOrchestratorChange={(on) => {
+                  if (settings !== null) void store.saveSettings({ ...settings, orchestrator: on })
+                }}
                 mode={mode}
                 onMode={(next) => void store.setMode(next)}
                 onSend={send}
@@ -271,6 +284,7 @@ export function HomeApp({
           skillsApi={skillsApi}
           web={webApi}
           modelsApi={modelsApi}
+          orchestratorApi={store.client}
           screenApi={screenApi}
           permissionsApi={permissionsApi}
           onRunSetup={() => {

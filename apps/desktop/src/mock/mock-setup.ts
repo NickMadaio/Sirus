@@ -1,3 +1,4 @@
+import { MOCK_DECISION_MODEL } from './mock-orchestrator.js'
 import type {
   ModelSummary,
   PermissionsCheck,
@@ -153,6 +154,10 @@ export function createMockSetup(
             numCtx: 8192,
             installed: isInstalled(MOCK_BUILTIN),
             loaded: false,
+          },
+          orchestrator: {
+            ...MOCK_DECISION_MODEL,
+            installed: isInstalled(MOCK_DECISION_MODEL.name),
           },
         }
       : {}),

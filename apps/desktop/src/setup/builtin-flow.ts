@@ -50,14 +50,23 @@ export interface WatchOptions {
  * Start the download on the user's click and follow it until it ends. Resolves null when it
  * finished, else why it did not.
  */
-export async function getBuiltin(
+export function getBuiltin(
   calls: Calls,
   builtin: BuiltinModelInfo,
   options: WatchOptions,
 ): Promise<string | null> {
+  return watchPull(calls, builtin.name, options)
+}
+
+/** Start the download of any model on the user's click and follow it; null when it finished. */
+export async function watchPull(
+  calls: Pick<Calls, 'pullModel' | 'pullInfo'>,
+  model: string,
+  options: WatchOptions,
+): Promise<string | null> {
   const sleep = options.sleep ?? ((ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)))
   try {
-    let info = await calls.pullModel(builtin.name)
+    let info = await calls.pullModel(model)
     options.onProgress(info)
     while (info.status === 'pulling') {
       await sleep(options.intervalMs)

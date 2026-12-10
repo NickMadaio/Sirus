@@ -62,7 +62,6 @@ export const SEED_MODELS: readonly ModelSummary[] = [
 export const SEED_SETTINGS: Settings = {
   runtime: { kind: 'ollama', baseUrl: 'http://127.0.0.1:11434' },
   defaultModel: 'qwen3:32b',
-  orchestrator: false,
   search: { ddgs: true },
   shortcut: 'Control+Option+Space',
   workspaceRoots: ['~/Projects'],

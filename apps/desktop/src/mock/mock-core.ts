@@ -26,6 +26,7 @@ import { createMockBrain } from './mock-brain.js'
 import { createMockPermissions } from './mock-permissions.js'
 import { createMockBrowser } from './mock-browser.js'
 import { createMockModels } from './mock-models.js'
+import { createMockOrchestrator } from './mock-orchestrator.js'
 import { createMockSearchTools } from './mock-search-tools.js'
 import { createMockSkills } from './mock-skills.js'
 import { createMockSetup, type MockSetupMode } from './mock-setup.js'
@@ -341,6 +342,10 @@ export function createMockCore(options: MockOptions = {}): AppClient {
       })),
     models: () => run(() => [...mockModels.withFit(models)]),
     ...mockModels.client,
+    ...createMockOrchestrator({
+      settings: () => settings,
+      installed: (name) => models.some((model) => model.name === name),
+    }),
     unloadModel: (name) =>
       run(() => {
         const hit = models.find((model) => model.name === name)

@@ -101,3 +101,14 @@ describe('probing a model in setup', () => {
     expect(within(rowOf('gemma3:12b')).getByRole('button', { name: 'Probe' })).toBeTruthy()
   })
 })
+
+describe('the orchestrator tile in the models step', () => {
+  it('offers the decision model with a Get it button, and downloads nothing before the click', async () => {
+    const core = createMockCore({ speed: Infinity, setup: 'fresh' })
+    const pull = vi.spyOn(core, 'pullModel')
+    render(<ModelsStep client={core} />)
+    expect(await screen.findByText("SIRUS's orchestrator (tev1:0.8b)")).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Get it (~830 MB)' })).toBeTruthy()
+    expect(pull).not.toHaveBeenCalled()
+  })
+})

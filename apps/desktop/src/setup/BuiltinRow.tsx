@@ -1,6 +1,6 @@
 import type { AppClient, BuiltinModelInfo, PullInfo } from '@sirus/app-api'
 import { useState } from 'preact/hooks'
-import { formatBytes } from '../state/selectors.js'
+import { PullProgress } from './PullProgress.js'
 import { getBuiltin, loadBuiltin, phaseOf, sizeNote } from './builtin-flow.js'
 
 const POLL_MS = 700
@@ -9,39 +9,6 @@ interface Props {
   readonly client: Pick<AppClient, 'pullModel' | 'pullInfo' | 'loadModel' | 'cancelPull'>
   readonly builtin: BuiltinModelInfo
   readonly reload: () => void
-}
-
-function Progress({ info }: { readonly info: PullInfo | null }) {
-  const total = info?.totalBytes ?? 0
-  const done = info?.completedBytes ?? 0
-  const fraction = total > 0 ? Math.min(1, done / total) : null
-  return (
-    <div class="dl-progress">
-      <div
-        class="dl-bar"
-        role="progressbar"
-        aria-label="Download progress"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        {...(fraction === null ? {} : { 'aria-valuenow': Math.round(fraction * 100) })}
-      >
-        <span
-          class={fraction === null ? 'dl-fill dl-fill-wait' : 'dl-fill'}
-          style={{ width: fraction === null ? '35%' : `${String(Math.round(fraction * 100))}%` }}
-        />
-      </div>
-      <div class="dl-line">
-        <small class="dl-text" role="status">
-          {fraction === null
-            ? (info?.step ?? 'Starting…')
-            : `${formatBytes(done)} of ${formatBytes(total)}`}
-        </small>
-        {fraction !== null && (
-          <small class="dl-pct">{`${String(Math.round(fraction * 100))}%`}</small>
-        )}
-      </div>
-    </div>
-  )
 }
 
 /**
@@ -85,7 +52,7 @@ export function BuiltinRow({ client, builtin, reload }: Props) {
         <small>
           {builtin.name} · {sizeNote(builtin)} · runs the chat bar and routes your requests
         </small>
-        {busy && <Progress info={pulling === 'starting' ? null : pulling} />}
+        {busy && <PullProgress info={pulling === 'starting' ? null : pulling} />}
         {busy && (
           <button
             type="button"

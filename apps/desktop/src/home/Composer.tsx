@@ -26,6 +26,8 @@ interface Props {
   readonly models: readonly ModelSummary[]
   readonly defaultModel: string | undefined
   readonly defaultOrchestrator: boolean
+  /** The + menu's orchestrator switch was used: save it as the setting, so both stay the same. */
+  readonly onOrchestratorChange?: ((on: boolean) => void) | undefined
   /** How much the open chat asks first. Absent where there is no core to set it on. */
   readonly mode?: PermissionMode
   readonly onMode?: (mode: PermissionMode) => void
@@ -65,6 +67,7 @@ export function Composer({
   models,
   defaultModel,
   defaultOrchestrator,
+  onOrchestratorChange,
   mode,
   onMode,
   onSend,
@@ -84,6 +87,10 @@ export function Composer({
   const slash = useSlash(text, usable)
   const field = useRef<HTMLTextAreaElement>(null)
   const sending = useRef(false)
+  // The setting changed (Settings, or this menu once saved): follow it, drop the local override.
+  useEffect(() => {
+    setOrchestrator(undefined)
+  }, [defaultOrchestrator])
   const modelLoad = useModelLoad(onLoadModel)
   const chosen = model ?? defaultModel
   // A model picked from the list loads at once; the send waits until it is loaded or has failed.
@@ -175,7 +182,10 @@ export function Composer({
           skill={skill}
           orchestrator={orchestrator ?? defaultOrchestrator}
           onSkill={setSkill}
-          onOrchestrator={setOrchestrator}
+          onOrchestrator={(on) => {
+            setOrchestrator(on)
+            onOrchestratorChange?.(on)
+          }}
           userSkills={usable}
           userSkill={userSkill}
           onUserSkill={setUserSkill}

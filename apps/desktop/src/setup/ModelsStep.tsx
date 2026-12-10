@@ -2,6 +2,7 @@ import type { AppClient, DetectedRuntime, SetupModels } from '@sirus/app-api'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { Async } from './Async.js'
 import { BuiltinRow } from './BuiltinRow.js'
+import { OrchestratorRow } from './OrchestratorRow.js'
 import { DOWNLOAD_NOTE, PROBE_NOTE } from './copy.js'
 import { StarterSetView } from './StarterSetView.js'
 import { ModelRow } from './ModelRows.js'
@@ -117,6 +118,9 @@ function Body({
           <h3 class="setup-h">SIRUS's own model</h3>
           <ul class="setup-list">
             <BuiltinRow client={client} builtin={data.builtin} reload={reload} />
+            {data.orchestrator !== undefined && (
+              <OrchestratorRow client={client} offer={data.orchestrator} reload={reload} />
+            )}
           </ul>
         </>
       )}

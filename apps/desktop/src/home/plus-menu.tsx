@@ -183,7 +183,7 @@ export function PlusMenu({
             >
               <span class="opt-text">
                 <span class="opt-name">Orchestrator mode</span>
-                <span class="opt-meta">Split big jobs across helpers</span>
+                <span class="opt-meta">A small model picks the skill and model</span>
               </span>
               <span class={orchestrator ? 'switch switch-on' : 'switch'} aria-hidden="true" />
             </button>

@@ -229,6 +229,12 @@
   color: var(--text-dim);
   animation: rise var(--t-med) var(--ease);
 }
+/* How the turn was routed: a quiet aside, not a step. */
+.note-route {
+  border-left-color: transparent;
+  font-size: 12px;
+  opacity: 0.75;
+}
 
 .tool,
 .artifact {

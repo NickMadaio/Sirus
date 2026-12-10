@@ -22,6 +22,7 @@ import type {
   SkillsApi,
   WebApi,
 } from './settings-sections/types.js'
+import type { OrchestratorApi } from './settings-sections/orchestrator.js'
 import { SettingsSaveBar } from './settings-savebar.js'
 import { useEscape, useInertSiblings } from './settings-shell.js'
 
@@ -48,6 +49,8 @@ interface Props {
   readonly screenApi?: ScreenApi
   /** Memory and the loaded models, from the core. */
   readonly modelsApi?: ModelsApi
+  /** The orchestrator's decision model, from the core. */
+  readonly orchestratorApi?: OrchestratorApi
 }
 
 /** Screen viewing went from off to on with this save. */
@@ -214,6 +217,7 @@ export function SettingsPage(props: Props) {
               screenApi={props.screenApi}
               permissionsApi={props.permissionsApi}
               modelsApi={props.modelsApi}
+              orchestratorApi={props.orchestratorApi}
               onOpenBrain={
                 onOpenBrain === undefined
                   ? undefined

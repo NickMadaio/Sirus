@@ -36,6 +36,8 @@ export interface NoteView {
   readonly seq: number
   readonly text: string
   readonly stepId?: string
+  /** The line saying how the turn was routed: drawn quieter than the other notes. */
+  readonly routing?: true
 }
 
 export interface SubtaskView {

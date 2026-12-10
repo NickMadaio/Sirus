@@ -6,6 +6,7 @@ import { isLocalUrl, optionalText, ROLE_LABELS, withRole } from '../settings-edi
 import { Field } from '../settings-parts.js'
 import { LoadedNow } from './loaded-now.js'
 import { ModelHero, ModelTabs, type ModelTab } from './model-hero.js'
+import { OrchestratorSection } from './orchestrator.js'
 import type { SectionProps } from './types.js'
 
 const DEFAULT_TAB: ModelTab = {
@@ -107,6 +108,9 @@ export function ModelsSection(props: SectionProps) {
               onChange(withModelFor(draft, tab, model))
             }}
           />
+          {props.orchestratorApi !== undefined && (
+            <OrchestratorSection {...props} api={props.orchestratorApi} />
+          )}
           {modelsApi !== undefined && <LoadedNow api={modelsApi} models={models} />}
           <details class="s-how">
             <summary>How your models work together</summary>

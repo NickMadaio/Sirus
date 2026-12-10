@@ -126,6 +126,7 @@ function applyEvent(view: TurnView, event: TurnEvent): TurnView {
             seq: event.seq,
             text: event.text,
             ...(event.stepId === undefined ? {} : { stepId: event.stepId }),
+            ...(event.routing === true ? { routing: true as const } : {}),
           },
         ],
       }
