@@ -1,4 +1,5 @@
 import type { ModelSummary } from '@sirus/app-api'
+import { rankOrder } from './rank-order.js'
 
 export interface ModelGroup {
   readonly label: string | undefined
@@ -29,10 +30,7 @@ export function orderModels(
 ): readonly ModelSummary[] {
   const rank = (model: ModelSummary): number =>
     model.name === inUse ? 0 : model.loaded && model.ownedBySirus ? 1 : 2
-  return models
-    .map((model, index) => ({ model, index }))
-    .sort((a, b) => rank(a.model) - rank(b.model) || a.index - b.index)
-    .map(({ model }) => model)
+  return rankOrder(models, rank)
 }
 
 function groupByTier(models: readonly ModelSummary[]): readonly ModelGroup[] {

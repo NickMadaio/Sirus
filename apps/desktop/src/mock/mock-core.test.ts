@@ -260,7 +260,10 @@ describe('mock unloadModel', () => {
 
   it('unloads another app’s model only when confirmed', async () => {
     const core = createMockCore({ speed: Infinity })
-    await expect(core.unloadModel('llama3.2:3b')).rejects.toMatchObject({ status: 409 })
+    await expect(core.unloadModel('llama3.2:3b')).rejects.toMatchObject({
+      status: 409,
+      code: 'needs_confirm',
+    })
     await core.unloadModel('llama3.2:3b', true)
     expect((await core.models()).find((m) => m.name === 'llama3.2:3b')?.loaded).toBe(false)
   })

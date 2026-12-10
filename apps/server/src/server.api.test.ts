@@ -138,6 +138,16 @@ describe('read routes', () => {
     expect(bad.status).toBe(400)
   })
 
+  it('answers 409 needs_confirm when the core wants the user to confirm', async () => {
+    t.core.setUnloadError(
+      new SirusError('validation', 'Another app loaded qwen. Confirm to unload it.', {
+        details: { conflict: true, needsConfirm: true },
+      }),
+    )
+    const refused = await t.client.unloadModel('qwen').catch((error: unknown) => error)
+    expect(refused).toMatchObject({ status: 409, code: 'needs_confirm' })
+  })
+
   it('answers 409 when the core refuses to unload, and 400 for a bad body', async () => {
     t.core.setUnloadError(
       new SirusError('validation', 'SIRUS did not load qwen, so it will not unload it.', {

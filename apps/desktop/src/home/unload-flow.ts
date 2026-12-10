@@ -17,7 +17,7 @@ export interface UnloadTarget {
   /** Several models at once ("Unload every model") rather than one. */
   readonly every?: boolean
   /** Where the question or menu opens. Absent when nothing is asked. */
-  readonly at?: Point
+  readonly at?: Point | undefined
 }
 
 const EDGE = 8
@@ -33,6 +33,12 @@ export function pointStyle(
   const top = Math.max(EDGE, Math.min(y, viewport.height - EDGE - size.height))
   return `left:${String(left)}px;top:${String(top)}px`
 }
+
+/** Pure: where a menu opens for the keyboard (no pointer): the row's bottom-left corner. */
+export const keyboardPoint = (box: { readonly left: number; readonly bottom: number }): Point => ({
+  x: box.left,
+  y: box.bottom,
+})
 
 /** The question's title: one model by name, or all of them. */
 export const confirmTitle = (target: UnloadTarget): string =>

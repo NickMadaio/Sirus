@@ -21,6 +21,7 @@ import { frameScheduler, mergeDeltas, type Scheduler } from './frame-batch.js'
 import { needsYou } from './selectors.js'
 import { createModeState } from './mode-state.js'
 import { createModelState, type ModelState } from './model-state.js'
+import type { UnloadResult } from './unload-result.js'
 import { deleteWhenStopped } from './delete-session.js'
 import { applyToThread, replayThread, type Thread } from './thread.js'
 import {
@@ -97,7 +98,7 @@ export interface Store extends Pick<ModelState, 'memory' | 'pull'> {
   /** Load a model that fits. Resolves null when loaded, else why not. */
   loadModel(model: string, numCtx?: number): Promise<string | null>
   /** Unload a model SIRUS itself loaded. Resolves null when done, else why not. */
-  unloadModel(model: string, confirmed?: boolean): Promise<string | null>
+  unloadModel(model: string, confirmed?: boolean): Promise<UnloadResult>
   /** Download a model, on the user's click. Resolves null when started, else why not. */
   pullModel(name: string): Promise<string | null>
   connect(): () => void

@@ -196,6 +196,8 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
   const active = createActiveTurns()
   const pending = createPendingAsks()
   let claimed: ReadonlySet<string> = new Set()
+  /** Unloads in progress: a turn cannot start while the runtime is dropping a model. */
+  let unloading = 0
   let listeners: readonly ((event: CoreEvent) => void)[] = []
 
   const emit = (event: CoreEvent): void => {
@@ -338,6 +340,7 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
       listProjects: () => listProjectsWithCounts(store, projectStore),
     },
     async startTurn(sessionId, rawOptions) {
+      if (unloading > 0) throw conflict('A model is being unloaded. Try again in a moment.')
       if (claimed.has(sessionId) || active.bySession(sessionId) !== undefined) {
         throw new SirusError('validation', 'This session already has a turn running.', {
           details: { conflict: true },
@@ -379,15 +382,22 @@ export function createSirusCore(input: SirusCoreConfigInput, deps: SirusCoreDeps
         totalMemBytes: assembly.totalMemBytes,
         availableBytes: await assembly.availableMemBytes(),
       }),
-    unloadModel: (name, options) =>
-      unloadModel({
-        provider: assembly.provider,
-        ownership,
-        busy: () => claimed.size > 0 || active.count() > 0,
-        name,
-        confirmed: options?.confirmed === true,
-        nowMs: assembly.clock.now(),
-      }),
+    unloadModel: async (name, options) => {
+      // Held from the first look to the runtime's answer, so a turn cannot start on the model.
+      unloading += 1
+      try {
+        await unloadModel({
+          provider: assembly.provider,
+          ownership,
+          busy: () => claimed.size > 0 || active.count() > 0,
+          name,
+          confirmed: options?.confirmed === true,
+          nowMs: assembly.clock.now(),
+        })
+      } finally {
+        unloading -= 1
+      }
+    },
     memoryStatus: () =>
       memoryStatus({
         provider: assembly.provider,
@@ -489,7 +499,9 @@ async function unloadModel(input: UnloadInput): Promise<void> {
   ownership.observe(loaded, input.nowMs)
   if (!loaded.some((model) => model.name === name)) throw conflict(`${name} is not loaded.`)
   if (!input.confirmed && !ownership.isOwned(name)) {
-    throw conflict(`SIRUS did not load ${name}, so it will not unload it.`)
+    throw new SirusError('validation', `Another app loaded ${name}. Confirm to unload it.`, {
+      details: { conflict: true, needsConfirm: true },
+    })
   }
   if (input.busy()) {
     throw conflict(`A chat is still running, so ${name} was left loaded.`)

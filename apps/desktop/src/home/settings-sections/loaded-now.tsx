@@ -2,6 +2,7 @@ import type { MemoryModel, ModelSummary } from '@sirus/app-api'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { formatBytes, formatContext } from '../../state/selectors.js'
 import { fitHint, orderLoaded, ownerLabel } from '../memory-view.js'
+import { failureText, isNeedsConfirm } from '../../state/unload-result.js'
 import { useUnloadFlow, type UnloadFlow } from '../use-unload-flow.js'
 import { SettingsCard } from '../settings-parts.js'
 import { MemoryBar } from './memory-bar.js'
@@ -115,30 +116,44 @@ export function LoadedNow({ api, models }: Props) {
     }
   }, [])
 
-  const run = async (name: string, action: 'load' | 'unload', confirmed = false): Promise<void> => {
-    setBusy({ name, action })
-    setProblem(null)
-    const failure = await (action === 'load' ? api.load(name) : api.unload(name, confirmed))
-    setProblem(failure)
+  // A ref, not the state: a second click in the same tick must not start a second action.
+  const working = useRef(false)
+  const flow = useUnloadFlow((names, confirmed) => void unloadMany(names, confirmed), {
+    busy: busy !== null,
+  })
+
+  const finish = async (): Promise<void> => {
     // Ask again so the list shows what is really in memory now.
     await api.refresh()
+    working.current = false
     setBusy(null)
+  }
+  const run = async (name: string, action: 'load' | 'unload', confirmed = false): Promise<void> => {
+    if (working.current) return
+    working.current = true
+    setBusy({ name, action })
+    setProblem(null)
+    const result = await (action === 'load' ? api.load(name) : api.unload(name, confirmed))
+    // Another app loaded it after the list was drawn: ask, instead of failing.
+    if (isNeedsConfirm(result)) flow.reask(name)
+    setProblem(isNeedsConfirm(result) ? null : result)
+    await finish()
   }
   // The named models, one after another. `confirmed` is the user's yes for another app's.
   const unloadMany = async (names: readonly string[], confirmed: boolean): Promise<void> => {
     if (names.length === 1 && names[0] !== undefined) return run(names[0], 'unload', confirmed)
+    if (working.current) return
+    working.current = true
     setBusy({ name: '', action: 'unload-all' })
     setProblem(null)
     const failures: string[] = []
     for (const name of names) {
-      const failure = await api.unload(name, confirmed)
+      const failure = failureText(await api.unload(name, confirmed))
       if (failure !== null) failures.push(`${name}: ${failure}`)
     }
     setProblem(failures.length === 0 ? null : failures.join(' '))
-    await api.refresh()
-    setBusy(null)
+    await finish()
   }
-  const flow = useUnloadFlow((names, confirmed) => void unloadMany(names, confirmed))
   const { memory } = api
   const loaded = orderLoaded(memory?.loaded ?? [])
   const mine = loaded.filter((model) => model.owner === 'sirus')

@@ -8,6 +8,7 @@ import type {
   RouteName,
   Settings,
   StartTurnBody,
+  UnloadModelBody,
 } from '@sirus/app-api'
 import type { PermissionMode } from '@sirus/contracts'
 import type { AnswerPayload, SirusCore, StartTurnOptions } from '@sirus/runtime'
@@ -136,7 +137,7 @@ export function createHandlers(deps: HandlerDeps): Record<RouteName, Handler> {
     health: async () => toApiHealth(await core.health(), version),
     models: async () => toApiModels(await core.models()),
     unloadModel: async (input) => {
-      const { model, confirmed } = input.body as { model: string; confirmed?: boolean }
+      const { model, confirmed } = input.body as UnloadModelBody
       await core.unloadModel(model, confirmed === true ? { confirmed } : undefined)
       return { unloaded: true, model }
     },

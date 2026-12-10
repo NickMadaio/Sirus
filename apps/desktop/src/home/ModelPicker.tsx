@@ -1,3 +1,4 @@
+import { useEffect } from 'preact/hooks'
 import type { ModelSummary } from '@sirus/app-api'
 import { formatBytes, formatContext } from '../state/selectors.js'
 import { CheckIcon, ChevronIcon } from '../ui/icons.js'
@@ -17,6 +18,10 @@ interface Props {
    * model. Absent: no Unload buttons.
    */
   readonly onUnload?: ((name: string, confirmed: boolean) => void) | undefined
+  /** A model the core wants confirmed (another app loaded it after the list was drawn). */
+  readonly confirmFor?: string | null | undefined
+  /** The question for `confirmFor` was shown. */
+  readonly onConfirmShown?: (() => void) | undefined
   /** The model unloading now. */
   readonly unloading?: string | null | undefined
   /** The model loading now (from a pick or a Load button), shown on the chip. */
@@ -52,7 +57,7 @@ function Row({
   /** Present for a model that is not loaded and can be loaded from here. */
   readonly onLoad: (() => void) | undefined
   /** Present for a loaded model, when it can be unloaded from here. */
-  readonly onUnload: ((button: Element) => void) | undefined
+  readonly onUnload: ((button: HTMLElement) => void) | undefined
   /** Right-click on a loaded model's row. */
   readonly onMenu: ((event: MouseEvent) => void) | undefined
 }) {
@@ -119,6 +124,8 @@ export function ModelPicker({
   onLoad,
   onUnload,
   unloading = null,
+  confirmFor = null,
+  onConfirmShown,
   loading = null,
   problem = null,
 }: Props) {
@@ -131,10 +138,18 @@ export function ModelPicker({
   const loadingName = loading !== null && loading === value ? loading : null
   const current = models.find((model) => model.name === value)
   const canUnloadCurrent = onUnload !== undefined && current?.loaded === true
-  const flow = useUnloadFlow((names, confirmed) => {
-    names.forEach((name) => onUnload?.(name, confirmed))
-  })
-  const ask = (model: ModelSummary, button: Element): void => {
+  const flow = useUnloadFlow(
+    (names, confirmed) => {
+      names.forEach((name) => onUnload?.(name, confirmed))
+    },
+    { busy: unloading !== null },
+  )
+  useEffect(() => {
+    if (confirmFor === null) return
+    flow.reask(confirmFor)
+    onConfirmShown?.()
+  }, [confirmFor])
+  const ask = (model: ModelSummary, button: HTMLElement): void => {
     flow.request({
       names: [model.name],
       allOwned: model.ownedBySirus,

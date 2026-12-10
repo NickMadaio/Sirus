@@ -61,6 +61,17 @@ describe('model state', () => {
     expect(await refused.state.unloadModel('m')).toBe("Not SIRUS's.")
   })
 
+  it('turns the core asking for a confirm into a request, not a failure', async () => {
+    const { state } = setup({
+      unloadModel: () =>
+        Promise.reject(new AppApiError('needs_confirm', 'Another app loaded m.', 409)),
+    })
+    expect(await state.unloadModel('m')).toEqual({
+      needsConfirm: true,
+      message: 'Another app loaded m.',
+    })
+  })
+
   it('passes the user’s confirmation on to the core', async () => {
     const { state, client } = setup()
     await state.unloadModel('m', true)

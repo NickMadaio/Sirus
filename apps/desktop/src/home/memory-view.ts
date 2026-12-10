@@ -1,4 +1,5 @@
 import type { MemoryModel, ModelSummary, SystemMemory } from '@sirus/app-api'
+import { rankOrder } from './rank-order.js'
 import { formatBytes } from '../state/selectors.js'
 
 /** The memory bar: how much of the model budget each group holds, in whole percents. */
@@ -81,10 +82,7 @@ export function orderLoaded(
 ): readonly MemoryModel[] {
   const rank = (model: MemoryModel): number =>
     model.name === inUse ? 0 : model.owner === 'sirus' ? 1 : 2
-  return models
-    .map((model, index) => ({ model, index }))
-    .sort((a, b) => rank(a.model) - rank(b.model) || a.index - b.index)
-    .map(({ model }) => model)
+  return rankOrder(models, rank)
 }
 
 /** The owner as words for the list ("SIRUS" or "another app"). */

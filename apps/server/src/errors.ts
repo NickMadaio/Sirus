@@ -36,7 +36,8 @@ const NOT_FOUND = /^No (session|project|running turn)\b/
 const NOT_WAITING = /\bnot waiting\b|^Nothing to confirm/
 
 function fromValidation(error: SirusError): HttpError {
-  const details = error.details as { conflict?: unknown } | undefined
+  const details = error.details as { conflict?: unknown; needsConfirm?: unknown } | undefined
+  if (details?.needsConfirm === true) return new HttpError(409, 'needs_confirm', error.message)
   if (details?.conflict === true) return new HttpError(409, 'conflict', error.message)
   if (NOT_FOUND.test(error.message)) return new HttpError(404, 'not_found', error.message)
   if (NOT_WAITING.test(error.message)) return new HttpError(409, 'conflict', error.message)

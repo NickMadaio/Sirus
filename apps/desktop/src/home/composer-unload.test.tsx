@@ -59,4 +59,23 @@ describe('unloading from the composer', () => {
       expect(screen.getByRole('button', { name: 'Unload mine:4b' }).textContent).toBe('Unload')
     })
   })
+
+  it('asks the question when the core says another app loaded the model after all', async () => {
+    const onUnloadModel = vi
+      .fn()
+      .mockResolvedValueOnce({ needsConfirm: true, message: 'Another app loaded mine:4b.' })
+    draw(onUnloadModel)
+    fireEvent.click(screen.getByRole('button', { name: 'Unload mine:4b' }))
+    expect((await screen.findByRole('alertdialog')).textContent).toContain('Unload mine:4b?')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('starts one unload at a time', () => {
+    const onUnloadModel = vi.fn(() => new Promise<null>(() => undefined))
+    draw(onUnloadModel)
+    const chip = screen.getByRole('button', { name: 'Unload mine:4b' })
+    fireEvent.click(chip)
+    fireEvent.click(chip)
+    expect(onUnloadModel).toHaveBeenCalledTimes(1)
+  })
 })
